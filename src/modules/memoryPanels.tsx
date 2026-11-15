@@ -49,6 +49,7 @@ import memoryEmptyBrainAsset from '../assets/memory/brain-empty.svg'
 import memoryCurveAsset from '../assets/memory/curve.svg'
 import { runUiAction } from '../ui/asyncAction'
 import { ReorderHandle } from '../ui/ReorderHandle'
+import { scrollableKeyDown } from '../ui/scrollableKeyboard'
 import { useReorderableList } from '../ui/useReorderableList'
 
 const MemoryConfigurationDialog = lazy(() => import('./memoryDialogs').then(module => ({ default: module.MemoryConfigurationDialog })))
@@ -250,7 +251,8 @@ export function MemoryDueReviewPanel({
               <span>
                 第 {review.reviewCount + 1} 次 · {review.intervalLabel} · 到期 {review.effectiveDueAt}
               </span>
-              <p className="memory-review-preview">{memoryReviewPreviewText(review)}</p>
+              {/* 手机紧凑预览保留行高，通过公共键盘滚动支持阅读完整正文。 */}
+              <p className="memory-review-preview" role="region" aria-label={`${memorySourceName(review)}复习预览`} tabIndex={0} onKeyDown={scrollableKeyDown}>{memoryReviewPreviewText(review)}</p>
               {review.note ? <p className="memory-review-note">{review.note}</p> : null}
               <div className="memory-review-metrics">
                 <span>{memoryReviewStateLabel(review)}</span>

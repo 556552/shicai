@@ -15,7 +15,6 @@ import {
   useRef,
 } from 'react'
 import { AppToolbar, DialogPortal, NativeButton, NativeDialog, NativeSheet } from '../ui/native'
-import entrySettingsGlyph from '../assets/entry/settings.svg?inline'
 import { EntryBrand } from '../ui/EntryBrand'
 import { NativeAssetIcon, NativeCloseIcon } from '../ui/NativeAssetIcon'
 import bellAsset from '../assets/common/header-bell.svg'
@@ -153,7 +152,8 @@ export function WorkspaceTopbar({
         setMoreOpen((open) => !open)
       }}
     >
-      {compactEntry ? <NativeAssetIcon asset={entrySettingsGlyph} size={24} /> : <NativeAssetIcon asset={moreAsset} size={18} />}
+      {/* 综合操作统一使用更多图标，设置仍由菜单中的独立入口进入。 */}
+      <NativeAssetIcon asset={moreAsset} size={18} />
     </NativeButton>
   )
 

@@ -168,8 +168,8 @@
   }
 }
 
-/* 窄目录让操作按需换行，时间与容量置于末行，避免把库名挤成零宽。 */
-@container material-library-catalog (max-width: 800px) {
+/* 断点与 rem 列宽同步缩放；窄目录或放大字号时换行，避免把库名挤成零宽。 */
+@container material-library-catalog (max-width: 50rem) {
   .material-library-list-heading {
     display: none;
   }

@@ -1,22 +1,23 @@
 .local-knowledge-transfer {
   min-width: 0;
-  /* 服务端诊断可能包含连续标识符，完整换行，不把备份操作挤出卡片。 */
-  overflow-wrap: anywhere;
   display: grid;
   gap: var(--apple-space-3);
+  /* 服务端诊断可能包含连续标识符，完整换行，不把备份操作挤出卡片。 */
+  overflow-wrap: anywhere;
   margin-bottom: var(--apple-space-4);
-  padding: var(--apple-space-4);
-  border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-panel);
-  background: var(--apple-surface);
-}
-
-.local-knowledge-transfer p {
-  margin: 0;
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-callout);
   line-height: var(--apple-leading-body);
 }
+
+/* 原生披露箭头与公共焦点环保留键盘导航，管理正文复用检查器间距。 */
+.local-knowledge-transfer summary {
+  min-height: var(--apple-touch-height);
+  padding: var(--apple-space-3) 0;
+  cursor: pointer;
+}
+
+.local-knowledge-transfer p { margin: 0; }
 
 .local-knowledge-transfer strong { color: var(--apple-text); }
 .local-knowledge-transfer [role='alert'] { color: var(--apple-destructive); }
@@ -30,4 +31,3 @@
 }
 
 .local-knowledge-transfer-actions > p { flex-basis: 100%; }
-.local-knowledge-transfer-actions > .native-button { max-width: 100%; }

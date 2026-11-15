@@ -2504,10 +2504,10 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .material-library-header-actions {
-  display: flex !important;
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--apple-space-2) !important;
+  gap: var(--apple-space-2-5);
 }
 
 /* 新建素材库复用共享主按钮状态，其余入口保留轻量底色。 */
@@ -3999,7 +3999,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .analytics-inline-metrics small {
   color: var(--apple-text-secondary);
-  font-size: var(--apple-type-micro);
+  font-size: var(--apple-type-caption);
 }
 
 .analytics-inline-metrics strong {
@@ -4714,10 +4714,9 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 /* 素材库入口沿用中性图标与等宽动作，保留其它工作台身份色。 */
 .material-library-page :is(.workspace-identity-page, .workspace-identity-card) { color: var(--apple-text-secondary); background: transparent; }
-.material-library-page .material-library-header-actions { gap: var(--apple-space-2-5) !important; }
-.material-library-page .material-library-header-actions > .native-action-button { flex: 0 0 7.5rem; width: 7.5rem; max-width: 100%; min-height: max(36px, var(--apple-control-height)); padding-block: 0; }
+/* 同组按钮按完整标签分配宽度，长名称不再换成两行造成边缘错位。 */
+.material-library-page .material-library-header-actions > .native-action-button { flex: 0 0 auto; min-width: 7.5rem; max-width: 100%; min-height: max(36px, var(--apple-control-height)); padding-block: 0; white-space: nowrap; }
 .material-library-page .material-library-header-actions > .native-action-button > svg { display: none; }
-.material-library-page .workspace-page-header-copy > small { font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }
 
 .native-dialog[data-material-filter] { width: min(720px, 100%); height: min(560px, calc(100dvh - 32px)); border: 0; border-radius: var(--apple-radius-dialog); }
 [data-material-filter] > .native-dialog-header { height: 83px; padding: var(--apple-space-4); border-bottom-color: var(--apple-divider); }
@@ -4785,7 +4784,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .material-library-page .workspace-page-header-materials { gap: var(--apple-space-3); }
 
-.material-library-page .material-library-header-actions > .material-library-create-toggle { flex-basis: 7.75rem; width: 7.75rem; }
 @media (max-width: 780px) { .system-settings-drawer[data-settings-level='basic'] .appearance-actions > .native-action-button.primary { min-height: var(--apple-touch-height); height: var(--apple-touch-height); } }
 
 /* 设置各子面板沿用同一标题节奏，移除全局眉题重复留白。 */

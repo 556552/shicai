@@ -35,7 +35,10 @@ export function LocalKnowledgeTransfer({ name, fileName, storage, exportData, im
   }
   return (
     <section className="local-knowledge-transfer" aria-label={`${name}保存与备份`} aria-busy={disabled}>
-      <p><strong>保存方式：{serverMode ? '服务端同步' : '仅本机保存'}</strong></p>
+      {/* 保存位置始终可见；管理操作按需展开，状态消息留在外侧，折叠后仍能获知失败。 */}
+      <details>
+      <summary tabIndex={0}><strong>保存方式：{serverMode ? '服务端同步' : '仅本机保存'}</strong> · 保存与备份</summary>
+      <div className="native-inspector-section-body">
       <p>{serverMode
         ? '个人知识保存在当前服务端工作区，同一工作区的其他访问者也可查看，并纳入服务端完整备份。保存需要联网；发生冲突时保留编辑内容，请刷新后重新打开条目。'
         : '个人知识保存在当前浏览器，不包含在服务端完整备份中。可合并并上传，也可只连接已有服务端知识；同一编号内容不同则停止合并，保留两边数据。'}</p>
@@ -78,6 +81,8 @@ export function LocalKnowledgeTransfer({ name, fileName, storage, exportData, im
         return `已导入 ${count} 条新知识；相同内容已跳过。`
       })}>导入个人知识</NativeButton>
       </div>
+      </div>
+      </details>
       {error || storageStatus.error ? <p role="alert">{error || storageStatus.error}</p> : null}
       {status ? <p role="status">{status}</p> : null}
     </section>

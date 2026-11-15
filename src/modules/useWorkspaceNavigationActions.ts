@@ -10,6 +10,7 @@ import type {
 } from './appSupport'
 import type { GlobalSearchResponse, GlobalSearchResult } from './globalSearchTypes'
 import { mobileViewForWorkspace } from './appRuntime'
+import { useWorkspaceBrowserHistory } from './useWorkspaceBrowserHistory'
 import type { QuoteSpotlightPreference } from './quoteSpotlightPreferences'
 import type { SystemSettingsLevel } from './systemSettingsDialog'
 import { workspaceModuleLabel, type RecentOpenEntry } from './userExperience'
@@ -22,6 +23,7 @@ import {
 type WorkspaceDependencies = {
   activeModule: WorkspaceModule
   mobileView: MobileView
+  permissions?: ReadonlySet<string>
   rememberRecentOpen: (entry: Omit<RecentOpenEntry, 'openedAt'>) => void
   setMobileView: (view: MobileView) => void
   updateActiveModule: (module: WorkspaceModule) => void
@@ -141,6 +143,18 @@ export function useWorkspaceNavigationActions({
   settings,
   workspace,
 }: WorkspaceNavigationActionDependencies) {
+  useWorkspaceBrowserHistory({
+    activeModule: workspace.activeModule,
+    permissions: workspace.permissions,
+    onRestore: (module) => {
+      // 返回只恢复目的地，不重新记录最近访问或改写素材范围、生成设置。
+      void preloadWorkspaceModule(module)
+      dismissTransientOverlays()
+      workspace.updateActiveModule(module)
+      workspace.setMobileView(mobileViewForWorkspace(module))
+    },
+  })
+
   function dismissTransientOverlays() {
     overlays.setMaterialLibraryOpen(false)
     overlays.closeBackgroundLibrary()

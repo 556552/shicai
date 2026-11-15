@@ -174,9 +174,13 @@ test('knowledge sync errors preserve readable details and reachable actions at l
   await openKnowledgeWorkspace(page)
   await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
   const transfer = page.getByRole('region', { name: 'AI 知识保存与备份', exact: true })
+  await transfer.locator('summary').click()
   const connect = transfer.getByRole('button', { name: '连接服务端（不上传本机）', exact: true })
   await connect.click()
   await expect(transfer.getByRole('alert')).toContainText(message)
+  await transfer.locator('summary').click()
+  await expect(transfer.getByRole('alert')).toBeVisible()
+  await transfer.locator('summary').click()
   for (const theme of ['light', 'dark']) {
     await page.evaluate(value => { document.documentElement.dataset.theme = value }, theme)
     await expect.poll(() => transfer.evaluate(root => root.scrollWidth - root.clientWidth)).toBeLessThanOrEqual(1)

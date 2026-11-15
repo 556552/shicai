@@ -944,20 +944,18 @@
     text-align: left;
   }
 
+  /* 管理操作横向排列，保留全部入口与键盘可达性，不让多行工具抢占内容首屏。 */
   .material-library-header-actions {
     width: 100%;
-    display: grid !important;
-    grid-auto-flow: row;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-block: var(--apple-space-1);
   }
 
-  .material-library-header-actions > .native-action-button {
-    min-width: 0;
-    gap: var(--apple-space-1-5);
-    padding-inline: var(--apple-space-2);
-    font-size: var(--apple-type-headline);
-    white-space: nowrap;
-  }
+  /* 根层已有“全部素材库”和当前分类，保留子层返回栏，移除重复的根层说明。 */
+  .workspace-page-header-materials :is(.workspace-identity-page, .eyebrow),
+  .material-category-section-label,
+  .material-category-outline .category-outline-mobile-level:has(> .category-outline-mobile-back-placeholder) { display: none; }
 
   .material-library-browser {
     display: flex;

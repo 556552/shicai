@@ -533,6 +533,7 @@ export function useAppFoundationNavigation({
     workspace: {
       activeModule: core.activeWorkspaceModule,
       mobileView: overlays.navigation.mobileView,
+      permissions: foundation.environment.workspacePermissions,
       rememberRecentOpen: foundation.experience.rememberRecentOpen,
       setMobileView: overlays.navigation.setMobileView,
       updateActiveModule: foundation.actions.updateActiveWorkspaceModule,

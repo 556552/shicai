@@ -12,6 +12,13 @@ for (const width of [1440, 320]) for (const theme of ['light', 'dark'] as const)
         await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
         const transfer = page.getByRole('region', { name: `${module === 'exam' ? '应试' : 'AI '}知识保存与备份` })
         await expect(transfer).toBeVisible()
+        await expect(transfer.locator('details')).not.toHaveAttribute('open')
+        expect((await transfer.boundingBox())!.height).toBeLessThan(80)
+        if (module === 'knowledge' && width < 500) {
+          const columns = await page.locator('.knowledge-stat-grid').evaluate(root => getComputedStyle(root).gridTemplateColumns.split(' ').length)
+          expect(columns).toBe(2)
+        }
+        await transfer.locator('summary').click()
         await page.evaluate((value) => { document.documentElement.dataset.theme = value }, theme)
         const geometry = await transfer.evaluate((root) => {
           const actions = [...root.querySelectorAll('.local-knowledge-transfer-actions')]

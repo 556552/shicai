@@ -119,7 +119,6 @@
   line-height: var(--apple-leading-caption);
 }
 
-.knowledge-welcome-actions,
 .knowledge-reader-actions {
   display: flex;
   flex-wrap: wrap;
@@ -236,6 +235,7 @@
 }
 
 .knowledge-feature-card > span {
+  line-height: var(--apple-leading-caption);
   color: var(--semantic-module-knowledge);
   font-size: var(--apple-type-caption);
   font-weight: var(--apple-weight-medium);
@@ -505,11 +505,11 @@
 }
 
 .knowledge-source-description {
+  font-size: var(--apple-type-body);
+  line-height: var(--apple-leading-form);
   font-weight: var(--apple-weight-regular);
   margin-top: 0;
   color: var(--apple-text-secondary);
-  font-size: var(--apple-type-caption);
-  line-height: var(--apple-leading-caption);
 }
 
 .knowledge-reader {
@@ -856,7 +856,6 @@
 .knowledge-reader[data-kind='custom'] > header { padding-bottom: var(--apple-space-3); }
 .knowledge-reader[data-kind='custom'] .knowledge-reader-heading { margin-top: 0; gap: var(--apple-space-1); }
 .knowledge-reader[data-kind='custom'] h2 { order: -1; font-size: var(--apple-type-section); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-form); }
-.knowledge-reader[data-kind='custom'] .eyebrow { font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }
 .knowledge-reader[data-kind='custom'] .knowledge-reader-actions { margin-top: var(--apple-space-3); }
 .knowledge-reader[data-kind='custom'] > section { display: block; padding: 0 0 var(--apple-space-3); border: 0; }
 .knowledge-reader[data-kind='custom'] > section + section { padding: var(--apple-space-2-5); border-bottom: 1px solid var(--apple-separator); }
@@ -876,7 +875,6 @@
 
 .knowledge-workspace-page[data-empty] .native-empty-state-action { width: 100%; margin-top: 0; align-self: stretch; justify-content: flex-start; }
 
-.knowledge-feature-card > span { line-height: var(--apple-leading-caption); }
 .knowledge-workspace-page .workspace-page-header { align-items: flex-start; }
 .knowledge-workspace-page .workspace-page-header-actions { width: 120px; justify-content: flex-start; }
 .knowledge-workspace-page .workspace-page-header-actions .native-button { min-width: 76px; padding-inline: var(--apple-space-2-5); }
@@ -886,7 +884,6 @@
 
 /* 页头身份与最新设计共用 28px 图标槽，避免在标题前多占一行间距。 */
 .knowledge-workspace-page .workspace-identity-icon { width: 28px; height: 28px; }
-.knowledge-source-description { font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }
 :is(.knowledge-editor-dialog, .knowledge-delete-dialog) { border: 0; corner-shape: round; }
 :is(.knowledge-editor-dialog, .knowledge-delete-dialog) .native-dialog-header { min-height: 83px; padding: var(--apple-space-4); background: var(--apple-surface); }
 :is(.knowledge-editor-dialog, .knowledge-delete-dialog) .native-dialog-title { margin: 0; font-size: var(--apple-type-title-2); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-section); }
@@ -896,7 +893,7 @@
 .knowledge-editor-form .native-text-area { min-height: var(--apple-control-height); height: var(--apple-control-height); padding-block: max(0px, calc((var(--apple-control-height) - var(--apple-leading-form) - 2px) / 2)); resize: vertical; }
 .knowledge-delete-dialog .knowledge-delete-warning { margin-bottom: var(--apple-space-3); padding: var(--apple-space-2-5); color: var(--apple-danger); border-radius: var(--apple-radius-control); background: var(--semantic-canvas-raised); font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
 .knowledge-editor-dialog .native-button-secondary, .knowledge-delete-dialog .native-button-secondary { min-width: 64px; }
-.knowledge-editor-dialog .native-button-primary { min-width: 80px; }
+.knowledge-editor-dialog .native-button-primary,
 .knowledge-delete-dialog .native-button-danger-filled { min-width: 80px; }
 
 @media (max-width: 980px) {
@@ -918,6 +915,9 @@
     align-items: stretch;
     flex-direction: column;
   }
+
+  /* 手机欢迎说明沿用内容留白，不延用桌面的宽阔卡片内边距。 */
+  .knowledge-welcome { padding: var(--apple-space-4) var(--apple-space-5); }
 
   .knowledge-search-field { min-width: 0; }
 
@@ -947,7 +947,7 @@
 }
 
 @media (max-width: 520px) {
-  .knowledge-stat-grid,
+  /* 统计沿用两列，避免手机首屏被四张纵排数字卡占满。 */
   .knowledge-feature-grid,
   .knowledge-category-grid,
   .knowledge-source-grid,

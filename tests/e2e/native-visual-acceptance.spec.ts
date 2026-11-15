@@ -2320,6 +2320,49 @@ test.describe('native visual acceptance', () => {
     await expect(page.locator('.system-settings-overlay')).toBeHidden()
   })
 
+  test('material toolbar keeps aligned controls and exposes content on the mobile first screen', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openApp(page)
+    await openWorkspaceModule(page, 'materials')
+    const toolbar = page.getByRole('group', { name: '素材库管理操作', exact: true })
+    const desktop = await toolbar.locator('button').evaluateAll((buttons) => buttons.map((button) => {
+      const box = button.getBoundingClientRect()
+      return { top: box.top, height: box.height }
+    }))
+    expect(new Set(desktop.map(({ top }) => top)).size).toBe(1)
+    expect(new Set(desktop.map(({ height }) => height)).size).toBe(1)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(page.locator('.mobile-nav')).toBeVisible()
+    await expect(page.locator('.category-outline-mobile')).toBeVisible()
+    const card = await page.locator('.material-library-card').first().boundingBox()
+    const navigation = await page.locator('.mobile-nav').boundingBox()
+    expect(card!.y + 44).toBeLessThan(navigation!.y)
+    expect((await toolbar.boundingBox())!.height).toBeLessThan(64)
+    // 横向工具栏的末端入口仍可滚动到达，并能打开原有任务面板。
+    await toolbar.locator('[data-import-tasks-trigger]').click()
+    await expect(page.locator('.import-tasks-sheet')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.import-tasks-sheet')).toBeHidden()
+    await testInfo.attach('mobile-material-content', { body: await page.screenshot(), contentType: 'image/png' })
+  })
+
+  test('mobile learning previews remain fully readable without a nested keyboard scroll trap', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openApp(page)
+    await openWorkspaceModule(page, 'memory')
+    await page.setViewportSize({ width: 390, height: 844 })
+    const preview = page.locator('.memory-review-preview').first()
+    await expect(preview).toBeVisible()
+    await preview.focus()
+    await expect(preview).toBeFocused()
+    await page.keyboard.press('ArrowDown')
+    await expect.poll(() => preview.evaluate((node) => node.scrollTop)).toBeGreaterThan(0)
+    await page.keyboard.press('ArrowUp')
+    await expect.poll(() => preview.evaluate((node) => node.scrollTop)).toBe(0)
+    const audit = await new AxeBuilder({ page }).include('.memory-review-preview').withRules(['scrollable-region-focusable']).analyze()
+    expect(audit.violations).toEqual([])
+  })
+
   // 中文注释：运维面板把标题与一组操作按钮放在同一行；可用宽度不足时按钮会压住标题。
   // 这里按实际几何断言重叠，而不是只看样式里有没有 flex-wrap。
   test('ops panel keeps its title readable beside the action row', async ({ page }) => {

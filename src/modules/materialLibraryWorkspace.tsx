@@ -579,9 +579,20 @@ export function MaterialLibraryWorkspace({
         title="素材库"
         description={`${categories.length} 个大类 · ${orderedGroups.length} 个素材库 · ${libraryMaterialTotalCount} 条素材`}
         actions={(
-          <div className="material-library-header-actions">
+          <div className="material-library-header-actions" role="group" aria-label="素材库管理操作">
+            <NativeButton
+              className="native-action-button primary material-library-create-toggle"
+              type="button"
+              title="新建素材库"
+              aria-expanded={creatingGroup}
+              onClick={() => startGroupCreation()}
+              disabled={!statusOk || busy}
+            >
+              <Plus size={16} />
+              <span>新建素材库</span>
+            </NativeButton>
             <NativeButton className="native-action-button" type="button" disabled={!statusOk || busy} onClick={() => showHierarchy({ categoryFilter: effectiveCategoryFilter })}>
-              <Layers size={16} /><span style={{ whiteSpace: 'normal', lineHeight: 'var(--apple-leading-caption)' }}>素材库与模块管理</span>
+              <Layers size={16} /><span>素材库与模块管理</span>
             </NativeButton>
             {onRestoreArchivedGroup ? <NativeButton className="native-action-button" type="button" disabled={!statusOk || busy} onClick={() => setArchiveOpen(true)}><Archive size={16} /><span>已归档</span></NativeButton> : null}
             <NativeButton className="native-action-button" type="button" onClick={() => setGraphWorkbenchOpen(true)}>
@@ -610,17 +621,6 @@ export function MaterialLibraryWorkspace({
             >
               <Layers size={16} />
               <span>{organizing ? '退出整理' : '整理素材库'}</span>
-            </NativeButton>
-            <NativeButton
-              className="native-action-button primary material-library-create-toggle"
-              type="button"
-              title="新建素材库"
-              aria-expanded={creatingGroup}
-              onClick={() => startGroupCreation()}
-              disabled={!statusOk || busy}
-            >
-              <Plus size={16} />
-              <span>新建素材库</span>
             </NativeButton>
           </div>
         )}

@@ -43,7 +43,8 @@ body:has(.library-file-viewer-overlay) .library-files-dialog { opacity: 0; }
 .library-file-empty { padding: var(--apple-space-5) var(--apple-space-3); color: var(--apple-text-secondary); font-size: var(--apple-type-callout); }
 .library-file-error { display: flex; flex-wrap: wrap; align-items: center; gap: var(--apple-space-2-5); padding: var(--apple-space-3); color: var(--apple-danger); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-control); overflow-wrap: anywhere; }
 .library-file-viewer-overlay { position: fixed; inset: 0; z-index: 1400; display: flex; align-items: center; justify-content: center; padding: var(--apple-space-3); background: var(--apple-dialog-backdrop); }
-.library-file-viewer { display: grid; grid-template-rows: auto auto minmax(0, 1fr); width: min(1320px, calc(100vw - 24px)); height: min(900px, calc(100dvh - 24px)); background: var(--apple-surface-solid); color: var(--apple-text); border-radius: var(--apple-radius-dialog); box-shadow: var(--apple-shadow-dialog); overflow: hidden; }
+/* 独立查看器由外壳统一消费四边安全区，头部与正文不重复留白。 */
+.library-file-viewer { padding: var(--apple-safe-area-top) var(--apple-safe-area-right) var(--apple-safe-area-bottom) var(--apple-safe-area-left); display: grid; grid-template-rows: auto auto minmax(0, 1fr); width: min(1320px, calc(100vw - 24px)); height: min(900px, calc(100dvh - 24px)); background: var(--apple-surface-solid); color: var(--apple-text); border-radius: var(--apple-radius-dialog); box-shadow: var(--apple-shadow-dialog); overflow: hidden; }
 .library-file-viewer-header { display: flex; justify-content: space-between; align-items: center; gap: var(--apple-space-3); padding: var(--apple-space-4); border-bottom: var(--apple-space-px) solid var(--apple-separator); }
 .library-file-viewer-header > div:first-child { display: grid; gap: var(--apple-space-1); min-width: 0; }
 .library-file-viewer-header strong { font: var(--apple-weight-medium) var(--apple-type-title-2)/var(--apple-leading-section) var(--apple-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -53,9 +54,8 @@ body:has(.library-file-viewer-overlay) .library-files-dialog { opacity: 0; }
 .library-file-sidebar { min-width: 0; overflow: auto; }
 .library-file-sidebar-title { display: flex; align-items: center; justify-content: space-between; gap: var(--apple-space-2); padding-bottom: var(--apple-space-3); }
 .library-file-sidebar :is(.category-outline, .category-outline-tree) { gap: 0; }
-/* 层级语义与键盘折叠继续由 CategoryOutline 管理，默认呈现稿中的紧凑路径列表。 */
-.library-file-sidebar .category-outline-row { grid-template-columns: minmax(0, 1fr); padding: var(--apple-space-2-5); border: 0; border-bottom: var(--apple-space-px) solid var(--apple-divider); }
-.library-file-sidebar .category-outline-disclosure, .library-file-sidebar .category-outline-disclosure-placeholder { display: none; }
+/* 保留分支箭头和层级缩进，鼠标、触屏与键盘共用目录折叠；触控尺寸沿用公共令牌。 */
+.library-file-sidebar .category-outline-row { grid-template-columns: var(--category-disclosure-size, 20px) minmax(0, 1fr); padding: var(--apple-space-2-5); padding-left: calc(var(--apple-space-2-5) + var(--category-outline-indent)); border: 0; border-bottom: var(--apple-space-px) solid var(--apple-divider); }
 /* 文件目录在窄屏也展示完整层级，分类组件的移动端逐级导航不适合长文目录。 */
 .library-file-sidebar .category-outline-tree { display: grid; }
 .library-file-sidebar .category-outline-mobile { display: none; }
