@@ -249,26 +249,17 @@
 .history-list.virtualized,
 .import-report-list.virtualized,
 .quote-item-list.virtualized,
-.memory-review-list.virtualized,
 .memory-upcoming-list.virtualized {
   position: relative;
 }
 
 .import-report-list.virtualized,
 .quote-item-list.virtualized,
-.memory-review-list.virtualized,
 .memory-upcoming-list.virtualized {
   gap: 0;
 }
 
-.memory-review-list.virtualized {
-  min-height: 0;
-  max-height: min(72vh, 920px);
-  overflow: auto;
-}
-
 .quote-item-list.virtualized .quote-item-row,
-.memory-review-list.virtualized .memory-review-row,
 .memory-upcoming-list.virtualized .memory-upcoming-row {
   margin-bottom: var(--apple-space-2);
 }
@@ -1019,7 +1010,7 @@
   background: var(--apple-surface-solid);
   box-shadow: none;
   content-visibility: auto;
-  contain-intrinsic-size: 108px;
+  contain-intrinsic-size: auto 108px;
 }
 
 .memory-review-row::before {
@@ -1050,9 +1041,6 @@
   margin: var(--apple-space-2) 0 0;
   color: var(--apple-text);
   line-height: var(--apple-leading-compact);
-}
-
-.memory-review-preview {
   max-height: none;
   padding: var(--apple-space-2) var(--apple-space-2-5);
   overflow: visible;

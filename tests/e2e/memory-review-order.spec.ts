@@ -1,12 +1,13 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { mockFeedbackApp } from './feedback-fixture'
 
-async function openReviewQueue(context: BrowserContext, page: Page, count: number) {
+async function openReviewQueue(context: BrowserContext, page: Page, count: number, longContent = false) {
   const reviews = Array.from({ length: count }, (_, index) => ({
     id: index + 1, planId: index + 1, historyId: index + 1, front: `复习卡片 ${index + 1}`,
     intervalLabel: '一天', effectiveDueAt: '2026-11-04 10:00:00', reviewCount: 0, status: 'pending',
     memoryState: 'learning', retrievability: 80, difficulty: 2, stabilityDays: 1, lapseCount: 0,
-    note: '', resultPreview: '先回忆卡片内容', resultLength: 7, countRequested: 1,
+    note: longContent && index % 2 ? '不同长度的复习备注，验证卡片自然换行。'.repeat(4) : '',
+    resultPreview: longContent ? '先回忆卡片内容，再检查完整的复习预览。'.repeat(index % 3 * 8 + 1) : '先回忆卡片内容', resultLength: 7, countRequested: 1,
   }))
   await mockFeedbackApp(context, { data: { memory: {
     dayCounts: [], dueReviews: reviews, upcomingReviews: [],
@@ -115,12 +116,45 @@ test('lifting a second finger leaves the active review drag intact', async ({ br
   await expect(queue.locator('[data-dragging]')).toHaveCount(0)
 })
 
-test('a virtualized review queue retains its existing up and down controls', async ({ context, isMobile, page }) => {
-  test.skip(isMobile, '虚拟化边界只需一条桌面回归')
+test('a long review queue retains its existing up and down controls', async ({ context, isMobile, page }) => {
+  test.skip(isMobile, '长队列上下移动只需一条桌面回归')
   const queue = await openReviewQueue(context, page, 50)
-  await expect(queue).toHaveClass(/virtualized/)
+  await expect(queue.locator('.memory-review-row')).toHaveCount(40)
   await expect(queue.getByRole('button', { name: /^拖动排序/ })).toHaveCount(0)
   const first = queue.locator('.memory-review-row').first()
   await first.getByRole('button', { name: '下移复习卡片', exact: true }).click()
   await expect(first.locator('.memory-review-main > strong')).toHaveText('复习卡片 2')
+  const boundary = queue.locator('.memory-review-row').filter({ has: page.getByText('复习卡片 40', { exact: true }) })
+  const down = boundary.getByRole('button', { name: '下移复习卡片', exact: true })
+  await down.click()
+  await expect(queue.locator('.memory-review-row')).toHaveCount(50)
+  await expect(queue.locator('.memory-review-row').nth(40).locator('.memory-review-main > strong')).toHaveText('复习卡片 40')
+  await expect(down).toBeFocused()
+})
+
+for (const fontSize of [16, 32]) test(`long review queues append variable-height cards without moving existing rows at ${fontSize}px`, async ({ context, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const queue = await openReviewQueue(context, page, 120, true)
+  await page.evaluate(size => { document.documentElement.style.fontSize = `${size}px` }, fontSize)
+  const rows = queue.locator('.memory-review-row')
+  // 首屏仍有挂载上限，长标题、备注和大字号不再进入固定行高估算。
+  await expect(rows).toHaveCount(40)
+  const next = queue.getByRole('button', { name: '显示更多复习（40/120）', exact: true })
+  // content-visibility 会在滚入视口时补算行高；等控件可点击后再采样锚点。
+  await next.click({ trial: true })
+  const last = rows.nth(39)
+  const top = await last.evaluate(element => element.getBoundingClientRect().top)
+  await next.click()
+  await expect(rows).toHaveCount(80)
+  await expect(rows.nth(40)).toBeFocused()
+  expect(Math.abs(await last.evaluate(element => element.getBoundingClientRect().top) - top)).toBeLessThanOrEqual(2)
+  await queue.getByRole('button', { name: '显示更多复习（80/120）', exact: true }).click()
+  await expect(rows).toHaveCount(120)
+  await expect(queue.getByRole('button', { name: /^显示更多复习/ })).toHaveCount(0)
+  await rows.last().scrollIntoViewIfNeeded()
+  await expect(rows.last().locator('.memory-review-main > strong')).toHaveText('复习卡片 120')
+  expect(await queue.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
+  await rows.first().getByRole('button', { name: '下移复习卡片', exact: true }).click()
+  await expect(rows.first().locator('.memory-review-main > strong')).toHaveText('复习卡片 2')
 })

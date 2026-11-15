@@ -91,8 +91,12 @@
 
 .exam-toolbar .native-segmented {
   min-width: 0;
-  width: 348px;
+  width: min(25em, 100%);
 }
+
+/* 分段标签随字号换行，避免把证据图谱与收录协议截成省略号。 */
+.exam-page .exam-toolbar .native-segmented-option { min-width: 0; }
+.exam-toolbar .native-segmented-option span { white-space: normal; }
 
 .exam-toolbar > *, .exam-filterbar > *, .exam-filter-controls > *, .exam-article-header > *, .exam-evidence-card > *, .exam-publication-row > summary > * { min-width: 0; }
 
@@ -170,7 +174,7 @@
 }
 
 .exam-filter-controls .native-select-field {
-  width: 180px;
+  width: 13em;
   min-width: 0;
   max-width: 100%;
 }
@@ -1166,8 +1170,6 @@
 
   .exam-toolbar .native-segmented {
     width: 100%;
-    max-width: none;
-    min-width: 0;
   }
 
   .exam-filterbar {
@@ -1298,7 +1300,8 @@
 
   .exam-filter-controls {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* 选择器不能换行，按字号给完整选项留空间，放不下时改为单列。 */
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12em), 1fr));
   }
 
   .exam-filter-controls .native-select-field {

@@ -39,8 +39,7 @@ import {
   IMPORT_REPORT_OVERSCAN,
   MEMORY_UPCOMING_ROW_HEIGHT,
   MEMORY_UPCOMING_VIRTUAL_THRESHOLD,
-  MEMORY_VIRTUAL_ROW_HEIGHT,
-  MEMORY_VIRTUAL_THRESHOLD,
+  MEMORY_REVIEW_PAGE_SIZE,
 } from './appRuntimeConstants'
 import { VirtualFixedList } from './VirtualFixedList'
 import { WorkspaceIcon } from './workspaceIdentity'
@@ -201,8 +200,9 @@ export function MemoryDueReviewPanel({
   onReorderReview,
   onUpdateReview,
 }: MemoryDueReviewPanelProps) {
-  // 虚拟列表会卸载滚出窗口的拖动手柄，长队列继续用现有上下移动操作。
-  const reorderable = reviews.length > 1 && reviews.length <= MEMORY_VIRTUAL_THRESHOLD
+  // 复习卡片随正文与字号变高；分批挂载保留滚动锚点，避免固定行高跳动。
+  const [visibleCount, setVisibleCount] = useState(MEMORY_REVIEW_PAGE_SIZE)
+  const reorderable = reviews.length > 1 && reviews.length <= MEMORY_REVIEW_PAGE_SIZE
   const nodes = useMemo(() => reorderable ? reviews.map((review) => ({ key: String(review.id) })) : [], [reorderable, reviews])
   const { rootRef, rowProps, handleProps } = useReorderableList(nodes, reorderable ? (source, target, position) => {
     onReorderReview(Number(source), Number(target), position)
@@ -236,15 +236,9 @@ export function MemoryDueReviewPanel({
           </NativeButton>
         </div>
       ) : null}
-      <VirtualFixedList
-        items={reviews}
-        threshold={MEMORY_VIRTUAL_THRESHOLD}
-        rowHeight={MEMORY_VIRTUAL_ROW_HEIGHT}
-        overscan={IMPORT_REPORT_OVERSCAN}
-        className="memory-review-list"
-        containerProps={{ role: 'group', 'aria-label': '当前复习顺序' }}
-        renderRow={(review, index) => (
-          <article className="memory-review-row" key={review.id} {...(reorderable ? rowProps(nodes[index]) : {})}>
+      <div className="memory-review-list" role="group" aria-label="当前复习顺序">
+        {reviews.slice(0, visibleCount).map((review, index) => (
+          <article className="memory-review-row" tabIndex={-1} key={review.id} {...(reorderable ? rowProps(nodes[index]) : {})}>
             <div className="memory-review-main">
               {reorderable ? <ReorderHandle label={memorySourceName(review)} style={{ marginInlineEnd: 'var(--apple-space-2)' }} {...handleProps(nodes[index])} /> : null}
               <strong>{memorySourceName(review)}</strong>
@@ -299,7 +293,15 @@ export function MemoryDueReviewPanel({
                 title="下移复习卡片"
                 aria-label="下移复习卡片"
                 type="button"
-                onClick={() => onMoveReview(review.id, 1)}
+                onClick={(event) => {
+                  // 批次末行下移时一并展开目标批次，卡片和操作焦点不能消失。
+                  if (index + 1 === visibleCount) {
+                    const button = event.currentTarget
+                    setVisibleCount(count => count + MEMORY_REVIEW_PAGE_SIZE)
+                    requestAnimationFrame(() => button.focus({ preventScroll: true }))
+                  }
+                  onMoveReview(review.id, 1)
+                }}
                 disabled={busy || index === reviews.length - 1}
               >
                 <ArrowDown size={17} />
@@ -328,8 +330,17 @@ export function MemoryDueReviewPanel({
               </NativeButton>
             </div>
           </article>
-        )}
-        emptyState={(
+        ))}
+        {visibleCount < reviews.length ? (
+          <NativeButton type="button" disabled={busy} onClick={() => {
+            setVisibleCount(count => count + MEMORY_REVIEW_PAGE_SIZE)
+            // 追加后将键盘焦点留在新一批的开头，避免追随页尾按钮跳过内容。
+            requestAnimationFrame(() => rootRef.current?.querySelectorAll<HTMLElement>('.memory-review-row')[visibleCount]?.focus({ preventScroll: true }))
+          }}>
+            显示更多复习（{visibleCount}/{reviews.length}）
+          </NativeButton>
+        ) : null}
+        {!reviews.length ? (
           <NativeEmptyState
             className="native-empty-state"
             icon={<NativeAssetIcon asset={memoryEmptyBrainAsset} size={36} />}
@@ -341,8 +352,8 @@ export function MemoryDueReviewPanel({
               </NativeButton>
             )}
           />
-        )}
-      />
+        ) : null}
+      </div>
     </div>
   )
 }

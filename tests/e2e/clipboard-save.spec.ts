@@ -708,6 +708,41 @@ test('素材库名称筛选保留当前目标和锁定，清空及重开恢复�
   expect(fixture.saves[0].groupId).toBe(3)
 })
 
+test('短横屏和大字号下剪贴板正文与保存选项可连续滚动到达', async ({ page, context, browserName }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await clipboardFixture(context)
+  await page.goto('/?workspace=materials', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('main.app-ready')).toBeVisible()
+  await page.getByRole('button', { name: '读取并保存剪贴板内容', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '保存剪贴板内容' })
+  await expect(dialog.locator('.clipboard-content-block')).toHaveCount(1)
+  const body = dialog.locator('.native-dialog-body')
+  for (const viewport of [{ width: 844, height: 390 }, { width: 667, height: 375 }, { width: 320, height: 700 }]) {
+    await page.setViewportSize(viewport)
+    await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
+    await body.evaluate(element => { element.scrollTop = 0 })
+    // 从正文留白处滚动，验证真实滚轮可达，避免 scrollIntoView 掩盖 overflow:hidden 的裁切。
+    if (browserName === 'webkit' && testInfo.project.use.isMobile) {
+      // Playwright 的移动 WebKit 不支持 wheel；确认滚动样式后检验滚动和真实控件操作。
+      await expect(body).toHaveCSS('overflow-y', 'auto')
+      await body.evaluate(element => { element.scrollTop = element.scrollHeight })
+    } else {
+      const bounds = (await body.boundingBox())!
+      await page.mouse.move(bounds.x + 4, bounds.y + bounds.height / 2)
+      await page.mouse.wheel(0, 10000)
+    }
+    await expect.poll(() => body.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+    await dialog.getByRole('combobox', { name: '保存到素材库', exact: true }).selectOption('2')
+    await dialog.getByRole('tab', { name: '编辑正文', exact: true }).click()
+    const editor = dialog.getByRole('textbox', { name: '第 1 条素材正文', exact: true })
+    await editor.scrollIntoViewIfNeeded()
+    await editor.fill('横屏仍能编辑完整正文')
+    await expect(editor).toBeInViewport()
+    expect(await body.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
+    await page.screenshot({ path: testInfo.outputPath(`clipboard-short-${viewport.width}-200.png`) })
+  }
+})
+
 test('多选分块编辑、锁定素材库和跨会话恢复', async ({ page, context }, testInfo) => {
   const fixture = await clipboardFixture(context)
   await page.goto('/?workspace=materials', { waitUntil: 'domcontentloaded' })

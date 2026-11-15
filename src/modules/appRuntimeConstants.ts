@@ -20,11 +20,11 @@ export const MATERIAL_PREVIEW_RICH_MAX_CHARS = previewLimit(import.meta.env.VITE
 export const MATERIAL_PREVIEW_MAX_MATH_EXPRESSIONS = previewLimit(import.meta.env.VITE_MATERIAL_PREVIEW_MAX_MATH_EXPRESSIONS, 24, 2000)
 // 历史行预览走 Markdown，比纯 <pre> 贵；阈值低于分页 80 条，避免首屏一次挂满渲染器。
 export const HISTORY_VIRTUAL_THRESHOLD = 16
-// 语录管理器 / 记忆到期列表超过阈值才虚拟化；行高包含语录行尾部的 8px 间距。
+// 语录管理器超过阈值才虚拟化；行高包含语录行尾部的 8px 间距。
 export const QUOTE_VIRTUAL_THRESHOLD = 80
 export const QUOTE_VIRTUAL_ROW_HEIGHT = 112
-export const MEMORY_VIRTUAL_THRESHOLD = 40
-export const MEMORY_VIRTUAL_ROW_HEIGHT = 148
+// 变高复习卡片分批显示，首屏挂载量沿用原队列阈值。
+export const MEMORY_REVIEW_PAGE_SIZE = 40
 export const MEMORY_UPCOMING_VIRTUAL_THRESHOLD = 12
 export const MEMORY_UPCOMING_ROW_HEIGHT = 72
 export const MATERIAL_VIRTUAL_ROW_HEIGHT = 210

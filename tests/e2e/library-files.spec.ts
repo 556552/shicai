@@ -298,6 +298,35 @@ test('窄屏文件查看器保留目录和资源且没有横向溢出', async ({
   await viewer.screenshot({ path: testInfo.outputPath('library-files-mobile.png') })
 })
 
+test('短横屏和大字号下完整文件工具栏仍为正文保留阅读空间', async ({ context, page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await mockLibrary(context)
+  await openFiles(page)
+  await page.locator('.library-file-open').filter({ hasText: '完整文档.md' }).click()
+  const viewer = page.getByRole('dialog', { name: '查看文件：完整文档.md' })
+  await expect(viewer.locator('.library-file-content .display-markdown')).toBeVisible()
+  for (const viewport of [{ width: 667, height: 375 }, { width: 844, height: 390 }, { width: 320, height: 700 }]) {
+    await page.setViewportSize(viewport)
+    await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
+    const reading = await viewer.locator('.library-file-content').evaluate(element => {
+      const style = getComputedStyle(element)
+      return { height: element.clientHeight, lineHeight: parseFloat(style.lineHeight), width: element.clientWidth, scrollWidth: element.scrollWidth }
+    })
+    // 至少容纳两行实际字号的正文，不能仅用“节点存在”放过被工具挤成几像素的阅读区。
+    expect(reading.height).toBeGreaterThanOrEqual(reading.lineHeight * 2)
+    expect(reading.scrollWidth).toBeLessThanOrEqual(reading.width + 1)
+    const branch = viewer.getByRole('button', { name: '折叠 文档主标题', exact: true })
+    await branch.click()
+    await expect(viewer.locator('.library-file-sidebar [role="treeitem"]')).toHaveCount(1)
+    await viewer.getByRole('button', { name: '展开 文档主标题', exact: true }).click()
+    await expect(viewer.locator('.library-file-sidebar [role="treeitem"]')).toHaveCount(6)
+    await viewer.locator('[data-file-action="source"]').click()
+    await expect(viewer.locator('.library-file-source')).toContainText('完整结尾内容')
+    await viewer.locator('[data-file-action="read"]').click()
+    await viewer.screenshot({ path: testInfo.outputPath(`file-reading-${viewport.width}-200.png`) })
+  }
+})
+
 test('Word 九级完整源目录从无书签 PDF 导航到阅读副本，保持真实行号', async ({ context, page }) => {
   const state = await mockLibrary(context)
   await openFiles(page)

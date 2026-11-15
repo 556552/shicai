@@ -38,8 +38,11 @@
 /* 三项按设计保留完整标签；缩放文字时同比扩展，不挤压为省略号。 */
 .knowledge-toolbar .native-segmented {
   flex: 0 0 auto;
-  min-width: calc(12.125rem + var(--apple-type-adjustment) * 12);
+  min-width: min(100%, calc(12.125rem + var(--apple-type-adjustment) * 12));
 }
+
+/* 大字号仍保留完整标签，轨道不会越出窄屏内容区。 */
+.knowledge-toolbar .native-segmented-option span { white-space: normal; }
 
 .knowledge-toolbar .native-segmented-option {
   padding-inline: var(--apple-space-1);

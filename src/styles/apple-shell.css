@@ -2325,7 +2325,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .tag-center-rule-form {
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(140px, 1.2fr) 112px 112px minmax(150px, 1fr) minmax(150px, 1fr) 96px auto auto auto;
+  /* 规则字段随列宽换行。 */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   gap: var(--apple-space-2);
   align-items: end;
 }
@@ -3131,11 +3132,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
   padding-right: 0;
 }
 
-.workspace-module-memory .memory-due-panel .memory-review-list:not(.virtualized) {
-  max-height: none;
-  overflow: visible;
-}
-
 .workspace-module-memory :is(.memory-leech-panel, .memory-upcoming-panel) .memory-upcoming-list {
   max-height: 280px;
   overflow: auto;
@@ -3643,8 +3639,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .backup-policy-grid .native-checkbox {
   min-width: 0;
-  min-height: 32px;
-  height: 32px;
   align-self: center;
   display: flex;
   align-items: center;
@@ -3858,7 +3852,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .open-capability-token .native-field-shell,
 .open-capability-token .native-text-field {
-  flex: 1 1 auto;
+  flex: 1 1 100%;
   min-width: 0;
 }
 
@@ -3899,7 +3893,9 @@ html[data-desktop-platform='macos'] .app-toolbar {
   font-size: var(--apple-type-body);
 }
 
-.open-capability-actions {
+.open-capability-actions,
+.open-capability-token,
+.open-capability-form-grid + .button-row {
   flex-wrap: wrap;
 }
 
@@ -4470,6 +4466,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .memory-settings-disclosure { padding: var(--apple-space-4); border-radius: var(--apple-radius-panel); outline: 1px solid var(--apple-separator); outline-offset: -1px; background: var(--apple-surface); }
 /* 设置分区复用同一宿主；内容留白位于滚动区内，避免底部被外层 padding 裁掉。 */
 .system-settings-drawer { --settings-control-height: var(--apple-control-height); }
+/* 大字模式保留分段标签全文。 */
+.system-settings-drawer .native-segmented-option > span { white-space: normal; overflow-wrap: anywhere; }
 .system-settings-drawer .system-settings-title { flex: 1 1 auto; gap: var(--apple-space-0-5); }
 .system-settings-drawer .system-settings-title > strong,
 .system-settings-drawer .system-settings-section-menu { font-size: var(--apple-type-title-2); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-section); }
@@ -4763,7 +4761,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 :is(.automation-task-controls, .release-policy-grid) .native-select-field { display: block; width: 100%; }
 :is(.automation-task-controls, .release-policy-grid) .native-select-field > label { display: grid; width: 100%; gap: var(--apple-space-1); padding: 0; border: 0; border-radius: 0; background: transparent; }
 :is(.automation-task-controls, .release-policy-grid, .open-capability-form-grid) label:not(.native-switch-control) > span:not(.native-select-control) { color: var(--apple-text-secondary); font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-caption); }
-:is(.automation-task-controls, .release-policy-grid) .native-select { width: 100%; max-width: none; min-height: 36px; height: 36px; padding-inline: var(--apple-space-2) var(--apple-space-8); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-control); background: var(--apple-input); font-size: var(--apple-type-body); font-weight: var(--apple-weight-regular); line-height: var(--apple-leading-form); }
+:is(.automation-task-controls, .release-policy-grid) .native-select { width: 100%; max-width: none; min-height: var(--apple-control-height); height: auto; padding-inline: var(--apple-space-2) var(--apple-space-8); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-control); background: var(--apple-input); font-size: var(--apple-type-body); font-weight: var(--apple-weight-regular); line-height: var(--apple-leading-form); }
 :is(.automation-task-controls, .release-policy-grid, .open-capability-form-grid, .open-capability-token) .native-text-field { border-radius: var(--apple-radius-control); }
 .automation-task-main { gap: var(--apple-space-2-5); }
 .automation-task-main .native-switch-label { color: var(--apple-text); }
@@ -4773,14 +4771,11 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .release-center-summary span { line-height: var(--apple-leading-caption); }
 .release-center-actions > button { min-width: 118px; }
 .open-capability-api { min-height: 168px; grid-template-rows: auto minmax(36px, 1fr) auto; }
-.open-capability-token { align-self: end; gap: var(--apple-space-1-5); padding-inline-end: var(--apple-space-1-5); }
-.open-capability-token .native-text-field { flex: 1 1 0; }
+.open-capability-token { align-self: end; }
 .open-capability-token .native-action-button.compact { min-width: 44px; padding-inline: var(--apple-space-2); }
-.open-capability-token > .native-action-button { height: 36px; }
 .open-capability-code .native-text-area { height: 108px; min-height: 108px; line-height: var(--apple-leading-form); }
 .open-capability-code .open-capability-title > button { min-width: 88px; }
 .open-capability-form-grid + .button-row > button:first-child { min-width: 110px; }
-.open-capability-form-grid + .button-row > button:last-child { min-width: 92px; }
 
 .material-library-page .workspace-page-header-materials { gap: var(--apple-space-3); }
 
@@ -4793,13 +4788,13 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .system-settings-governance .backup-panel > div:first-child > strong,
 .system-settings-governance .backup-point-head > strong { font-size: var(--apple-type-section); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-form); }
 .system-settings-governance .backup-panel > div:first-child > span { font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }
-.system-settings-governance .backup-panel > .button-row { gap: var(--apple-space-2); }
-.system-settings-governance .backup-panel > .button-row > button { flex: 1 1 0; min-width: 0;  height: 36px; white-space: nowrap; padding-inline: var(--apple-space-2); }
+.system-settings-governance .backup-panel > .button-row { flex-wrap: wrap; }
+.system-settings-governance .backup-panel > .button-row > button { flex: 1 1 auto; min-width: 0; padding-inline: var(--apple-space-2); }
 .system-settings-governance .backup-policy-note { display: flex; align-items: center; gap: var(--apple-space-2); padding: 0; border: 0; border-radius: 0; background: transparent; font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
 .system-settings-governance .backup-point-head > button { min-width: 88px; }
 .analytics-privacy-copy > span { min-width: 0; display: grid; gap: var(--apple-space-2-5); }
 .analytics-privacy-controls { min-width: 0; display: grid; align-items: center; grid-template-columns: minmax(0, 215fr) minmax(0, 221fr) minmax(0, 215fr); gap: var(--apple-space-2-5) var(--apple-space-2); }
-.analytics-privacy-controls .native-checkbox { min-height: 32px; height: 32px; gap: var(--apple-space-1); padding: 0; border: 0; background: transparent; }
+.analytics-privacy-controls .native-checkbox { gap: var(--apple-space-1); padding: 0; border: 0; background: transparent; }
 .analytics-privacy-controls .native-checkbox-input { flex: 0 0 16px; width: 16px; height: 16px; margin: var(--apple-space-2); }
 .analytics-privacy-controls .native-checkbox > span { font-size: var(--apple-type-body); font-weight: var(--apple-weight-regular); line-height: var(--apple-leading-form); }
 .analytics-privacy-controls .native-segmented { width: 100%; min-width: 0; }
@@ -4824,8 +4819,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .system-settings-governance .governance-row-main small { line-height: var(--apple-leading-caption); }
 .system-settings-governance .governance-row:not(.media) > :is(.native-action-button, .governance-row-state),
 .system-settings-governance .backup-point-actions { grid-column: 1 / -1; grid-row: auto; justify-self: start; }
-.system-settings-governance .backup-point-actions { width: 100%; flex-wrap: nowrap; gap: var(--apple-space-2); }
-.system-settings-governance .backup-point-actions > button { flex: 1 1 0; min-width: 0; }
+.system-settings-governance .backup-point-actions { width: 100%; flex-wrap: wrap; gap: var(--apple-space-2); }
+.system-settings-governance .backup-point-actions > button { flex: 1 1 auto; min-width: 0; }
 .system-settings-governance .backup-point-section > .native-empty-state { min-height: 120px; padding: var(--apple-space-6) var(--apple-space-5); gap: var(--apple-space-2); }
 .system-settings-governance .backup-point-section > .native-empty-state > strong { font-size: var(--apple-type-section); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-form); }
 .system-settings-governance .backup-point-section > .native-empty-state > p { font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }

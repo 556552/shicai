@@ -37,7 +37,8 @@
 .competition-section-heading > label { flex: 1; }
 .competition-section-remove { width: 34px; flex: 0 0 auto; padding: 0; }
 .competition-section-add, .competition-round-form .native-button-primary { justify-self: start; }
-.competition-section-add { width: min(146px, 100%); white-space: nowrap; }
+/* 添加部分的文案随文字缩放，不沿用会裁掉计数的固定像素宽。 */
+.competition-section-add { width: min(10.429em, 100%); white-space: normal; }
 /* 演化规则前沿用设计稿的分隔线与12px分组留白。 */
 .competition-round-form .competition-advanced { border-top: 1px solid var(--apple-separator); padding-top: var(--apple-space-3); }
 .competition-round-form .competition-advanced > summary { text-align: center; list-style-position: inside; }
@@ -95,8 +96,8 @@
 .competition-what-if [data-invalid] { color: var(--semantic-status-warning); }
 @media (min-width: 1400px) { .competition-section-inputs { grid-template-columns: repeat(2, minmax(0, 1fr)); } .competition-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 780px), (max-width: 1023px) and (max-height: 520px) {
-  .workspace-module-competition .workspace { grid-template-areas: "content"; grid-template-columns: minmax(0, 1fr); }
-  .workspace-module-competition .content-pane { display: block; min-width: 0; }
+  /* 页面跟随当前手机视图，且不受移动样式晚加载的通用隐藏规则覆盖。 */
+  .ambient-workbench.mobile-view-competition .content-pane { display: block; }
   .competition-page, .competition-card { padding: var(--apple-space-3); }
   .competition-form-grid, .competition-diagnostics { grid-template-columns: minmax(0, 1fr); }
   .competition-toolbar { align-items: stretch; flex-direction: column; }
