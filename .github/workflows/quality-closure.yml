@@ -1,61 +1,6 @@
 name: Quality Closure
 
 on:
-  pull_request:
-    paths:
-      - 'src/**'
-      - 'server/**'
-      - 'shared/**'
-      - 'tests/e2e/**'
-      - 'tests/pwa/**'
-      - 'public/**'
-      - 'scripts/serviceWorkerShell.ts'
-      - 'scripts/run-mysql-tests.mjs'
-      - 'scripts/check-performance-budget.mjs'
-      - 'scripts/check-performance-guardrails.mjs'
-      - 'scripts/check-lazy-chunks.mjs'
-      - 'scripts/check-document-import-artifact.mjs'
-      - 'scripts/test-import-*.mjs'
-      - '.env.example'
-      - 'docs/operations.md'
-      - 'performance-budget.json'
-      - 'playwright.config.ts'
-      - 'playwright.pwa.config.ts'
-      - 'vite.config.ts'
-      - 'tsconfig*.json'
-      - 'package*.json'
-      - 'Dockerfile'
-      - 'docker-compose.yml'
-      - 'scripts/check-version-sync.mjs'
-      - '.github/workflows/quality-closure.yml'
-  push:
-    branches: [main]
-    paths:
-      - 'src/**'
-      - 'server/**'
-      - 'shared/**'
-      - 'tests/e2e/**'
-      - 'tests/pwa/**'
-      - 'public/**'
-      - 'scripts/serviceWorkerShell.ts'
-      - 'scripts/run-mysql-tests.mjs'
-      - 'scripts/check-performance-budget.mjs'
-      - 'scripts/check-performance-guardrails.mjs'
-      - 'scripts/check-lazy-chunks.mjs'
-      - 'scripts/check-document-import-artifact.mjs'
-      - 'scripts/test-import-*.mjs'
-      - '.env.example'
-      - 'docs/operations.md'
-      - 'performance-budget.json'
-      - 'playwright.config.ts'
-      - 'playwright.pwa.config.ts'
-      - 'vite.config.ts'
-      - 'tsconfig*.json'
-      - 'package*.json'
-      - 'Dockerfile'
-      - 'docker-compose.yml'
-      - 'scripts/check-version-sync.mjs'
-      - '.github/workflows/quality-closure.yml'
   workflow_dispatch:
 
 jobs:

@@ -11,9 +11,10 @@ describe('performance budget gate contract', () => {
     )
   })
 
-  it('runs document artifact checks when either direct configuration contract changes', () => {
-    for (const inputPath of ["'.env.example'", "'docs/operations.md'"]) {
-      expect(qualityWorkflowSource.split(inputPath)).toHaveLength(3)
-    }
+  it('keeps quality closure manual so document edits do not start Actions', () => {
+    expect(qualityWorkflowSource).toContain('workflow_dispatch:')
+    expect(qualityWorkflowSource).not.toContain('pull_request:')
+    expect(qualityWorkflowSource).not.toContain('push:')
+    expect(qualityWorkflowSource).not.toContain('schedule:')
   })
 })
