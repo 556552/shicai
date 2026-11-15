@@ -19,7 +19,6 @@
 
 .material-category-parent-action-menu {
   width: 132px;
-  min-width: 0;
 }
 
 .material-category-outline {
@@ -31,12 +30,12 @@
 }
 
 /* 深层缩进随栏宽和字号收敛，避免挤掉库名与类型。 */
-.material-library-page .material-category-outline .category-outline-row {
+.material-library-page .category-outline-row {
   grid-template-columns: min(var(--category-disclosure-size, 20px), max(44px, 25%)) minmax(0, 1fr) auto auto;
   padding-inline: calc(var(--apple-space-1-5) + min(var(--category-outline-indent), max(0px, 100% - 10rem))) var(--apple-space-2);
 }
 
-.material-library-page .material-category-outline .category-outline-row > :is(.category-outline-disclosure, .category-outline-disclosure-placeholder) {
+.material-library-page .category-outline-row > :is(.category-outline-disclosure, .category-outline-disclosure-placeholder) {
   width: 100%;
   min-width: 0;
 }
@@ -55,30 +54,36 @@
   }
 }
 
-.material-library-page .material-category-outline .category-outline-row > .category-outline-actions {
+.material-library-page .category-outline-row > .category-outline-actions {
   grid-column: var(--material-category-tools-column, auto);
   justify-self: end;
   max-width: 100%;
 }
 
-.material-library-page .material-category-outline .category-outline-row:has(select) > .category-outline-actions {
+.material-library-page .category-outline-row:has(select) > .category-outline-actions {
   grid-column: var(--material-category-tools-column, 2 / -1);
 }
 
-.material-library-page .material-category-outline .category-outline-row :is(.category-outline-actions, .material-category-actions) {
+.material-library-page .category-outline-row :is(.category-outline-actions, .material-category-actions) {
   flex-wrap: wrap;
   justify-content: flex-end;
 }
 
 @media (pointer: coarse) {
-  .material-library-page .material-category-outline .category-outline-row > .category-outline-actions {
+  .material-library-page .category-outline-row > .category-outline-actions {
     grid-column: 1 / -1;
   }
 }
 
 @media (hover: hover) and (pointer: fine) {
+  /* 桌面目录由内容撑开行高，仅收窄上下留白；触屏保留完整操作热区。 */
+  .material-library-page .category-outline-row {
+    min-height: 0;
+    padding-block: var(--apple-space-px);
+  }
+
   /* 另起一行时先留出操作空间，悬停和拖动不会改变落点。 */
-  .material-library-page .material-category-outline .category-outline-row:not(:hover, :focus-within) > .category-outline-actions:not(:has([aria-expanded="true"], select)) {
+  .material-library-page .category-outline-row:not(:hover, :focus-within) > .category-outline-actions:not(:has([aria-expanded="true"], select)) {
     display: var(--material-category-tools-display, none);
     visibility: hidden;
   }
@@ -100,7 +105,6 @@
   inset-inline-start: 3px;
   width: 2px;
   border-radius: var(--apple-radius-pill);
-  background: transparent;
   content: "";
   transition: background var(--apple-motion-fast) var(--apple-ease);
 }
