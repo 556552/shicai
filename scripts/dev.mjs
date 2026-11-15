@@ -9,8 +9,8 @@ const args = process.argv.slice(2)
 const modeIndex = args.findIndex((arg) => arg === '--mode' || arg === '-m')
 const mode = (modeIndex < 0 ? undefined : args[modeIndex + 1])
   || args.find((arg) => arg.startsWith('--mode='))?.slice('--mode='.length) || 'development'
-// 与 Vite 使用同一模式的开发地址配置；业务环境变量继续由调用方显式传入。
-const environment = { ...loadEnv(mode, projectRoot, ['RTS_DEV_API_TARGET', 'MOBILE_PORT', 'MOBILE_HOST']), ...process.env }
+// 与 Vite 共用开发地址及显式免密开关；其余业务环境变量继续由调用方传入。
+const environment = { ...loadEnv(mode, projectRoot, ['RTS_DEV_API_TARGET', 'MOBILE_PORT', 'MOBILE_HOST', 'ALLOW_OPEN_ACCESS']), ...process.env }
 const children = new Set()
 let stopping = false
 
