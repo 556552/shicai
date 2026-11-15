@@ -43,3 +43,17 @@ export function visibleCategoryOutlineNodes(nodes: readonly CategoryOutlineNode[
   }
   return visible
 }
+
+/** 展开目标及完整祖先链，保留其他分支的折叠状态；目录和素材库共用同一父键关系。 */
+export function expandCategoryOutlinePath(nodes: readonly Pick<CategoryOutlineNode, 'key' | 'parentKey'>[], expanded: ReadonlyMap<string, boolean>, key: string) {
+  const parents = new Map(nodes.map((node) => [node.key, node.parentKey]))
+  const next = new Map(expanded)
+  const visited = new Set<string>()
+  let current: string | null = key
+  while (current !== null && !visited.has(current)) {
+    visited.add(current)
+    next.set(current, true)
+    current = parents.get(current) ?? null
+  }
+  return next
+}

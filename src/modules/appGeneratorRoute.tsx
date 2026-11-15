@@ -21,7 +21,7 @@ import { ResultActions, ResultDraftEditor } from './resultActions'
 import { MaterialLibraryCreateDialog } from './MaterialLibraryCreateDialog'
 import { useDisplayAreaTools } from './useDisplayAreaTools'
 import { OFFLINE_QUEUE_SCOPE_CHANGED_EVENT } from './offlineQueueScope'
-import type { TemporaryMaterialSaveSession } from './temporaryMaterialSave'
+import type { TemporaryMaterialPositionCreation, TemporaryMaterialSaveSession } from './temporaryMaterialSave'
 import type { GeneratorWorkspaceLoad } from './useGeneratorWorkspaceModule'
 import { WorkspaceIcon, WorkspacePageHeader } from './workspaceIdentity'
 
@@ -98,9 +98,10 @@ export function AppGeneratorRoute({ active, hierarchy, onGenerationCommandChange
   const hierarchyMode = Boolean(hierarchy?.selectedSource)
   // 保存尝试属于生成页会话，来源弹窗关闭或切换入口后仍沿用原请求确认。
   const [temporarySaveSession, setTemporarySaveSession] = useState<TemporaryMaterialSaveSession | null>(null)
+  const [temporaryPositionCreation, setTemporaryPositionCreation] = useState<TemporaryMaterialPositionCreation | null>(null)
   useEffect(() => {
     // 新工作区不能继续确认旧数据集的请求，也不能被旧会话占住保存入口。
-    const clearSaveSession = () => setTemporarySaveSession(null)
+    const clearSaveSession = () => { setTemporarySaveSession(null); setTemporaryPositionCreation(null) }
     window.addEventListener(OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, clearSaveSession)
     return () => window.removeEventListener(OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, clearSaveSession)
   }, [])
@@ -150,7 +151,7 @@ export function AppGeneratorRoute({ active, hierarchy, onGenerationCommandChange
     return applied
   }
   const unifiedOverview = { ...overview, active, onScopeChange: changeContentSource,
-    temporary: overview.temporary ? { ...overview.temporary, save: { session: temporarySaveSession, onChange: setTemporarySaveSession } } : undefined,
+    temporary: overview.temporary ? { ...overview.temporary, save: { session: temporarySaveSession, onChange: setTemporarySaveSession, positionCreation: temporaryPositionCreation, onPositionCreationChange: setTemporaryPositionCreation } } : undefined,
     ...(hierarchy ? { hierarchySource: hierarchyMode ? hierarchySource : null, onHierarchySourceChange: changeHierarchySource } : {}),
   }
   const contentResult = (onRegenerate?: () => void) => (

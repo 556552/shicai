@@ -15,6 +15,7 @@ const unitTests = [
   'src/modules/generationSelectionPath.test.ts',
   'src/modules/generationMultilevel.test.ts',
   'src/modules/materialLibraryOutline.test.ts',
+  'src/ui/CategoryOutline.test.tsx',
   'src/modules/temporaryMaterialModeReceipts.test.ts',
   'src/modules/temporaryMaterialCreationReceipts.test.ts',
   'src/modules/historyRuleRestore.test.ts',
@@ -34,7 +35,8 @@ const serverTests = [
   'server/runtime/material-archive-query.test.mjs',
 ]
 const browserCases = {
-  'tests/e2e/simple-generation-save.spec.ts': ['nested directory and parent library', 'a committed', 'a lost library creation receipt'],
+  'tests/e2e/temporary-material-continuous-create.spec.ts': ['continuously create three directories', 'creating a third directory reveals'],
+  'tests/e2e/simple-generation-save.spec.ts': ['nested directory and parent library', 'a committed', 'a lost library creation receipt', 'position receipt survives closing'],
   'tests/e2e/material-library-unified-view.spec.ts': ['module creation, rename'],
   'tests/e2e/material-multilevel-management.spec.ts': ['mixed libraries retain own materials', 'switching an empty mixed library', 'creating a nested container'],
   'tests/e2e/generator-multilevel.spec.ts': ['mixed libraries retain own content'],

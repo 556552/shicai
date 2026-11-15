@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { CategoryOutline } from './CategoryOutline'
-import { categoryOutlineSiblingMetadata, visibleCategoryOutlineNodes, type CategoryOutlineNode } from './categoryOutlineModel'
+import { categoryOutlineSiblingMetadata, expandCategoryOutlinePath, visibleCategoryOutlineNodes, type CategoryOutlineNode } from './categoryOutlineModel'
 
 const nodes: CategoryOutlineNode[] = [
   { key: '1', parentKey: null, depth: 0, expanded: false, hasChildren: true, label: '判断推理' },
@@ -27,6 +27,16 @@ describe('CategoryOutline', () => {
 
   it('hides every descendant of a collapsed branch without limiting data depth', () => {
     expect(visibleCategoryOutlineNodes(nodes).map((node) => node.key)).toEqual(['1', '4'])
+  })
+
+  it('reveals a nested destination through collapsed ancestors without opening unrelated branches', () => {
+    const collapsed = new Map([['1', false], ['2', false], ['4', false]])
+    const expanded = expandCategoryOutlinePath(nodes, collapsed, '3')
+    expect(visibleCategoryOutlineNodes(nodes.map((node) => ({ ...node, expanded: expanded.get(node.key) ?? node.expanded }))).map((node) => node.key)).toEqual(['1', '2', '3', '4'])
+    expect(expanded.get('4')).toBe(false)
+    expect(collapsed.get('1')).toBe(false)
+    const cycle = [{ key: 'a', parentKey: 'b' }, { key: 'b', parentKey: 'a' }]
+    expect([...expandCategoryOutlinePath(cycle, collapsed, 'a').keys()]).toEqual(['1', '2', '4', 'a', 'b'])
   })
 
   it('indexes sibling positions once for wide outlines', () => {

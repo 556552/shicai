@@ -604,6 +604,70 @@ for (const kind of ['category', 'parent'] as const) {
   })
 }
 
+for (const kind of ['category', 'parent'] as const) {
+  test(`a lost ${kind} position receipt survives closing the source picker and clearing the pool`, async ({ page }) => {
+    const { panel, state, creates: libraries } = await openSimple(page)
+    const creates: Array<{ requestId: string; name: string; parentId?: number | null; categoryId?: number | null; parentGroupId?: number | null }> = []
+    const writes: SavePayload[] = []
+    const command = kind === 'category' ? 'create_material_category' : 'create_group'
+    await page.route(`**/api/${command}`, async (route) => {
+      const payload = route.request().postDataJSON() as typeof creates[number]
+      if (payload.name !== '待确认的位置') return route.fallback()
+      creates.push(payload)
+      if (creates.length === 1) {
+        if (kind === 'category') state.data.categories.push({ ...state.data.categories[0], id: 90, name: payload.name, parentId: payload.parentId ?? null })
+        else state.data.groups.push({ ...state.data.groups[1], id: 90, name: payload.name, categoryId: payload.categoryId ?? null, parentGroupId: payload.parentGroupId ?? null, moduleCount: 0 })
+        return route.fulfill({ status: 503, json: { error: '位置创建回执丢失' } })
+      }
+      if (payload.requestId !== creates[0].requestId) return route.fulfill({ status: 400, json: { error: '同级名称已存在' } })
+      await route.fulfill({ json: { message: '已确认原位置', createdCategoryId: 90, groupId: 90, data: state.data } })
+    })
+    await page.route('**/api/add_complex_items', async (route) => {
+      const payload = route.request().postDataJSON() as SavePayload
+      writes.push(payload)
+      await route.fulfill({ json: receipt(payload, state.data) })
+    })
+    await addLines(panel, '尚未提交的旧素材')
+    await panel.getByRole('button', { name: '保存到素材库', exact: true }).click()
+    await nameNewLibrary(page)
+    await choosePosition(page, '工作')
+    await saveDialog(page).getByRole('button', { name: '新建', exact: true }).click()
+    await positionDialog(page).getByRole('radio', { name: kind === 'category' ? '目录' : '素材库', exact: true }).check()
+    await positionDialog(page).getByRole('textbox', { name: kind === 'category' ? '新目录名称' : '新素材库名称', exact: true }).fill('待确认的位置')
+    await positionDialog(page).getByRole('button', { name: '创建', exact: true }).click()
+    await expect(positionDialog(page).getByRole('alert')).toContainText('位置创建回执丢失')
+    await positionDialog(page).getByRole('button', { name: '取消', exact: true }).click()
+    await saveDialog(page).getByRole('button', { name: '取消', exact: true }).click()
+    await sourceDialog(page).getByRole('button', { name: '取消', exact: true }).click()
+    await page.getByRole('button', { name: '选择生成范围', exact: true }).click()
+    await expect(panel).toBeVisible()
+    await panel.getByRole('button', { name: '清空全部', exact: true }).click()
+    await panel.getByRole('button', { name: '继续确认位置', exact: true }).click()
+    await expect(saveDialog(page).getByRole('textbox', { name: '新素材库名称', exact: true })).toHaveValue('临时收藏')
+    await saveDialog(page).getByRole('button', { name: '新建', exact: true }).click()
+    await expect(positionDialog(page)).toContainText('所属位置：工作')
+    await expect(positionDialog(page).getByRole('textbox', { name: kind === 'category' ? '新目录名称' : '新素材库名称', exact: true })).toHaveValue('待确认的位置')
+    await positionDialog(page).getByRole('button', { name: '创建', exact: true }).click()
+    await expect(positionDialog(page)).toHaveCount(0)
+    expect(creates).toHaveLength(2)
+    expect(creates[0].requestId).toBeTruthy()
+    expect(creates[1]).toEqual(creates[0])
+    expect(writes).toEqual([])
+    await expect(positionRow(page, '待确认的位置')).toHaveCount(1)
+    await expect(saveDialog(page).getByRole('button', { name: '保存', exact: true })).toBeDisabled()
+    await saveDialog(page).getByRole('button', { name: '取消', exact: true }).click()
+    await addLines(panel, '确认后新添加的素材')
+    await panel.getByRole('button', { name: '保存到素材库', exact: true }).click()
+    await choosePosition(page, '待确认的位置')
+    await saveDialog(page).getByRole('button', { name: '保存', exact: true }).click()
+    await expect(saveDialog(page)).toHaveCount(0)
+    expect(libraries).toHaveLength(1)
+    expect(libraries[0]).toMatchObject({ name: '临时收藏', categoryId: kind === 'category' ? 90 : 1, parentGroupId: kind === 'parent' ? 90 : null })
+    expect(writes).toHaveLength(1)
+    expect(writes[0].entries.map((entry) => entry.text)).toEqual(['确认后新添加的素材'])
+  })
+}
+
 test('a lost library creation receipt survives reopening with its original destination and materials', async ({ page }) => {
   const { panel, state } = await openSimple(page)
   const creates: Array<{ requestId: string; name: string; categoryId: number | null }> = []

@@ -48,9 +48,16 @@ export type TemporaryMaterialSaveSession = { targetPath: string; targetName?: st
   | { attempt: TemporaryMaterialSaveAttempt; creation?: never }
   | { attempt: null; creation: TemporaryMaterialLibraryCreation }
 )
+/** 保存位置的未确认请求与素材写入分开保留，关闭来源弹窗后仍可沿用原编号确认。 */
+export type TemporaryMaterialPositionCreation = {
+  requestId: string; scope: string; kind: 'category' | 'parent'; name: string; categoryId: number | null
+  parentGroupId: number | null; contentMode: 'direct' | 'modules' | 'mixed'; path: string; targetName: string; hasRequested: boolean; canReset: boolean
+}
 export type TemporaryMaterialSaveState = {
   session: TemporaryMaterialSaveSession | null
   onChange: Dispatch<SetStateAction<TemporaryMaterialSaveSession | null>>
+  positionCreation: TemporaryMaterialPositionCreation | null
+  onPositionCreationChange: Dispatch<SetStateAction<TemporaryMaterialPositionCreation | null>>
 }
 
 /** 只有服务端明确拒绝首次写入，才能释放原请求并重新选择位置。 */

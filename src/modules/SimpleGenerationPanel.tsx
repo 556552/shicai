@@ -7,7 +7,7 @@ import { TEMPORARY_TEXT_LIMIT, prepareTemporaryMaterialLines, replaceTemporaryMa
 import { TemporaryMaterialEditDialog } from './TemporaryMaterialEditDialog'
 import { TemporaryMaterialImagePicker } from './TemporaryMaterialImagePicker'
 import { TemporaryMaterialSaveDialog } from './TemporaryMaterialSaveDialog'
-import type { TemporaryMaterialSaveSession, TemporaryMaterialSaveState } from './temporaryMaterialSave'
+import type { TemporaryMaterialPositionCreation, TemporaryMaterialSaveSession, TemporaryMaterialSaveState } from './temporaryMaterialSave'
 import '../styles/apple-simple-generation.css'
 
 const PAGE_SIZE = 80
@@ -40,7 +40,8 @@ export function SimpleGenerationPanel({ items, onChange, onBusyChange, groups = 
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<TemporaryMaterial | null>(null)
   const [localSaveSession, setLocalSaveSession] = useState<TemporaryMaterialSaveSession | null>(null)
-  const saveState = save ?? { session: localSaveSession, onChange: setLocalSaveSession }
+  const [localPositionCreation, setLocalPositionCreation] = useState<TemporaryMaterialPositionCreation | null>(null)
+  const saveState = save ?? { session: localSaveSession, onChange: setLocalSaveSession, positionCreation: localPositionCreation, onPositionCreationChange: setLocalPositionCreation }
   const [saveOpen, setSaveOpen] = useState(false)
   const [saveVisited, setSaveVisited] = useState(false)
   const addAttempt = useRef(0)
@@ -165,7 +166,7 @@ export function SimpleGenerationPanel({ items, onChange, onBusyChange, groups = 
         <div className="simple-generation-list-heading">
           <div><strong>暂存 {items.length} 条素材</strong><small>支持逐条编辑与删除</small></div>
           <span className="button-row" style={{ flexWrap: 'wrap' }}>
-            <NativeButton className="native-action-button" disabled={(!items.length && !saveState.session) || saveDisabled} onClick={() => { setSaveVisited(true); setSaveOpen(true) }}><Library size={16} />{saveState.session ? '继续确认保存' : '保存到素材库'}</NativeButton>
+            <NativeButton className="native-action-button" disabled={(!items.length && !saveState.session && !saveState.positionCreation) || saveDisabled} onClick={() => { setSaveVisited(true); setSaveOpen(true) }}><Library size={16} />{saveState.session ? '继续确认保存' : saveState.positionCreation ? '继续确认位置' : '保存到素材库'}</NativeButton>
             <NativeButton className="native-action-button" onClick={clear}><Trash2 size={16} />清空全部</NativeButton>
           </span>
         </div>

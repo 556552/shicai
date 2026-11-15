@@ -1,9 +1,10 @@
 import { canContainMaterialGroups } from '../../shared/materialHierarchy.mjs'
 import { MaterialLibraryModeDialog } from './MaterialLibraryModeDialog'
-import { newMaterialLibraryMode, type MaterialLibraryModeChange, type MaterialLibraryMode } from './materialLibraryModes'
+import { newMaterialLibraryMode, type MaterialLibraryModeChange } from './materialLibraryModes'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CategoryOutline, DialogPortal, NativeButton, NativeCheckbox, NativeDialog, NativeTextField } from '../ui/native'
 import { NativeRadio } from '../ui/NativeRadio'
+import { expandCategoryOutlinePath } from '../ui/categoryOutlineModel'
 import { createMaterialCategoryIndex } from '../materialLibraryCategories'
 import { errorMessage, randomId, type MaterialCategory, type MaterialGroup } from './appSupport'
 import { useMaterialBackend } from './backendHooks'
@@ -29,11 +30,6 @@ type TemporaryMaterialSaveDialogProps = {
   onLibrarySaved?: () => void | Promise<unknown>
 }
 
-type PositionCreation = {
-  requestId: string; scope: string; kind: 'category' | 'parent'; name: string
-  categoryId: number | null; parentGroupId: number | null; contentMode: MaterialLibraryMode; path: string; hasRequested: boolean; canReset: boolean
-}
-
 const POSITION_CREATION_TYPES = [
   { value: 'category', label: '目录', description: '整理目录与素材库', icon: MaterialCategoryIcon },
   { value: 'parent', label: '素材库', description: '可继续创建任意层级的子素材库', icon: MaterialLibraryIcon },
@@ -43,7 +39,7 @@ const POSITION_CREATION_TYPES = [
 export function TemporaryMaterialSaveDialog({ open, saveState, items, groups, catalogGroups = groups, categories, disabled, onClose, onComplete, onLibrarySaved }: TemporaryMaterialSaveDialogProps) {
   const backend = useMaterialBackend()
   const creationTypeId = useId()
-  const { session, onChange: setSession } = saveState
+  const { session, onChange: setSession, positionCreation, onPositionCreationChange: setPositionCreation } = saveState
   const [selectedKey, setSelectedKey] = useState<string | null>(() => session?.attempt ? `library:${session.attempt.groupId}` : null)
   const [branches, setBranches] = useState<ReadonlyMap<string, boolean>>(() => new Map())
   const [createdGroups, setCreatedGroups] = useState<readonly TemporaryMaterialCreationReceipt<MaterialGroup>[]>([])
@@ -52,8 +48,7 @@ export function TemporaryMaterialSaveDialog({ open, saveState, items, groups, ca
   const [modeGroup, setModeGroup] = useState<MaterialGroup | null>(null)
   const [modeReceipts, setModeReceipts] = useState<ReadonlyMap<number, TemporaryMaterialModeReceipt>>(new Map())
   const [creationError, setCreationError] = useState('')
-  const [positionCreation, setPositionCreation] = useState<PositionCreation | null>(null)
-  const [newLibraryName, setNewLibraryName] = useState(() => session?.targetName ?? groups.find((group) => group.id === session?.attempt?.groupId)?.name ?? '')
+  const [newLibraryName, setNewLibraryName] = useState(() => session?.targetName ?? positionCreation?.targetName ?? groups.find((group) => group.id === session?.attempt?.groupId)?.name ?? '')
   const [createKind, setCreateKind] = useState<'category' | 'parent'>('category')
   const [name, setName] = useState('')
   const [autoDeduplicate, setAutoDeduplicate] = useState(session?.attempt?.autoDeduplicate ?? session?.creation?.autoDeduplicate ?? false)
@@ -73,7 +68,7 @@ export function TemporaryMaterialSaveDialog({ open, saveState, items, groups, ca
     }
     window.addEventListener(OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, resetTarget)
     return () => window.removeEventListener(OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, resetTarget)
-  }, [])
+  }, [setPositionCreation])
   const resolvedModes = useMemo(() => reconcileTemporaryMaterialModeReceipts(groups, modeReceipts, catalogGroups), [groups, modeReceipts, catalogGroups])
   if (resolvedModes.receipts !== modeReceipts) setModeReceipts(resolvedModes.receipts)
   const resolvedCreations = useMemo(() => reconcileTemporaryMaterialCreationReceipts(groups, createdGroups, catalogGroups), [groups, createdGroups, catalogGroups])
@@ -130,7 +125,7 @@ export function TemporaryMaterialSaveDialog({ open, saveState, items, groups, ca
     if (pending.current || locked || !createOpen || !name.trim() || disabled || (!positionCreation && (!positionAvailable || needsChildren || createKind === 'category' && Boolean(selectedGroup)))) return
     const scope = offlineQueueScope()
     let request = positionCreation ?? { requestId: randomId(), scope, kind: createKind, name: name.trim(), categoryId, parentGroupId: selectedGroup?.id ?? null, contentMode: newMaterialLibraryMode('children'),
-      path: selectedNode?.path ?? categoryIndex.path(categoryId), hasRequested: false, canReset: false }
+      path: selectedNode?.path ?? categoryIndex.path(categoryId), targetName: newLibraryName, hasRequested: false, canReset: false }
     if (request.scope !== scope) return
     const firstRequest = !request.hasRequested || request.canReset
     request = { ...request, hasRequested: true, canReset: false }
@@ -161,9 +156,8 @@ export function TemporaryMaterialSaveDialog({ open, saveState, items, groups, ca
         key = `library:${created.id}`
       }
       setBranches((current) => {
-        const next = new Map(current).set(request.categoryId === null ? 'unclassified' : `category:${request.categoryId}`, true).set(key, true)
-        if (request.parentGroupId !== null) for (const id of outline.hierarchy.pathIds(request.parentGroupId)) next.set(`library:${id}`, true)
-        return next
+        const parentKey = request.parentGroupId !== null ? `library:${request.parentGroupId}` : request.categoryId !== null ? `category:${request.categoryId}` : 'unclassified'
+        return expandCategoryOutlinePath(nodes, current, parentKey).set(key, true)
       })
       // 创建位置只更新目录；最终归属必须由用户再次点击树明确选择。
       setSelectedKey(null); setName(''); setCreateOpen(false); setPositionCreation(null)

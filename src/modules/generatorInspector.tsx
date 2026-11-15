@@ -250,7 +250,7 @@ export function GeneratorSourcePicker({
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const openedFromNavigation = Boolean(onCloseCategoryDialog)
   const [open, setOpen] = useState(openedFromNavigation)
-  const [simpleVisited, setSimpleVisited] = useState(Boolean(openedFromNavigation && (temporary?.items || temporary?.save?.session)))
+  const [simpleVisited, setSimpleVisited] = useState(Boolean(openedFromNavigation && (temporary?.items || temporary?.save?.session || temporary?.save?.positionCreation)))
   const [temporaryDraft, setTemporaryDraft] = useState<TemporaryMaterial[]>(() => temporary?.items ?? [])
   const [temporaryBusy, setTemporaryBusy] = useState(false)
   // Activity 隐藏模块会保留状态；离开生成界面应同时关闭弹窗并清除临时池。
@@ -281,7 +281,7 @@ export function GeneratorSourcePicker({
   const [categoryKey, setCategoryKey] = useState<CategoryKey>(() => categoryKeyForScope(scope ?? hierarchySource ?? null, groups))
   // 页签可独立浏览，只有当前页签的草稿参与确认。
   const initialSmartDraft = (): SmartScopeDraft | null => scope?.kind === 'smartView' ? scope : smartViews[0] ? { kind: 'smartView', smartViewId: smartViews[0].id } : null
-  const [mode, setMode] = useState<SourceMode>(temporary?.items || temporary?.save?.session ? 'simple' : 'group')
+  const [mode, setMode] = useState<SourceMode>(temporary?.items || temporary?.save?.session || temporary?.save?.positionCreation ? 'simple' : 'group')
   const [libraryDraft, setLibraryDraft] = useState<LibraryNodeDraft | null>(() => hierarchySource?.kind === 'library' ? hierarchySource : null)
   const [smartDraft, setSmartDraft] = useState<SmartScopeDraft | null>(initialSmartDraft)
   const [smartEditing, setSmartEditing] = useState(false)
@@ -408,12 +408,12 @@ export function GeneratorSourcePicker({
     else setOpen(false)
   }
   const openPicker = () => {
-    setSimpleVisited(Boolean(temporary?.items || temporary?.save?.session))
+    setSimpleVisited(Boolean(temporary?.items || temporary?.save?.session || temporary?.save?.positionCreation))
     setTemporaryDraft(temporary?.items ?? [])
     setTemporaryBusy(false)
     const nextCategoryKey = categoryKeyForScope(hierarchySource ?? scope, groups)
-    // 已应用临时池时返回临时录入，其他来源仍先浏览素材库并保留分类草稿。
-    setMode(temporary?.items || temporary?.save?.session ? 'simple' : 'group')
+    // 已应用临时池或仍需确认保存时返回临时录入，其他来源保留分类草稿。
+    setMode(temporary?.items || temporary?.save?.session || temporary?.save?.positionCreation ? 'simple' : 'group')
     setDraft(initialLibraryDraft())
     setNodeSelection(initialGenerationNodeSelection(hierarchySource, scope, groups))
     setLibraryDraft(hierarchySource?.kind === 'library' ? hierarchySource : null)
