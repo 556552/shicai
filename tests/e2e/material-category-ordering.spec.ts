@@ -21,6 +21,8 @@ async function drag(source: Locator, target: Locator, after = false) {
 test('category drag reorders both directions and survives reload without changing the hierarchy', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   const state = await openCategories(page)
+  // 最窄目录不再显示独立拖动手柄，整行拖动仍须完整可用。
+  await page.getByRole('separator', { name: '调整分类栏宽度' }).press('Home')
   await drag(row(page, 4), row(page, 1))
   await expectRoots(page, ['归档', '工作', '学习', '生活'])
   expect(state.moves.at(-1)).toMatchObject({ id: 4, parentId: null, beforeCategoryId: 1 })

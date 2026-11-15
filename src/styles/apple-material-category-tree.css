@@ -42,26 +42,19 @@
 
 @container material-category-tree (max-width: 20rem) {
   .category-outline-row[data-category-key^="category:"]:not([aria-level="1"], [aria-level="2"]) {
-    --material-category-tools-column: 1 / -1;
-    --material-category-tools-display: inline-flex;
+    --material-category-tools-display: none;
   }
 }
 
 @container material-category-tree (max-width: 14.5rem) {
   .category-outline-row {
-    --material-category-tools-column: 1 / -1;
-    --material-category-tools-display: inline-flex;
+    --material-category-tools-display: none;
   }
 }
 
 .material-library-page .category-outline-row > .category-outline-actions {
-  grid-column: var(--material-category-tools-column, auto);
   justify-self: end;
   max-width: 100%;
-}
-
-.material-library-page .category-outline-row:has(select) > .category-outline-actions {
-  grid-column: var(--material-category-tools-column, 2 / -1);
 }
 
 .material-library-page .category-outline-row :is(.category-outline-actions, .material-category-actions) {
@@ -82,10 +75,13 @@
     padding-block: var(--apple-space-px);
   }
 
-  /* 另起一行时先留出操作空间，悬停和拖动不会改变落点。 */
-  .material-library-page .category-outline-row:not(:hover, :focus-within) > .category-outline-actions:not(:has([aria-expanded="true"], select)) {
-    display: var(--material-category-tools-display, none);
-    visibility: hidden;
+  .material-library-page .category-outline-row:has(input, select) > .category-outline-actions {
+    grid-column: 2 / -1;
+  }
+
+  /* 窄栏工具收进已有菜单，隐藏时不留空行；整行拖动、键盘排序与菜单置顶仍可用。 */
+  .material-library-page .category-outline-row[data-category-key^="category:"] :is(.category-outline-drag-handle, [aria-pressed]) {
+    display: var(--material-category-tools-display, inline-flex);
   }
 }
 

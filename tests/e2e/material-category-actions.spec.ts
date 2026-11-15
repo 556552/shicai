@@ -38,6 +38,37 @@ test('category tools reclaim idle space, open on one click and restore focus aft
   await expect(trigger).toBeVisible()
 })
 
+test('narrow category rows reclaim hidden toolbar space without jumping on hover', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  const state = await openCategories(page, { categoryNames: { 2: longName } })
+  await page.getByRole('separator', { name: '调整分类栏宽度' }).press('Home')
+  await page.mouse.move(1, 1)
+  const category = row(page)
+  const plainRow = page.locator('.material-category-outline [data-category-key="unclassified"]')
+  const height = (await plainRow.boundingBox())!.height
+  // 窄栏原来为不可见工具多留了一整行；闲置和悬停都应与普通目录等高。
+  expect((await category.boundingBox())!.height).toBe(height)
+  await category.hover()
+  expect((await category.boundingBox())!.height).toBe(height)
+  const trigger = category.getByRole('button', { name: `管理分类 ${longName}`, exact: true })
+  await expect(trigger).toBeVisible()
+  await expect(category).toHaveAttribute('draggable', 'true')
+  await trigger.click()
+  const menu = page.getByRole('menu', { name: `${longName} 分类操作`, exact: true })
+  await menu.getByRole('menuitem', { name: '置顶分类', exact: true }).click()
+  expect(state.pins.at(-1)).toEqual([2])
+  await trigger.click()
+  await menu.getByRole('menuitem', { name: '取消置顶', exact: true }).click()
+  expect(state.pins.at(-1)).toEqual([])
+  await trigger.click()
+  await menu.getByRole('menuitem', { name: '重命名', exact: true }).click()
+  const input = category.getByRole('textbox', { name: `重命名大类 ${longName}`, exact: true })
+  await expect(input).toBeFocused()
+  await expect(category.getByRole('button', { name: '保存大类名称', exact: true })).toBeInViewport()
+  await input.press('Escape')
+  expect((await category.boundingBox())!.height).toBe(height)
+})
+
 test('category menu actions preserve selection, editing space and pinned state', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   const state = await openCategories(page)
