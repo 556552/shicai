@@ -419,6 +419,7 @@ docker image prune -f
 - `88 complete_generation_preset_rule_snapshot`：规则预设增加完整随机规则快照，统一保存种子、权重、筛选、配额及排除条件；旧预设保留原有基础规则。备份恢复同步映射快照中的素材库、素材与分类引用。
 - `89 transactional_reliable_random_sessions`：新增严格抽奖会话与完整历史账本；以会话行锁原子扣减名额、保存随机快照，提供可配置必中及只读重演。备份恢复校验并合并历史，不回退已确认轮次；配置与边界见 [严格抽奖说明](reliable-random.md)。
 - `90 repair_category_sibling_unique`：为旧数据中同目录重名的分类追加序号并补齐同级唯一索引，保持分类 ID 和父子关系。
+- `91 material_group_category_name_scope`：素材库名称按所在分类与父库共同约束，允许不同分类下的顶层库同名，同一父库内仍保持名称唯一。MySQL 使用虚拟生成列兼容分类外键的 `SET NULL`，先建立新唯一索引再移除旧索引；可安全重试，保留现有库、素材及其 ID。
 
 剪贴板入口适用于 Windows、macOS 与 iPhone 浏览器，要求 HTTPS（localhost 除外）。点击右上角铃铛读取当前内容，受限浏览器可在窗口内主动粘贴；历史仅包含本软件收录的记录，Web 无法枚举操作系统历史或保证跨应用后台监听。前台自动检查默认关闭，仅在支持 `clipboardchange` 且读取权限已授权时启用。
 

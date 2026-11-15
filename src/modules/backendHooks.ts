@@ -826,6 +826,15 @@ export function useSmartViewBackend() {
   }), [])
 }
 
+/** 阅读与朗读的进度写入共用后端入口，保留调用方的取消和离线作用域。 */
+export function saveReadingProgressBackend(
+  itemId: number,
+  progress: Pick<ReadingState, 'progress' | 'positionOffset' | 'positionLabel'> & { status?: ReadingStatus },
+  options?: BackendRequestOptions,
+) {
+  return callBackend<{ state: ReadingState }>('save_reading_progress', { itemId, ...progress }, options)
+}
+
 export function useReadingBackend() {
   return useMemo(() => ({
     getWorkspace: (itemId: number) =>
@@ -836,8 +845,7 @@ export function useReadingBackend() {
       positionOffset: number,
       positionLabel: string,
       status?: ReadingStatus,
-    ) => callBackend<{ state: ReadingState }>('save_reading_progress', {
-      itemId,
+    ) => saveReadingProgressBackend(itemId, {
       progress,
       positionOffset,
       positionLabel,

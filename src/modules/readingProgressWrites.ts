@@ -1,4 +1,4 @@
-import { callBackend } from '../backend'
+import { saveReadingProgressBackend } from './backendHooks'
 import type { ReadingState } from './reading'
 import { offlineQueueScope } from './offlineQueueScope'
 
@@ -14,7 +14,7 @@ export function saveReadingProgress(itemId: number, progress: ProgressDraft, opt
     if (options.scope !== offlineQueueScope() || options.signal?.aborted || options.isCurrent?.() === false) {
       throw new DOMException('阅读进度已由更新的会话接管', 'AbortError')
     }
-    return callBackend<{ state: ReadingState }>('save_reading_progress', { itemId, ...progress }, {
+    return saveReadingProgressBackend(itemId, progress, {
       offlineQueueScope: options.scope, signal: options.signal,
     })
   })
