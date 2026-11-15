@@ -239,11 +239,12 @@ export function useWorkspaceNavigationActions({
     return cleaned || result.title.replace(/^#/, '')
   }
 
-  async function openGlobalSearchResult(result: GlobalSearchResult) {
+  function openGlobalSearchResult(result: GlobalSearchResult) {
     const query = globalSearchNavigationQuery(result)
     const syntax = globalSearch.result?.syntax
     dismissTransientOverlays()
-    globalSearch.setQuery('')
+    // 素材详情覆盖在搜索现场之上；保留查询、结果与原素材库筛选，关闭后继续比较。
+    if (result.kind !== 'material') globalSearch.setQuery('')
     const materialGroup = result.kind === 'material' && result.groupId
       ? materials.groups.find((item) => item.id === result.groupId)
       : undefined
@@ -264,21 +265,6 @@ export function useWorkspaceNavigationActions({
     })
 
     if (result.kind === 'material') {
-      if (result.groupId) {
-        const opened = await materials.selectGroup(result.groupId, { syncGenerationSource: false })
-        if (!opened) return
-      }
-      // 中文注释：打开库并看详情，不把定位词留在列表过滤里，否则整库只剩这一条。
-      materials.setSearchImmediate('')
-      materials.setStatusFilter('all')
-      materials.setTypeFilter('all')
-      materials.setWeightFilter('all')
-      materials.setTagFilter('')
-      materials.setSourceFilter('')
-      materials.setCreatedWithinDays(null)
-      workspace.updateActiveModule('materials')
-      workspace.setMobileView('materials')
-      overlays.setMaterialLibraryOpen(true)
       materials.openDetail(materialStubFromSearchResult(result))
       setNotice(`已打开素材：${result.title}`)
       return

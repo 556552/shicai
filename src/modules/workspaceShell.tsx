@@ -66,7 +66,7 @@ export type WorkspaceNavigationProps = {
   onRebuildGlobalSearchIndex: () => void | Promise<unknown>
   onSaveGlobalSearch: () => void
   onRemoveSavedGlobalSearch: (id: string) => void
-  onOpenGlobalSearchResult: (result: GlobalSearchResult) => void
+  onOpenGlobalSearchResult: (result: GlobalSearchResult, trigger?: HTMLElement) => void
 }
 
 function moduleRowClass(activeModule: WorkspaceModule, module: WorkspaceModule) {
@@ -407,7 +407,7 @@ export function WorkspaceNavigation({
                       type="button"
                       key={item.id}
                       title={item.kind === 'material' ? `打开素材：${item.title}` : `打开${item.sourceLabel || group.label}`}
-                      onClick={() => onOpenGlobalSearchResult(item)}
+                      onClick={(event) => onOpenGlobalSearchResult(item, event.currentTarget)}
                     >
                       <span className="global-search-row-main">
                         <strong>{item.title}</strong>

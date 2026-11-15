@@ -3,6 +3,7 @@ import { BufferedTextArea, DialogPortal, NativeButton, NativeDialog, NativeTextF
 import { MAX_COMPLEX_BATCH_BYTES, MAX_IMAGES_PER_MATERIAL, validateMaterialImages } from './appSupport'
 import { temporaryImageIdentity, type TemporaryMaterial } from './simpleGeneration'
 import { TemporaryMaterialImagePicker } from './TemporaryMaterialImagePicker'
+import { useUnsavedChangesGuard } from './useUnsavedChangesGuard'
 
 type TemporaryMaterialEditDialogProps = {
   item: TemporaryMaterial
@@ -26,6 +27,13 @@ export function TemporaryMaterialEditDialog({ item, onClose, onSave }: Temporary
     attempt.current += 1
     onClose()
   }
+
+  const closeGuard = useUnsavedChangesGuard({
+    blocked: saving,
+    isDirty: () => title !== item.title || (textareaRef.current?.value ?? text) !== item.value
+      || images.length !== item.images.length || images.some((image, index) => image !== item.images[index]),
+    onClose: cancel,
+  })
 
   function addImages(files: File[]) {
     const { accepted, warning } = validateMaterialImages(files)
@@ -59,8 +67,8 @@ export function TemporaryMaterialEditDialog({ item, onClose, onSave }: Temporary
     }
   }
 
-  return <DialogPortal><NativeDialog className="generator-core-dialog simple-generation-edit-dialog" label="编辑临时素材" title="编辑临时素材" description="修改仅在本次使用，不保存到素材库或历史。" closeBehavior="navigate" onClose={cancel} footer={<>
-    <NativeButton className="native-action-button" onClick={cancel}>取消</NativeButton>
+  return <DialogPortal><NativeDialog className="generator-core-dialog simple-generation-edit-dialog" label="编辑临时素材" title="编辑临时素材" description="修改仅在本次使用，不保存到素材库或历史。" closeBehavior="navigate" data-dialog-busy={saving} onClose={closeGuard.requestClose} footer={<>
+    <NativeButton className="native-action-button" disabled={saving} onClick={closeGuard.requestClose}>取消</NativeButton>
     <NativeButton className="native-action-button primary" busy={saving} onClick={() => void save()}>保存修改</NativeButton>
   </>}>
     <div className="simple-generation-edit-form" aria-busy={saving} inert={saving} onPaste={(event) => {
@@ -76,5 +84,5 @@ export function TemporaryMaterialEditDialog({ item, onClose, onSave }: Temporary
       <TemporaryMaterialImagePicker files={images} onAdd={addImages} onRemove={(index) => setImages((current) => current.filter((_, position) => position !== index))} disabled={saving} />
       {error ? <p className="simple-generation-error" role="alert">{error}</p> : null}
     </div>
-  </NativeDialog></DialogPortal>
+  </NativeDialog>{closeGuard.confirmation}</DialogPortal>
 }

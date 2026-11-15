@@ -18,14 +18,14 @@ describe('material category pin actions', () => {
     const context = fixture()
     expect(await context.toggle(2)).toBe(true)
     expect(context.saveSettingsInOrder).toHaveBeenCalledWith({ pinnedMaterialCategoryIds: [1, 2] })
-    expect(context.setNotice).toHaveBeenCalledWith('分类已置顶')
+    expect(context.setNotice).toHaveBeenCalledWith('分类已置顶', 'status')
   })
 
   it('unpins an existing category without touching other pins', async () => {
     const context = fixture([1, 2])
     expect(await context.toggle(1)).toBe(true)
     expect(context.saveSettingsInOrder).toHaveBeenCalledWith({ pinnedMaterialCategoryIds: [2] })
-    expect(context.setNotice).toHaveBeenCalledWith('已取消分类置顶')
+    expect(context.setNotice).toHaveBeenCalledWith('已取消分类置顶', 'status')
   })
 
   it('does not save unavailable categories or disconnected changes', async () => {

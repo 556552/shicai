@@ -3,6 +3,8 @@ import { PreviewTargetGroupMenu } from './DocumentPreviewTargetGroupMenu'
 import { DocumentImportEmptyState } from './DocumentImportEmptyState'
 import { scrollableKeyDown } from './ui/scrollableKeyboard'
 import { useInitialDocumentFile } from './modules/useDocumentImportFocus'
+import { useScopedDialogA11y } from './modules/dialogA11y'
+import { useUnsavedChangesGuard } from './modules/useUnsavedChangesGuard'
 // Apple native command contract evidence: 'fetch_web_document'
 import {
   ArrowDown,
@@ -222,6 +224,9 @@ export function DocumentImportDialog({
   onSaveDrafts,
 }: DocumentImportDialogProps) {
   const sourceBackend = useSourceBackend()
+  const overlayRef = useRef<HTMLElement>(null)
+  const savingRef = useRef(false)
+  const [saving, setSaving] = useState(false)
   const [fileName, setFileName] = useState('')
   const [fileSize, setFileSize] = useState(0)
   const [textContent, setTextContent] = useState('')
@@ -1929,6 +1934,7 @@ export function DocumentImportDialog({
   }
 
   async function saveSelectedDirectly() {
+    if (savingRef.current || loading) return
     const drafts = selectedDrafts()
     if (!drafts.length) {
       setStatusText('请先选择要保存的块')
@@ -1942,7 +1948,15 @@ export function DocumentImportDialog({
       correlationId: analyticsFlowIdRef.current,
       step: 'saving',
     })
-    const result = await onSaveDrafts(drafts)
+    savingRef.current = true
+    setSaving(true)
+    let result: DocumentSaveResult
+    try {
+      result = await onSaveDrafts(drafts)
+    } finally {
+      savingRef.current = false
+      setSaving(false)
+    }
     if (!result) {
       setStatusText('保存未完成，请先确认目标素材库可用')
       return
@@ -2076,7 +2090,7 @@ export function DocumentImportDialog({
     onClose()
   })
 
-  function closeDialog(outcome: 'abandoned' | 'completed' = 'abandoned') {
+  function finishClose(outcome: 'abandoned' | 'completed') {
     trackProductEvent('import_closed', {
       correlationId: analyticsFlowIdRef.current,
       outcome,
@@ -2084,6 +2098,18 @@ export function DocumentImportDialog({
     })
     requestClose()
   }
+  const closeGuard = useUnsavedChangesGuard({
+    blocked: loading || saving || closing,
+    description: '当前导入来源、拆分预览与尚未保存的修改会丢失。已保存或已提交后台队列的内容不受影响。',
+    isDirty: () => Boolean(items.length || textContent || pdfSources.length || sourceUrlInput.trim() || repositorySourceInput.trim()),
+    onClose: () => finishClose('abandoned'),
+  })
+  function closeDialog(outcome: 'abandoned' | 'completed' = 'abandoned') {
+    if (outcome === 'completed') finishClose(outcome)
+    else closeGuard.requestClose()
+  }
+  // 自管 Escape，避免全局弹层关闭直接卸载并绕过未保存内容检查。
+  useScopedDialogA11y(overlayRef, { active: true, activeKey: 'document-import', onEscape: closeDialog })
 
   function replaceItems(nextItems: DocumentPreviewItem[]) {
     if (importPolicy.maxPreviewItems && nextItems.length > importPolicy.maxPreviewItems) {
@@ -2478,11 +2504,15 @@ export function DocumentImportDialog({
     <DialogPortal>
       <section
         className={`document-import-overlay${pdfFullscreen ? ' pdf-fullscreen-open' : ''}${closing ? ' closing' : ''}`}
+        ref={overlayRef}
+        data-dialog-root
+        data-managed-native="true"
+        inert={closing || undefined}
         role="dialog"
         aria-modal="true"
         aria-label="文档导入拆分"
-        aria-busy={loading}
-        data-dialog-busy={loading ? 'true' : undefined}
+        aria-busy={loading || saving}
+        data-dialog-busy={loading || saving ? 'true' : undefined}
         onPaste={(event) => { void handleImportDialogPaste(event) }}
         onMouseDown={(event) => {
           if (event.target === event.currentTarget) closeDialog()
@@ -2499,11 +2529,11 @@ export function DocumentImportDialog({
               {importDisplaySize ? ` · ${formatFileSize(importDisplaySize)}` : ''}
             </p>
           </div>
-          <NativeButton autoFocus className="native-icon-action" disabled={loading} leadingIcon={<span className="document-import-close-symbol" aria-hidden="true" />} onClick={() => closeDialog()} title="关闭" />
+          <NativeButton autoFocus className="native-icon-action" disabled={loading || saving} leadingIcon={<span className="document-import-close-symbol" aria-hidden="true" />} onClick={() => closeDialog()} title="关闭" />
         </header>
 
         {/* 来源、预览和操作栏共用可滚动视口，保持短屏下每个命令均可访问。 */}
-        <div className="document-import-content">
+        <div className="document-import-content" inert={saving || undefined}>
         <ol className="document-import-stages" aria-label="导入进度">
           {['读取', '解析', '拆分', '入库'].map((label, index) => (
             <li aria-current={index === importWorkflowStage ? 'step' : undefined} data-state={index < importWorkflowStage ? 'complete' : index === importWorkflowStage ? 'active' : 'pending'} key={label}>
@@ -3572,6 +3602,7 @@ export function DocumentImportDialog({
         />
       ) : null}
       </section>
+      {closeGuard.confirmation}
     </DialogPortal>
   )
 

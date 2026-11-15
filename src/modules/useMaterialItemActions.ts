@@ -1,5 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react'
 import { mergeTaggedText } from '../importPreview'
+import { offlineQueueScope } from './offlineQueueScope'
+import { confirmedMaterialPatch } from './materialMutationPatch'
 import {
   materialTypeLabel,
   normalizeTagInput,
@@ -99,7 +101,6 @@ export function useMaterialItemActions({
     setBatchTagValue,
     setBatchWeightValue,
     setEditingItemId,
-    setMaterialDetailViewer,
     setMoveNewGroupName,
     setPendingBatchDeleteIds,
     setPendingClearGroup,
@@ -149,6 +150,7 @@ export function useMaterialItemActions({
   }
 
   async function toggleItem(item: MaterialItem) {
+    const scope = offlineQueueScope()
     const enabled = !item.enabled
     await offlineEdits.runMutation({
       target: 'material',
@@ -167,14 +169,16 @@ export function useMaterialItemActions({
         item.revision,
         requestId,
       )
-      applyData(result.data)
+      if (offlineQueueScope() !== scope) return
+      patchOfflineMaterialItem(item.id, confirmedMaterialPatch(result, item.id, { enabled }))
       setNotice(result.message)
     }, () => {
       patchOfflineMaterialItem(item.id, { enabled })
-    })
+    }, { blocking: false })
   }
 
   async function updateMaterialMeta(item: MaterialItem, patch: MaterialItemMetaPatch) {
+    const scope = offlineQueueScope()
     await offlineEdits.runMutation({
       target: 'material',
       command: 'update_item_meta',
@@ -185,15 +189,12 @@ export function useMaterialItemActions({
       ancestor: { ...item },
     }, async (requestId) => {
       const result = await backend.updateItemMeta(item.id, patch, item.revision, requestId)
-      applyData(result.data)
-      setMaterialDetailViewer((current) => {
-        if (!current || current.item.id !== item.id) return current
-        return { ...current, item: { ...current.item, ...patch } }
-      })
+      if (offlineQueueScope() !== scope) return
+      patchOfflineMaterialItem(item.id, confirmedMaterialPatch(result, item.id, patch))
       setNotice(result.message)
     }, () => {
       patchOfflineMaterialItem(item.id, patch)
-    })
+    }, { blocking: false })
   }
 
   async function deleteItem(item: MaterialItem) {

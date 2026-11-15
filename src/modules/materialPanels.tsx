@@ -186,12 +186,14 @@ export function MaterialLibraryDialog({
 
 export function MaterialRowActions({
   item,
+  pending = false,
   onDelete,
   onEdit,
   onFavorite,
   onPin,
 }: {
   item: MaterialItem
+  pending?: boolean
   onDelete: () => void
   onEdit: () => void
   onFavorite: () => void
@@ -214,17 +216,17 @@ export function MaterialRowActions({
         aria-label="素材操作"
         data-dialog-escape="local"
         anchor={(
-          <NativeButton ref={anchorRef} className="native-icon-action compact" type="button" title="更多素材操作" aria-label="更多素材操作" aria-expanded={open} data-dialog-escape={open ? 'local' : undefined} onClick={() => setOpen((value) => !value)}>
-            <span>更多</span>
+          <NativeButton ref={anchorRef} className="native-icon-action compact" type="button" title={pending ? '正在保存素材设置' : '更多素材操作'} aria-label={pending ? '正在保存素材设置' : '更多素材操作'} disabled={pending} aria-busy={pending} aria-expanded={open} data-dialog-escape={open ? 'local' : undefined} onClick={() => setOpen((value) => !value)}>
+            <span>{pending ? '保存中…' : '更多'}</span>
           </NativeButton>
         )}
       >
         <header className="material-row-menu-header"><strong>素材操作</strong><NativeButton className="native-icon-action compact" aria-label="关闭素材操作" onClick={close}><NativeCloseIcon /></NativeButton></header>
         <div className="material-row-menu">
-          <NativeButton type="button" data-dialog-autofocus aria-label="编辑" onClick={() => run(onEdit)}><Pencil size={18} /><span>编辑</span></NativeButton>
-          <NativeButton type="button" aria-label={item.favorite ? '取消收藏' : '收藏'} onClick={() => run(onFavorite)}><Star size={18} /><span><strong>{item.favorite ? '取消收藏' : '收藏'}</strong>{item.favorite ? <small>已收藏</small> : null}</span></NativeButton>
-          <NativeButton type="button" aria-label={item.pinned ? '取消置顶' : '置顶'} onClick={() => run(onPin)}><Pin size={18} /><span>{item.pinned ? '取消置顶' : '置顶'}</span></NativeButton>
-          <NativeButton type="button" aria-label="删除" onClick={() => run(onDelete)}><Trash2 size={18} /><span><strong>删除</strong><small>移入回收站</small></span></NativeButton>
+          <NativeButton type="button" disabled={pending} data-dialog-autofocus aria-label="编辑" onClick={() => run(onEdit)}><Pencil size={18} /><span>编辑</span></NativeButton>
+          <NativeButton type="button" disabled={pending} aria-label={item.favorite ? '取消收藏' : '收藏'} onClick={() => run(onFavorite)}><Star size={18} /><span><strong>{item.favorite ? '取消收藏' : '收藏'}</strong>{item.favorite ? <small>已收藏</small> : null}</span></NativeButton>
+          <NativeButton type="button" disabled={pending} aria-label={item.pinned ? '取消置顶' : '置顶'} onClick={() => run(onPin)}><Pin size={18} /><span>{item.pinned ? '取消置顶' : '置顶'}</span></NativeButton>
+          <NativeButton type="button" disabled={pending} aria-label="删除" onClick={() => run(onDelete)}><Trash2 size={18} /><span><strong>删除</strong><small>移入回收站</small></span></NativeButton>
         </div>
       </NativePopover>
     </span>

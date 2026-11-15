@@ -105,3 +105,19 @@ describe('batch material tags', () => {
   })
 
 })
+
+describe('nonblocking material controls', () => {
+  it.each(['toggle', 'favorite'] as const)('keeps navigation and selection while applying a confirmed %s change', async (kind) => {
+    const value = item(1)
+    const { actions, options, runMutation } = fixture([value])
+    runMutation.mockImplementation(async (_mutation, action) => { await action('request-1'); return true })
+    options.backend.updateItem = vi.fn().mockResolvedValue({ message: '已停用', revision: 2 })
+    options.backend.updateItemMeta = vi.fn().mockResolvedValue({ message: '已收藏', revision: 2 })
+    if (kind === 'toggle') await actions.toggleItem(value)
+    else await actions.updateMaterialMeta(value, { favorite: true })
+    expect(runMutation.mock.calls[0][3]).toEqual({ blocking: false })
+    expect(options.patchOfflineMaterialItem).toHaveBeenCalledWith(1, { ...(kind === 'toggle' ? { enabled: false } : { favorite: true }), revision: 2 })
+    expect(options.applyData).not.toHaveBeenCalled()
+    expect(options.setters.setSelectedItemIds).not.toHaveBeenCalled()
+  })
+})

@@ -122,7 +122,7 @@ describe('core experience contract', () => {
     expect(workspaceShellSource).toMatch(/className="pinned-open-unpin(?:\s|")/)
     expect(workspaceShellSource).toContain('onOpenPinnedGroup(group.id)')
     expect(workspaceShellSource).toContain('onUnpinPinnedGroup(group.id)')
-    expect(workspaceShellSource).toContain('onOpenGlobalSearchResult(item)')
+    expect(workspaceShellSource).toContain('onOpenGlobalSearchResult(item, event.currentTarget)')
     expect(materialWorkspaceSource).toContain('置顶素材库')
     expect(materialWorkspaceSource).toContain('取消置顶')
     // 浏览可藏空默认库；整理必须用完整 filteredGroups，否则空默认库选不中、删不掉。

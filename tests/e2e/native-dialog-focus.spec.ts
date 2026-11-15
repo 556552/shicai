@@ -11,10 +11,24 @@ test.beforeAll(async () => {
       import { createRoot } from 'react-dom/client'
       import { NativeDialog } from './src/ui/NativeDialog'
       import { NativeButton } from './src/ui/NativeButton'
+      import { DialogPortal } from './src/ui/DialogPortal'
       function Fixture() {
         const [open, setOpen] = useState(false)
+        const [preview, setPreview] = useState(false)
+        const [confirm, setConfirm] = useState(false)
         return <>
+          <header className="topbar"><NativeButton>顶栏操作</NativeButton></header>
           <NativeButton onClick={() => setOpen(true)}>打开编辑器</NativeButton>
+          <NativeButton onClick={() => setPreview(true)}>打开非模态预览</NativeButton>
+          <nav className="mobile-nav"><NativeButton onClick={() => setPreview(false)}>切换到素材</NativeButton><NativeButton>切换到学习</NativeButton></nav>
+          {preview ? <DialogPortal><NativeDialog label="非模态预览" title="非模态预览" leaveWorkspaceChrome onClose={() => setPreview(false)}>
+            <NativeButton data-dialog-autofocus>预览首项</NativeButton>
+            <NativeButton onClick={() => setConfirm(true)}>打开嵌套确认</NativeButton>
+            <NativeButton>预览末项</NativeButton>
+          </NativeDialog></DialogPortal> : null}
+          {confirm ? <DialogPortal><NativeDialog label="嵌套确认" title="嵌套确认" onClose={() => setConfirm(false)}>
+            <NativeButton data-dialog-autofocus>确认首项</NativeButton><NativeButton>确认末项</NativeButton>
+          </NativeDialog></DialogPortal> : null}
           {open ? <NativeDialog label="编辑器" title="编辑器" onClose={() => setOpen(false)}>
             <button data-dialog-autofocus>首项</button>
             <fieldset disabled>
@@ -80,4 +94,60 @@ test('dialog keyboard navigation can open and close native disclosures', async (
   await expect(dialog.locator('details')).not.toHaveAttribute('open', '')
   await page.keyboard.press('Tab')
   await expect(dialog.getByRole('button', { name: '关闭', exact: true })).toBeFocused()
+})
+
+test('nonmodal preview shares keyboard access with exposed workspace navigation', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setContent('<main id="root"></main>')
+  await page.addScriptTag({ content: fixture })
+  await page.getByRole('button', { name: '打开非模态预览', exact: true }).click()
+  const preview = page.getByRole('dialog', { name: '非模态预览', exact: true })
+  await expect(preview).toHaveAttribute('aria-modal', 'false')
+  await preview.getByRole('button', { name: '预览末项', exact: true }).focus()
+  await page.keyboard.press('Tab')
+  const materials = page.getByRole('button', { name: '切换到素材', exact: true })
+  await expect(materials).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: '切换到学习', exact: true })).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Enter')
+  await expect(preview).toHaveCount(0)
+  await expect(materials).toBeFocused()
+})
+
+test('nested modal traps focus and restores its nonmodal parent', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setContent('<main id="root"></main>')
+  await page.addScriptTag({ content: fixture })
+  await page.getByRole('button', { name: '打开非模态预览', exact: true }).click()
+  const preview = page.getByRole('dialog', { name: '非模态预览', exact: true })
+  const trigger = preview.getByRole('button', { name: '打开嵌套确认', exact: true })
+  await trigger.click()
+  const confirmation = page.getByRole('dialog', { name: '嵌套确认', exact: true })
+  await expect(confirmation.getByRole('button', { name: '确认首项', exact: true })).toBeFocused()
+  await confirmation.getByRole('button', { name: '确认末项', exact: true }).focus()
+  await page.keyboard.press('Tab')
+  await expect(confirmation.getByRole('button', { name: '关闭', exact: true })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(confirmation).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+  await preview.getByRole('button', { name: '预览末项', exact: true }).focus()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: '切换到素材', exact: true })).toBeFocused()
+})
+
+test('touch navigation stays available while the nonmodal preview is open', async ({ browser }) => {
+  const context = await browser.newContext({ hasTouch: true, viewport: { width: 393, height: 852 }, reducedMotion: 'reduce' })
+  try {
+    const page = await context.newPage()
+    await page.setContent('<main id="root"></main>')
+    await page.addScriptTag({ content: fixture })
+    await page.getByRole('button', { name: '打开非模态预览', exact: true }).tap()
+    const preview = page.getByRole('dialog', { name: '非模态预览', exact: true })
+    await expect(preview).toBeVisible()
+    const materials = page.getByRole('button', { name: '切换到素材', exact: true })
+    await materials.tap()
+    await expect(preview).toHaveCount(0)
+    await expect(materials).toBeFocused()
+  } finally { await context.close() }
 })

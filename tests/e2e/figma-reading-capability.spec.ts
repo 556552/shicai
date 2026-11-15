@@ -14,8 +14,10 @@ async function mockReadingApp(page: Page, theme: 'light' | 'dark' = 'light') {
     memory: { dayCounts: [], dueReviews: [], upcomingReviews: [], summary: { totalPlans: 0, totalReviews: 0, reviewedCount: 0, pendingCount: 0, dueCount: 0, overdueCount: 0, todayDueCount: 0, leechCount: 0, recallRate: 0, completionRate: 0, shouldNotify: false, notificationDate: '', notificationText: '' } },
     settings: { defaultGroupId: 1, defaultAllowRepeat: true, defaultOutputFormat: 'lines', autoDeduplicate: true, includeIndex: true, resultDisplayMode: 'auto', resultDensity: 'standard', theme, language: 'zh-CN', memoryEnabled: false, memoryAutoAddHistory: false, memoryNotifyTime: '19:00', memoryMaxDailyReviews: 50, memoryDesiredRetention: 0.9 },
   }
+  const progressSaves: Record<string, unknown>[] = []
   await page.route('**/api/*', async (route) => {
     const command = new URL(route.request().url()).pathname.split('/').pop() ?? ''
+    const payload = route.request().method() === 'POST' ? route.request().postDataJSON() as Record<string, unknown> : {}
     let response: unknown = {}
     if (command === 'access_status') response = { required: false, authenticated: true }
     if (command === 'load_app_data' || command === 'save_app_settings') response = data
@@ -26,6 +28,9 @@ async function mockReadingApp(page: Page, theme: 'light' | 'dark' = 'light') {
     if (command === 'load_material_page') response = { items: [item], total: 1, limit: 60, offset: 0, hasMore: false }
     if (command === 'load_items_for_groups') response = [item]
     if (command === 'get_material_detail') response = { item, assets: [] }
+    if (command === 'global_search') response = { query: payload.query, total: 8, syntax: { terms: [payload.query], tags: [], kinds: [], typeFilter: null, weight: null }, groups: [{ kind: 'material', label: '素材', count: 8, items: Array.from({ length: 8 }, (_, index) => ({ id: `result-${index}`, kind: 'material', title: `阅读候选 ${index + 1}`, subtitle: '阅读样例库', snippet: item.value, sourceLabel: '素材', targetId: 1, groupId: 1, createdAt, updatedAt: createdAt })) }] }
+    if (command === 'save_reading_progress') { progressSaves.push(payload); response = { state: { ...readingState, ...payload } } }
+    if (command === 'load_search_index_status') response = { enabled: false, status: 'ready', pendingCount: 0, embedding: { provider: 'disabled' }, rerank: { provider: 'disabled' }, counts: { documents: 0, chunks: 0, embeddings: 0 } }
     if (command === 'get_reading_workspace') response = { itemId: 1, textLength: item.value.length, insightsStale: false, state: readingState, annotations: [] }
     if (['load_material_relations', 'list_import_sessions', 'load_config_templates', 'list_auto_tag_rules'].includes(command)) response = []
     if (command === 'load_workflow_launcher_state') response = { completedAt: null, dismissedAt: null, eligibleForFirstRun: false, instances: [], mode: 'off', onboardingVersion: 1 }
@@ -34,7 +39,7 @@ async function mockReadingApp(page: Page, theme: 'light' | 'dark' = 'light') {
     if (command === 'load_feedback_state') response = { clearedAt: null, cursor: 0, events: [], hasMore: false, reset: false, settings: {}, settingsConfigured: false, version: 1 }
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify(response) })
   })
-  return { item }
+  return { item, progressSaves }
 }
 
 test('reading remains usable when speech synthesis is unavailable', async ({ page }) => {
@@ -122,4 +127,83 @@ test('reading controls preserve complete content with large text', async ({ page
   await expect(reader).toHaveClass('reading-workspace is-zen')
   await reader.getByRole('document').press('Escape')
   await expect(reader).toHaveClass('reading-workspace')
+})
+
+test('search detail returns to the same results with button and browser navigation', async ({ page, isMobile }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await mockReadingApp(page)
+  await page.goto('/?workspace=materials', { waitUntil: 'domcontentloaded' })
+  if (isMobile) await page.locator('.topbar-search-action').click()
+  const search = page.getByRole('searchbox', { name: '全局搜索', exact: true })
+  await search.fill('阅读')
+  const lastResult = page.locator('.global-search-row').last()
+  await expect(lastResult).toContainText('阅读候选 8')
+  await lastResult.scrollIntoViewIfNeeded()
+  await page.evaluate(() => history.replaceState({ ...history.state, unrelated: 'kept' }, ''))
+  const historyLength = await page.evaluate(() => history.length)
+  await lastResult.click()
+  const dialog = page.locator('.material-detail-dialog')
+  await expect(dialog).toBeVisible()
+  expect(await page.evaluate(() => history.state.unrelated)).toBe('kept')
+  await dialog.getByRole('button', { name: '返回搜索结果', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(search).toHaveValue('阅读')
+  await expect(lastResult).toBeFocused()
+  expect(await page.evaluate(() => history.state.rtsSearchDetail)).toBeUndefined()
+  expect(await page.evaluate(() => history.length)).toBe(historyLength + 1)
+  await lastResult.click()
+  await expect(dialog).toBeVisible()
+  await page.goBack()
+  await expect(dialog).toHaveCount(0)
+  await expect(search).toHaveValue('阅读')
+  await expect(lastResult).toBeFocused()
+  await page.goForward()
+  await expect(dialog).toHaveCount(0)
+  await expect(search).toHaveValue('阅读')
+  await lastResult.click()
+  await dialog.getByRole('button', { name: '开始学习', exact: true }).click()
+  await expect(page.locator('.app-shell')).toHaveAttribute('data-active-workspace', 'memory')
+  await expect(page).toHaveURL(/workspace=memory/)
+  await expect.poll(() => page.evaluate(() => history.state.rtsSearchDetail)).toBeUndefined()
+})
+
+test('reading continues across panel changes and closes through the global playback controls', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.addInitScript(() => {
+    const state = { cancelCount: 0, utterance: null as SpeechSynthesisUtterance | null }
+    Object.assign(window, { __readingSpeech: state })
+    Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: {
+      speak: (utterance: SpeechSynthesisUtterance) => { state.utterance = utterance },
+      cancel: () => { state.cancelCount += 1 }, pause: () => undefined, resume: () => undefined,
+      getVoices: () => [], addEventListener: () => undefined, removeEventListener: () => undefined,
+    } })
+  })
+  const { progressSaves } = await mockReadingApp(page)
+  await page.goto('/?workspace=materials', { waitUntil: 'domcontentloaded' })
+  await page.locator('[data-material-group-id="1"] .material-library-card-main').click()
+  await page.locator('.material-display-button').first().click()
+  const dialog = page.locator('.material-detail-dialog')
+  await dialog.getByRole('radio', { name: '阅读', exact: true }).click()
+  await dialog.getByRole('button', { name: '朗读', exact: true }).click()
+  const cancels = await page.evaluate(() => (window as typeof window & { __readingSpeech: { cancelCount: number } }).__readingSpeech.cancelCount)
+  await dialog.getByRole('button', { name: '返回预览', exact: true }).click()
+  expect(await page.evaluate(() => (window as typeof window & { __readingSpeech: { cancelCount: number } }).__readingSpeech.cancelCount)).toBe(cancels)
+  await dialog.locator('.material-detail-header').getByRole('button', { name: '关闭', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  const player = page.getByRole('region', { name: '持续朗读', exact: true })
+  await expect(player).toContainText('正在朗读')
+  await page.evaluate(() => {
+    const utterance = (window as typeof window & { __readingSpeech: { utterance: SpeechSynthesisUtterance } }).__readingSpeech.utterance
+    utterance.onboundary?.call(utterance, { charIndex: 12 } as SpeechSynthesisEvent)
+  })
+  await player.getByRole('button', { name: '暂停朗读', exact: true }).click()
+  await expect(player).toContainText('已暂停')
+  await expect.poll(() => progressSaves.some((save) => save.positionOffset === 12)).toBe(true)
+  await player.getByRole('button', { name: '继续朗读', exact: true }).click()
+  await expect(player).toContainText('正在朗读')
+  await player.getByRole('button', { name: '停止朗读', exact: true }).click()
+  await expect(player).toHaveCount(0)
+  expect(errors).toEqual([])
 })

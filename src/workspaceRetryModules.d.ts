@@ -28,3 +28,12 @@ declare module '*ClipboardWorkspaceFeature?retry' {
 declare module '*ClipboardSaveDialog?retry' {
   export const ClipboardSaveDialog: typeof import('./modules/ClipboardSaveDialog')['ClipboardSaveDialog']
 }
+declare module '*ReadingPlaybackBar?retry' {
+  export const ReadingPlaybackBar: typeof import('./modules/ReadingPlaybackBar')['ReadingPlaybackBar']
+}
+declare module '*MaterialArchiveDialog?retry' {
+  export const MaterialArchiveDialog: typeof import('./modules/MaterialArchiveDialog')['MaterialArchiveDialog']
+}
+declare module '*materialGraphWorkbench?retry' {
+  export const MaterialGraphWorkbench: typeof import('./modules/materialGraphWorkbench')['MaterialGraphWorkbench']
+}

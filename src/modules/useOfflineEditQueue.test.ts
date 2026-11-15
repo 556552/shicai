@@ -53,13 +53,15 @@ const entry = (id: string): OfflineEditQueueEntry => ({
 })
 function QueueHarness() {
   const setNotice = vi.fn()
+  const setBusy = vi.fn()
+  const clearUploadProgress = vi.fn()
   const loadDataForGroup = vi.fn().mockResolvedValue(true)
   const queue = useOfflineEditQueue({
     browserMode: true, accessUnlocked: true, datasetReady: true, isOnline: true,
-    selectedGroupId: 1, clearUploadProgress: vi.fn(), loadDataForGroup,
-    setBusy: vi.fn(), setIsOnline: vi.fn(), setNotice,
+    selectedGroupId: 1, clearUploadProgress, loadDataForGroup,
+    setBusy, setIsOnline: vi.fn(), setNotice,
   })
-  return { ...queue, setNotice, loadDataForGroup }
+  return { ...queue, setNotice, setBusy, clearUploadProgress, loadDataForGroup }
 }
 
 beforeEach(() => {
@@ -155,6 +157,39 @@ describe('offline queue synchronization admission', () => {
     await pending
     expect(harness.dispatch).not.toHaveBeenCalled()
     expect(queue.loadDataForGroup).not.toHaveBeenCalled()
+    expect(queue.setNotice).not.toHaveBeenCalled()
+  })
+})
+
+describe('local mutation feedback', () => {
+  it('keeps unrelated UI usable while preventing a duplicate entity mutation', async () => {
+    const result = deferred<void>()
+    const queue = QueueHarness()
+    const mutation = { ...entry('online'), payload: { id: 1 } }
+    const action = vi.fn(() => result.promise)
+    const first = queue.runMutation(mutation, action, vi.fn(), { blocking: false })
+    expect(action).toHaveBeenCalledOnce()
+    expect(queue.setBusy).not.toHaveBeenCalled()
+    expect(await queue.runMutation(mutation, action, vi.fn(), { blocking: false })).toBe(false)
+    result.resolve()
+    expect(await first).toBe(true)
+    expect(queue.clearUploadProgress).not.toHaveBeenCalled()
+  })
+
+  it('preserves the blocking default and releases it after a failed write', async () => {
+    const queue = QueueHarness()
+    expect(await queue.runMutation(entry('online'), () => Promise.reject(new Error('版本冲突')), vi.fn())).toBe(false)
+    expect(queue.setBusy.mock.calls).toEqual([[true], [false]])
+    expect(queue.setNotice).toHaveBeenCalledWith('版本冲突')
+  })
+
+  it('does not report an old dataset failure in the newly selected dataset', async () => {
+    const queue = QueueHarness()
+    let fail!: (error: Error) => void
+    const first = queue.runMutation(entry('online'), () => new Promise<void>((_, reject) => { fail = reject }), vi.fn(), { blocking: false })
+    harness.scope = 'dataset-b'
+    fail(new Error('旧数据集错误'))
+    expect(await first).toBe(false)
     expect(queue.setNotice).not.toHaveBeenCalled()
   })
 })

@@ -16,7 +16,7 @@ export type NativeDialogProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & 
   eyebrow?: ReactNode
   footer?: ReactNode | ((requestClose: () => void) => ReactNode)
   label: string
-  /** 窄屏让出底栏时不要把 #root 标 inert，否则露出来的 Tab 点不中。 */
+  /** 窄屏让出顶栏/底栏时保持非模态，触摸与键盘都可继续访问工作区导航。 */
   leaveWorkspaceChrome?: boolean
   /** 同一弹窗内返回上一页时保留遮罩和外壳。 */
   closeBehavior?: 'dismiss' | 'navigate'

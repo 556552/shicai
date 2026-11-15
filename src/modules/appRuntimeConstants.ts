@@ -38,6 +38,8 @@ export const IMPORT_SESSION_POLL_MS = 5000
 export const IMPORT_SESSION_IDLE_POLL_MS = 30000
 export const IMPORT_SESSION_FAILURE_BACKOFF_MS = 30000
 export const MANAGED_BACKUP_POLL_MS = 10000
+export const READING_PROGRESS_SAVE_DELAY_MS = 650
+export const READING_TTS_PROGRESS_SAVE_INTERVAL_MS = 5000
 // 智能分隔调参会对整篇文档重新分段，停手后再算一次即可。
 export const SMART_SEPARATOR_PREVIEW_DEBOUNCE_MS = 250
 // 正文内查找要遍历全部文本节点并拼出整篇正文，逐键检索在长文上会吃掉大量主线程时间。

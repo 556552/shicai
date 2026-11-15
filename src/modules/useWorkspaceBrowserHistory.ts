@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef } from 'react'
+import { withoutSearchDetailHistory } from './useSearchResultReturn'
 import { isTauriRuntime } from '../backend'
 import { isWorkspaceModule, workspaceModuleAllowed, type WorkspaceModule } from './workspaceRegistry'
 
@@ -39,7 +40,7 @@ function writeWorkspaceLocation(module: WorkspaceModule, method: 'pushState' | '
   url.searchParams.set('workspace', module)
   try {
     // 保留其他查询参数、锚点及宿主 history.state，通知链接与页面锚点仍然有效。
-    window.history[method](window.history.state, '', url)
+    window.history[method](withoutSearchDetailHistory(window.history.state), '', url)
   } catch {
     // 浏览器限制 History API 时仍允许原有工作区导航，不让地址同步阻断操作。
   }

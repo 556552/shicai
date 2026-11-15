@@ -1,3 +1,5 @@
+import { useResourceActionPending } from './useResourceActionPending'
+import { DeferredDialog } from './deferredDialogLoading'
 import { ArrowUp, Copy, Download, ListTree, Maximize2, Minimize2, Pin, Save, ShieldCheck, Star } from 'lucide-react'
 import type { ComponentProps, KeyboardEventHandler, RefObject } from 'react'
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -38,7 +40,7 @@ import './resizableOverlayStyleLoader'
 const ReadingWorkspacePanel = lazy(() => import('./readingWorkspace').then((m) => ({ default: m.ReadingWorkspacePanel })))
 const MaterialRelationsPanel = lazy(() => import('./materialRelationsPanel').then((m) => ({ default: m.MaterialRelationsPanel })))
 const MaterialRelationSummaryBar = lazy(() => import('./materialRelationSummary').then((m) => ({ default: m.MaterialRelationSummaryBar })))
-const MaterialGraphWorkbench = lazy(() => import('./materialGraphWorkbench').then((m) => ({ default: m.MaterialGraphWorkbench })))
+const loadMaterialGraphWorkbench = (retry: boolean) => (retry ? import('./materialGraphWorkbench?retry') : import('./materialGraphWorkbench')).then((module) => module.MaterialGraphWorkbench)
 const MaterialSectionRandomPanel = lazy(() => import('./materialSectionRandomPanel').then((m) => ({ default: m.MaterialSectionRandomPanel })))
 const SourceArtifactDownloads = lazy(() => import('./SourceArtifactDownloads').then((m) => ({ default: m.SourceArtifactDownloads })))
 // 查找条只在按下 ⌘F 或点开按钮后才需要；整套检索逻辑不该压在详情弹层的首次打开上。
@@ -310,6 +312,7 @@ export type MaterialDetailDialogProps = {
   expandedKeys: MediaResultGridProps['expandedKeys']
   onDialogKeyDown: KeyboardEventHandler<HTMLElement>
   onClose: () => void
+  onReturnToSearch?: () => void
   onEdit: () => void
   onStartLearning: () => void
   onOpenLearningWorkspace?: () => void
@@ -357,6 +360,7 @@ export function MaterialDetailDialog({
   expandedKeys,
   onDialogKeyDown,
   onClose,
+  onReturnToSearch,
   onEdit,
   onStartLearning,
   onOpenLearningWorkspace,
@@ -380,6 +384,7 @@ export function MaterialDetailDialog({
   fieldSchema,
   groups,
 }: MaterialDetailDialogProps) {
+  const mutationPending = useResourceActionPending(`material:${viewer.item.id}`)
   // 管理页面可关闭生成入口；保留的外部随机视图状态也必须安全回到预览。
   const mode = !generationEnabled && requestedMode === 'random' ? 'preview' : requestedMode
   const tags = useMemo(() => materialTags({
@@ -769,6 +774,7 @@ export function MaterialDetailDialog({
             <strong title={viewerTitle}>{viewerTitle}</strong>
             {mode === 'reading' ? <small>{groups.find((group) => group.id === viewer.item.groupId)?.name}</small> : null}
           </div>
+          {onReturnToSearch ? <NativeButton className="native-action-button" onClick={() => requestClose(onReturnToSearch)}>返回搜索结果</NativeButton> : null}
           {/* 阅读模式收起视图工具栏，仍保留返回正文的明确路径和键盘焦点。 */}
           {mode === 'reading' ? <NativeButton className="native-action-button" onClick={() => {
             onModeChange('preview')
@@ -830,7 +836,7 @@ export function MaterialDetailDialog({
             <NativeButton className="native-action-button primary" type="button" onClick={onStartLearning}>
               <span>开始学习</span>
             </NativeButton>
-            <NativeButton className="native-action-button" type="button" onClick={onEdit}>
+            <NativeButton className="native-action-button" type="button" disabled={mutationPending} onClick={onEdit}>
               <span>编辑</span>
             </NativeButton>
             <NativeButton
@@ -840,12 +846,15 @@ export function MaterialDetailDialog({
             >
               <span>诊断</span>
             </NativeButton>
+            {mutationPending ? <small role="status">正在保存素材设置…</small> : null}
             <span className="material-detail-extra-actions">
             <NativeButton className="native-action-button" type="button" aria-expanded={metadataKey === outlineSourceKey} onClick={() => setMetadataKey((current) => current === outlineSourceKey ? null : outlineSourceKey)}>素材信息</NativeButton>
             <NativeButton
               className={viewer.item.favorite ? 'native-icon-action active' : 'native-icon-action'}
               type="button"
-              title={viewer.item.favorite ? '取消收藏' : '收藏素材'}
+              title={mutationPending ? '正在保存素材设置' : viewer.item.favorite ? '取消收藏' : '收藏素材'}
+              disabled={mutationPending}
+              aria-busy={mutationPending}
               aria-pressed={Boolean(viewer.item.favorite)}
               onClick={() => void onUpdateMeta({ favorite: !viewer.item.favorite })}
             >
@@ -854,7 +863,9 @@ export function MaterialDetailDialog({
             <NativeButton
               className={viewer.item.pinned ? 'native-icon-action active' : 'native-icon-action'}
               type="button"
-              title={viewer.item.pinned ? '取消置顶' : '置顶素材'}
+              title={mutationPending ? '正在保存素材设置' : viewer.item.pinned ? '取消置顶' : '置顶素材'}
+              disabled={mutationPending}
+              aria-busy={mutationPending}
               aria-pressed={Boolean(viewer.item.pinned)}
               onClick={() => void onUpdateMeta({ pinned: !viewer.item.pinned })}
             >
@@ -1087,6 +1098,7 @@ export function MaterialDetailDialog({
                     viewer={viewer}
                     fieldSchema={fieldSchema}
                     noteDraft={noteDraft}
+                    mutationPending={mutationPending}
                     onInspect={() => setSourceViewKey(outlineSourceKey)}
                     onNoteDraftChange={setNoteDraft}
                     onSaveNote={() => void onUpdateMeta({ note: noteDraft })}
@@ -1117,19 +1129,18 @@ export function MaterialDetailDialog({
       </div>
     </section>
     {graphWorkbenchOpen ? (
-      <Suspense fallback={null}>
-        <MaterialGraphWorkbench
-          groups={groups}
-          initialGroupId={viewer.item.groupId}
-          initialRootId={viewer.item.id}
-          onClose={() => setGraphWorkbenchOpen(false)}
-          onOpenLibrary={() => { setGraphWorkbenchOpen(false); requestClose() }}
-          onOpenMaterial={(node) => {
+      <DeferredDialog load={loadMaterialGraphWorkbench} label="图谱工作台" onClose={() => setGraphWorkbenchOpen(false)}
+        componentProps={{
+          groups,
+          initialGroupId: viewer.item.groupId,
+          initialRootId: viewer.item.id,
+          onClose: () => setGraphWorkbenchOpen(false),
+          onOpenLibrary: () => { setGraphWorkbenchOpen(false); requestClose() },
+          onOpenMaterial: (node) => {
             setGraphWorkbenchOpen(false)
             onOpenRelatedMaterial({ ...viewer.item, id: node.id, groupId: node.groupId, title: node.title, value: node.valuePreview, itemType: node.itemType } as MaterialItem)
-          }}
-        />
-      </Suspense>
+          },
+        }} />
     ) : null}
     {outlineSheetOpen && !canResize ? (
       <NativeSheet
@@ -1160,6 +1171,7 @@ type MaterialMetaPanelProps = {
   viewer: MaterialDetailViewer
   fieldSchema: MaterialFieldSchema
   noteDraft: string
+  mutationPending: boolean
   onNoteDraftChange: (value: string) => void
   onSaveNote: () => void
   onCopyText: (text: string) => void | Promise<void>
@@ -1170,6 +1182,7 @@ function MaterialMetaPanel({
   viewer,
   fieldSchema,
   noteDraft,
+  mutationPending,
   onNoteDraftChange,
   onSaveNote,
   onCopyText,
@@ -1193,15 +1206,17 @@ function MaterialMetaPanel({
           <NativeButton className="native-action-button inline" type="button" data-source-inspector-trigger onClick={onInspect}>来源详情</NativeButton>
           <small>{materialSourceLabel(viewer.item)}</small>
         </div>
-        <NativeButton className="native-action-button" type="button" onClick={onSaveNote} disabled={!noteChanged}>
+        <NativeButton className="native-action-button" type="button" onClick={onSaveNote} disabled={!noteChanged || mutationPending} aria-busy={mutationPending}>
           <Save size={16} />
-          <span>保存备注</span>
+          <span>{mutationPending ? '正在保存…' : '保存备注'}</span>
         </NativeButton>
       </div>
       <NativeTextArea
         className="material-note-field"
         rows={2}
         value={noteDraft}
+        // 保存回执会更新备注基线；等待期间禁止继续输入，避免新草稿被旧回执覆盖。
+        disabled={mutationPending}
         onChange={(event) => onNoteDraftChange(event.target.value)}
         onPaste={(event) => {
           void pasteMarkdownIntoField(event, {

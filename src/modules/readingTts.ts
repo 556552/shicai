@@ -1,4 +1,7 @@
 import { useSyncExternalStore } from 'react'
+import { createReadingPlaybackProgress } from './readingPlaybackProgress'
+import { OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, offlineQueueScope } from './offlineQueueScope'
+import { READING_PLAYBACK_STARTED_EVENT, READING_PLAYBACK_STOP_EVENT } from './readingPlaybackEvents'
 
 export type ReadingTtsStatus = 'idle' | 'playing' | 'paused'
 
@@ -9,6 +12,9 @@ export type ReadingTtsSnapshot = {
   rate: number
   voiceUri: string
   supported: boolean
+  title: string
+  textLength: number
+  progressError: string
 }
 
 const MAX_UTTERANCE_CHARS = 900
@@ -20,12 +26,17 @@ let snapshot: ReadingTtsSnapshot = {
   currentOffset: 0,
   rate: 1,
   voiceUri: '',
+  title: '',
+  textLength: 0,
+  progressError: '',
   supported: typeof window !== 'undefined' && 'speechSynthesis' in window,
 }
 let activeText = ''
 let activeTitle = ''
 let activeToken = 0
 let segmentStart = 0
+let activeScope = ''
+let progressSession: ReturnType<typeof createReadingPlaybackProgress> | null = null
 
 export function useReadingTts() {
   return useSyncExternalStore(subscribeReadingTts, readingTtsSnapshot, readingTtsSnapshot)
@@ -71,37 +82,50 @@ export function playReadingText(options: {
   voiceUri?: string
 }) {
   if (!snapshot.supported || !`${options.text ?? ''}`.trim()) return false
+  if (activeText) progressSession?.finish(snapshot.currentOffset)
+  progressSession?.release()
+  activeScope = offlineQueueScope()
   activeText = speechFriendlyText(options.text)
   activeTitle = `${options.title ?? '阅读朗读'}`.trim() || '阅读朗读'
+  const session = createReadingPlaybackProgress(options.itemId, activeText.length, (progressError) => {
+    if (progressSession === session) updateSnapshot({ progressError })
+  })
+  progressSession = session
   activeToken += 1
   window.speechSynthesis.cancel()
   updateSnapshot({
     itemId: options.itemId,
+    title: activeTitle,
+    textLength: activeText.length,
+    progressError: '',
     currentOffset: boundedOffset(options.startOffset ?? 0, activeText.length),
     rate: boundedRate(options.rate ?? snapshot.rate),
     voiceUri: `${options.voiceUri ?? snapshot.voiceUri}`,
     status: 'playing',
   })
   updateMediaSession()
+  window.dispatchEvent(new Event(READING_PLAYBACK_STARTED_EVENT))
   speakNextSegment(activeToken)
   return true
 }
 
 export function pauseReadingText() {
-  if (!snapshot.supported || snapshot.status !== 'playing') return
+  if (!snapshot.supported || snapshot.status !== 'playing' || !validReadingScope()) return
   window.speechSynthesis.pause()
   updateSnapshot({ status: 'paused' })
+  progressSession?.update(snapshot.currentOffset, true)
   updateMediaSession()
 }
 
 export function resumeReadingText() {
-  if (!snapshot.supported || snapshot.status !== 'paused') return
+  if (!snapshot.supported || snapshot.status !== 'paused' || !validReadingScope()) return
   window.speechSynthesis.resume()
   updateSnapshot({ status: 'playing' })
   updateMediaSession()
 }
 
 export function stopReadingText() {
+  if (activeText) progressSession?.finish(snapshot.currentOffset)
   activeToken += 1
   if (snapshot.supported) window.speechSynthesis.cancel()
   activeText = ''
@@ -110,7 +134,7 @@ export function stopReadingText() {
 }
 
 export function seekReadingText(offset: number) {
-  if (!snapshot.supported || !activeText) return
+  if (!snapshot.supported || !activeText || !validReadingScope()) return
   const wasPaused = snapshot.status === 'paused'
   activeToken += 1
   window.speechSynthesis.cancel()
@@ -125,7 +149,8 @@ export function configureReadingVoice(rate: number, voiceUri: string) {
 }
 
 function speakNextSegment(token: number) {
-  if (token !== activeToken || !activeText || snapshot.currentOffset >= activeText.length) {
+  if (token !== activeToken || !validReadingScope()) return
+  if (!activeText || snapshot.currentOffset >= activeText.length) {
     stopReadingText()
     return
   }
@@ -137,11 +162,11 @@ function speakNextSegment(token: number) {
   const voice = preferredVoice(snapshot.voiceUri)
   if (voice) utterance.voice = voice
   utterance.onboundary = (event) => {
-    if (token !== activeToken) return
+    if (token !== activeToken || !validReadingScope()) return
     updateSnapshot({ currentOffset: Math.min(activeText.length, segmentStart + Math.max(0, event.charIndex)) })
   }
   utterance.onend = () => {
-    if (token !== activeToken) return
+    if (token !== activeToken || !validReadingScope()) return
     updateSnapshot({ currentOffset: range.end })
     speakNextSegment(token)
   }
@@ -195,6 +220,7 @@ function boundedRate(value: number) {
 
 function updateSnapshot(patch: Partial<ReadingTtsSnapshot>) {
   snapshot = { ...snapshot, ...patch }
+  if (patch.currentOffset !== undefined && activeText) progressSession?.update(snapshot.currentOffset)
   listeners.forEach((listener) => listener())
 }
 
@@ -218,4 +244,27 @@ function updateMediaSession() {
   } catch {
     // 某些 WebView 只暴露部分 Media Session 能力，朗读本身仍可继续。
   }
+}
+
+export function retryReadingProgress() {
+  progressSession?.retry()
+}
+
+function validReadingScope() {
+  if (activeScope === offlineQueueScope()) return true
+  clearReadingSession()
+  return false
+}
+
+function clearReadingSession() {
+  progressSession?.cancel()
+  progressSession = null
+  stopReadingText()
+  updateSnapshot({ title: '', textLength: 0, progressError: '' })
+}
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  // 登出或切换数据库立即终止旧音频和在途进度，不能把同 ID 素材串到新数据集。
+  window.addEventListener(OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, clearReadingSession)
+  window.addEventListener(READING_PLAYBACK_STOP_EVENT, stopReadingText)
 }

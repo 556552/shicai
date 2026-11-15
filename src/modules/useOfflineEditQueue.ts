@@ -39,6 +39,7 @@ import {
   rotateOfflineQueueDatasetScope,
 } from './offlineQueueScope'
 import { subscribeServerChanges } from '../serverEvents'
+import { runResourceAction } from './pendingResourceActions'
 
 export type UseBrowserConnectivityOptions = {
   browserMode: boolean
@@ -313,48 +314,56 @@ export function useOfflineEditQueue({
     mutation: OfflineMutationPayload,
     action: (requestId?: string) => Promise<void>,
     applyOptimistic: () => void,
+    options: { blocking?: boolean } = {},
   ) => {
     const requestId = browserMode ? createOfflineEditRequestId() : undefined
     const operationScope = offlineQueueScope()
-    let attempted = false
-    const persistOfflineFallback = async () => {
-      try {
-        const persisted = await runScopedOfflineFallback(
-          requestId,
-          operationScope,
-          () => enqueueMutation(mutation, requestId, undefined, operationScope),
-          applyOptimistic,
-          undefined,
-          attempted,
-        )
-        if (!persisted.current) await refresh()
-        return persisted.current
-      } catch (error) {
-        if (error instanceof OfflineEditQueueScopeChangedError || offlineQueueScope() !== operationScope) {
-          await refresh()
+    const blocking = options.blocking !== false
+    const execute = async () => {
+      let attempted = false
+      const persistOfflineFallback = async () => {
+        try {
+          const persisted = await runScopedOfflineFallback(
+            requestId,
+            operationScope,
+            () => enqueueMutation(mutation, requestId, undefined, operationScope),
+            applyOptimistic,
+            undefined,
+            attempted,
+          )
+          if (!persisted.current) await refresh()
+          return persisted.current
+        } catch (error) {
+          if (error instanceof OfflineEditQueueScopeChangedError || offlineQueueScope() !== operationScope) {
+            await refresh()
+            return false
+          }
+          setNotice(errorMessage(error))
           return false
+        }
+      }
+      if (browserMode && !isOnline) return persistOfflineFallback()
+      if (blocking) setBusy(true)
+      try {
+        attempted = true
+        await action(requestId)
+        return offlineQueueScope() === operationScope
+      } catch (error) {
+        if (offlineQueueScope() !== operationScope) return false
+        if (browserMode && isOfflineQueueableError(error)) {
+          runIfOfflineEditScopeCurrent(operationScope, () => setIsOnline(false))
+          return persistOfflineFallback()
         }
         setNotice(errorMessage(error))
         return false
+      } finally {
+        if (blocking) {
+          clearUploadProgress()
+          setBusy(false)
+        }
       }
     }
-    if (browserMode && !isOnline) return persistOfflineFallback()
-    setBusy(true)
-    try {
-      attempted = true
-      await action(requestId)
-      return true
-    } catch (error) {
-      if (browserMode && isOfflineQueueableError(error)) {
-        runIfOfflineEditScopeCurrent(operationScope, () => setIsOnline(false))
-        return persistOfflineFallback()
-      }
-      setNotice(errorMessage(error))
-      return false
-    } finally {
-      clearUploadProgress()
-      setBusy(false)
-    }
+    return mutation.entityKey ? runResourceAction(operationScope, mutation.entityKey, execute) : execute()
   }, [
     browserMode,
     clearUploadProgress,

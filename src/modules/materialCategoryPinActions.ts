@@ -1,3 +1,4 @@
+import type { NoticeSetter } from './a11yStatus'
 import { normalizePinnedMaterialCategoryIds } from '../../shared/materialCategoryPins.mjs'
 import type { AppSettings } from './appSupport'
 
@@ -6,7 +7,7 @@ type CategoryPinActionsOptions = {
   ids: unknown
   saveSettingsInOrder: (partial: Partial<AppSettings>) => Promise<unknown>
   runAction: (action: () => Promise<void>) => Promise<boolean>
-  setNotice: (message: string) => void
+  setNotice: NoticeSetter
   statusOk: boolean
 }
 
@@ -23,7 +24,7 @@ export function createMaterialCategoryPinActions({
     const next = pinned ? current.filter((id) => id !== categoryId) : [...current, categoryId]
     return runAction(async () => {
       await saveSettingsInOrder({ pinnedMaterialCategoryIds: next })
-      setNotice(pinned ? '已取消分类置顶' : '分类已置顶')
+      setNotice(pinned ? '已取消分类置顶' : '分类已置顶', 'status')
     })
   }
 

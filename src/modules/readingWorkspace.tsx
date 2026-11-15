@@ -26,11 +26,14 @@ import { nodeLabel } from './materialRelationErrors'
 import type { MaterialRelation } from './materialRelations'
 import { readingWorkspaceMatches, withReadingInsights, type ReadingAnnotation, type ReadingAnnotationType, type ReadingStatus, type ReadingWorkspace } from './reading'
 import { annotatedTextSegments } from './readingSegments'
+import { READING_PROGRESS_SAVE_DELAY_MS } from './appRuntimeConstants'
+import { offlineQueueScope } from './offlineQueueScope'
 import {
   configureReadingVoice,
   pauseReadingText,
   playReadingText,
   readingSpeechVoices,
+  readingTtsSnapshot,
   recommendedReadingSpeechVoices,
   resumeReadingText,
   stopReadingText,
@@ -51,7 +54,6 @@ type SelectedTextRange = {
   excerpt: string
 }
 
-const PROGRESS_SAVE_DELAY_MS = 650
 const ANNOTATION_PAGE_SIZE = 50
 
 function defaultHighlightColor() {
@@ -67,6 +69,7 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
   const readerRef = useRef<HTMLDivElement | null>(null)
   const noteEditorRef = useRef<HTMLTextAreaElement | null>(null)
   const progressTimerRef = useRef<number | null>(null)
+  const readingScopeRef = useRef(offlineQueueScope())
   const progressFrameRef = useRef(0)
   const latestProgressRef = useRef({ progress: 0, positionOffset: 0, positionLabel: '' })
   const restoredItemRef = useRef<number | null>(null)
@@ -125,7 +128,6 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
     const itemId = item.id
     restoredItemRef.current = null
     generatedItemRef.current = null
-    stopReadingText()
     backend.getWorkspace(itemId)
       .then((loaded) => {
         if (cancelled || loaded.itemId !== itemId) return
@@ -212,15 +214,9 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
           status: progress >= 0.98 ? 'read' : 'reading',
         },
       } : current))
-    if (progressTimerRef.current !== null) window.clearTimeout(progressTimerRef.current)
-    progressTimerRef.current = window.setTimeout(() => {
-      progressTimerRef.current = null
-      void backend.saveProgress(item.id, progress, tts.currentOffset, positionLabel)
-    }, PROGRESS_SAVE_DELAY_MS)
   }, [backend, item.id, item.value.length, tts.currentOffset, tts.itemId, tts.status])
 
   useEffect(() => () => {
-    stopReadingText()
     if (progressFrameRef.current) {
       window.cancelAnimationFrame(progressFrameRef.current)
       progressFrameRef.current = 0
@@ -229,7 +225,10 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
       window.clearTimeout(progressTimerRef.current)
       progressTimerRef.current = null
       const latest = latestProgressRef.current
-      void backend.saveProgress(item.id, latest.progress, latest.positionOffset, latest.positionLabel)
+      // 活跃朗读由会话层保存；面板卸载不能用旧滚动位置覆盖最新朗读进度。
+      if (readingTtsSnapshot().itemId !== item.id && readingScopeRef.current === offlineQueueScope()) {
+        void backend.saveProgress(item.id, latest.progress, latest.positionOffset, latest.positionLabel).catch(() => undefined)
+      }
     }
   }, [backend, item.id])
 
@@ -321,14 +320,15 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
     if (progressTimerRef.current !== null) window.clearTimeout(progressTimerRef.current)
     progressTimerRef.current = window.setTimeout(() => {
       progressTimerRef.current = null
+      if (readingScopeRef.current !== offlineQueueScope() || readingTtsSnapshot().itemId === item.id) return
       void backend.saveProgress(item.id, progress, positionOffset, positionLabel)
         .then(({ state }) => setWorkspace((current) => current ? { ...current, state } : current))
         .catch((reason) => setError(reason instanceof Error ? reason.message : String(reason)))
-    }, PROGRESS_SAVE_DELAY_MS)
+    }, READING_PROGRESS_SAVE_DELAY_MS)
   }
 
   function handleReaderScroll() {
-    if (progressFrameRef.current) return
+    if (progressFrameRef.current || tts.itemId === item.id && tts.status !== 'idle') return
     progressFrameRef.current = window.requestAnimationFrame(() => {
       progressFrameRef.current = 0
       const reader = readerRef.current
@@ -492,8 +492,8 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
   }
 
   function startOrResumeSpeech() {
-    if (tts.itemId === item.id && tts.status === 'paused') {
-      resumeReadingText()
+    if (tts.itemId === item.id && tts.status !== 'idle') {
+      if (tts.status === 'paused') resumeReadingText()
       return
     }
     playReadingText({

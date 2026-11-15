@@ -21,6 +21,7 @@ import { configureOfflineQueueDatasetIdentity } from './offlineQueueScope'
 import { useBrowserConnectivity, useOfflineEditQueue } from './useOfflineEditQueue'
 import { useServerEventsEnabled } from './useServerChangeRefresh'
 import { useStableEvent } from './useAppEnvironment'
+import { mergeMaterialMutationPatch } from './materialMutationPatch'
 
 type SetValue<T> = Dispatch<SetStateAction<T>>
 
@@ -250,11 +251,11 @@ export function useAppDataController({
   function patchOfflineMaterialItem(id: number, patch: Partial<MaterialItem>) {
     applyOfflineDataUpdate((current) => ({
       ...current,
-      items: current.items.map((item) => item.id === id ? { ...item, ...patch } : item),
+      items: current.items.map((item) => item.id === id ? mergeMaterialMutationPatch(item, patch) : item),
     }))
     setters.material.setMaterialDetailViewer((current) => !current || current.item.id !== id
       ? current
-      : { ...current, item: { ...current.item, ...patch } })
+      : { ...current, item: mergeMaterialMutationPatch(current.item, patch) })
   }
   function patchOfflineQuoteItem(id: number, patch: Partial<QuoteItem>) {
     applyOfflineDataUpdate((current) => ({

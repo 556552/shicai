@@ -40,6 +40,8 @@ import { OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, offlineQueueScope } from './offlineQ
 import { useGeneratorWorkspaceModule } from './useGeneratorWorkspaceModule'
 import { useDeferredNavigation } from '../ui/useDeferredNavigation'
 import { DeferredComponent } from '../ui/DeferredComponent'
+import { useSearchResultReturn } from './useSearchResultReturn'
+import { ReadingPlaybackHost } from './ReadingPlaybackHost'
 
 const loadClipboardWorkspaceFeature = (retry: boolean) => retry
   ? import('./ClipboardWorkspaceFeature?retry').then((module) => module.ClipboardWorkspaceFeature)
@@ -138,6 +140,7 @@ export function AppWorkspaceView({
   const { activeModule, busy, hasData, mobileView } = shell
   const { offlineEdits, stats } = connection
   const { routes } = workspace
+  const searchReturn = useSearchResultReturn(Boolean(dialogs.library.materialDetail), activeModule, dialogs.library.materialDetail?.onClose)
   const navigation = useDeferredNavigation(activeModule, preloadWorkspaceModule)
   const [categoryPickerOpen, setCategoryPickerOpen] = useState(false)
   const generatorLoad = useGeneratorWorkspaceModule(activeModule === 'generator')
@@ -201,6 +204,7 @@ export function AppWorkspaceView({
         }
       }} /></Suspense> : null}
 
+      <ReadingPlaybackHost />
       {loading ? <AppInitialLoading {...loading} /> : null}
 
       {!connection.isOnline ? (
@@ -280,7 +284,10 @@ export function AppWorkspaceView({
         className={`${workspace.inspector.visible ? 'inspector-visible' : 'inspector-hidden'} ${workspace.inspectorUsesSheet ? 'inspector-sheet' : ''}`}
       >
         <MaterialGroupPanel
-          navigation={<WorkspaceNavigation {...workspace.navigation} onOpenModule={(module) => openModuleFromNavigation(module, workspace.navigation.onOpenModule)} />}
+          navigation={<WorkspaceNavigation {...workspace.navigation} onOpenGlobalSearchResult={(result, trigger) => {
+            searchReturn.capture(result.kind === 'material' ? trigger : undefined)
+            workspace.navigation.onOpenGlobalSearchResult(result, trigger)
+          }} onOpenModule={(module) => openModuleFromNavigation(module, workspace.navigation.onOpenModule)} />}
           footer={<WorkspaceSystemButton {...workspace.systemButton} />}
         />
         <ContentPane aria-busy={navigation.pendingKey !== null}>
@@ -316,7 +323,10 @@ export function AppWorkspaceView({
 
       <Suspense fallback={<DeferredDialogLoading label="工具" onReady={dialogs.onDeferredReady} />}>
         <AppSystemDialogs {...dialogs.system} />
-        <AppLibraryDialogs {...dialogs.library} />
+        <AppLibraryDialogs {...dialogs.library} materialDetail={dialogs.library.materialDetail ? {
+          ...dialogs.library.materialDetail,
+          onReturnToSearch: searchReturn.available ? dialogs.library.materialDetail.onClose : undefined,
+        } : null} />
         <AppImportDialogs {...dialogs.import} />
         <AppMemoryDialogs {...dialogs.memory} />
       </Suspense>

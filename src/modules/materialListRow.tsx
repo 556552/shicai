@@ -16,6 +16,7 @@ import {
   type MaterialItem,
 } from './appSupport'
 import { MaterialRowActions } from './materialPanels'
+import { useResourceActionPending } from './useResourceActionPending'
 import { pasteMarkdownIntoField } from './materialRichPaste'
 
 const LazyMarkdownDisplay = lazy(() =>
@@ -56,6 +57,7 @@ export const MaterialListRow = memo(function MaterialListRow({
   onSelect,
   onToggle,
 }: MaterialListRowProps) {
+  const pending = useResourceActionPending(`material:${item.id}`)
   const [draftValue, setDraftValue] = useState(item.value)
   const [draftWeight, setDraftWeight] = useState(() => normalizedWeight(item.weight))
   const tags = useMemo(() => materialTags(item), [item])
@@ -97,7 +99,7 @@ export const MaterialListRow = memo(function MaterialListRow({
   }
 
   return (
-    <div className={`${item.enabled ? 'material-row' : 'material-row muted'}${editing ? ' editing' : ''}${selected ? ' selected' : ''}`}>
+    <div className={`${item.enabled ? 'material-row' : 'material-row muted'}${editing ? ' editing' : ''}${selected ? ' selected' : ''}`} aria-busy={pending}>
       <NativeCheckbox
         rootClassName="select-box"
         title="选择素材"
@@ -105,10 +107,12 @@ export const MaterialListRow = memo(function MaterialListRow({
         onChange={() => runUiAction(() => onSelect(item.id))}
       />
       <NativeSwitch
-        title="是否参与随机"
+        title={pending ? '正在保存素材设置' : '是否参与随机'}
+        disabled={pending}
         checked={item.enabled}
         onChange={() => runUiAction(() => onToggle(item))}
       />
+      {pending ? <span className="visually-hidden" role="status">正在保存素材设置</span> : null}
       <span className="material-sequence">
         <span className="visually-hidden">{hasSequence ? '录入次序 ' : '录入次序未就绪'}</span>
         {hasSequence ? sequenceNumber : ''}
@@ -196,6 +200,7 @@ export const MaterialListRow = memo(function MaterialListRow({
         ) : (
           <MaterialRowActions
             item={item}
+            pending={pending}
             onEdit={() => runUiAction(() => onEdit(item))}
             onFavorite={() => runUiAction(() => onFavorite(item))}
             onPin={() => runUiAction(() => onPin(item))}

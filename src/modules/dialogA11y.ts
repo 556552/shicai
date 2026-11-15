@@ -39,7 +39,9 @@ export type DialogA11yOptions = {
 const dialogRestoreTargets = new WeakMap<HTMLElement, HTMLElement | null>()
 
 function resolveLoadingDialogOpener(target: HTMLElement) {
+  // 重试按钮在切回加载态后已卸载，浏览器可能把焦点交给 body；仍从当前加载层接续原入口。
   const loadingOverlay = target.closest<HTMLElement>('.native-dialog-overlay')
+    ?? (target === document.body ? findTopDialogRoot(DEFAULT_DIALOG_ROOT_SELECTORS) : null)
   if (!loadingOverlay?.querySelector('.deferred-dialog-loading')) return target
   const loadingPanel = loadingOverlay.querySelector<HTMLElement>('.native-dialog')
   return dialogRestoreTargets.get(loadingOverlay)
@@ -124,7 +126,7 @@ export function useDialogA11y({
       }
 
       if (event.key !== 'Tab') return
-      const currentFocusables = focusableElements(root)
+      const currentFocusables = dialogFocusables(root)
       if (!currentFocusables.length) {
         event.preventDefault()
         root.focus({ preventScroll: true })
@@ -155,7 +157,12 @@ export function useDialogA11y({
         const target = restoreFocusTarget === undefined ? previousActive : restoreFocusTarget
         // 仅向当前弹层或已恢复的工作区还焦点，避免嵌套弹层切换时抢焦点。
         const topRoot = findTopDialogRoot(rootSelectors)
-        if (!canRestoreFocus(target) || (topRoot && !topRoot.contains(target))) return
+        const current = document.activeElement
+        // 非模态页面通过底栏主动离开时保留用户的新焦点，不能再跳回旧入口。
+        if (root.hasAttribute('data-leave-workspace-chrome') && current instanceof HTMLElement
+          && isWorkspaceChromeTarget(current) && canRestoreFocus(current)) return
+        if (!canRestoreFocus(target) || (topRoot && !topRoot.contains(target)
+          && !(topRoot.hasAttribute('data-leave-workspace-chrome') && isWorkspaceChromeTarget(target)))) return
         target.focus({ preventScroll: true })
       })
     }
@@ -177,6 +184,24 @@ export function useScopedDialogA11y(
     onEscape: () => onEscape?.(),
     rootSelectors: DEFAULT_DIALOG_ROOT_SELECTORS,
   })
+}
+
+/** 非模态页面与实际露出的工作区栏共用焦点顺序，覆盖区下的正文不参与 Tab。 */
+function dialogFocusables(root: HTMLElement) {
+  const content = focusableElements(root)
+  if (!root.hasAttribute('data-leave-workspace-chrome')) return content
+  const appRoot = document.getElementById('root')
+  const topbar = appRoot?.querySelector<HTMLElement>('.topbar')
+  const navigation = appRoot?.querySelector<HTMLElement>('.mobile-nav')
+  return [...new Set([
+    ...(topbar ? focusableElements(topbar) : []),
+    ...content,
+    ...(navigation ? focusableElements(navigation) : []),
+  ])]
+}
+
+function isWorkspaceChromeTarget(element: HTMLElement) {
+  return Boolean(document.getElementById('root')?.contains(element) && element.closest('.topbar, .mobile-nav'))
 }
 
 function canRestoreFocus(element: HTMLElement | null): element is HTMLElement {

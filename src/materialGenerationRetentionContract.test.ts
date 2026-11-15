@@ -63,9 +63,31 @@ describe('material and generation capability retention', () => {
       expect(RETRYABLE_COMMAND_NAMES).toContain(command)
     }
     const workspace = source('./modules/materialLibraryWorkspace.tsx')
-    expect(workspace).toMatch(/lazy\(\s*\(\)\s*=>\s*import\(['"]\.\/MaterialArchiveDialog['"]\)/)
+    // 通用延迟弹窗接管等待/失败反馈，仍只在打开归档时发起动态加载。
+    expect(workspace).toContain("import('./MaterialArchiveDialog')")
+    expect(workspace).toContain("import('./MaterialArchiveDialog?retry')")
+    expect(workspace).not.toMatch(/import\s+(?:type\s+)?[\w*{},\s]+\s+from\s+['"]\.\/MaterialArchiveDialog(?:\?retry)?['"]/)
+    expect(workspace).toMatch(/archiveOpen\s*&&\s*onRestoreArchivedGroup\s*\?\s*<DeferredDialog\s+load=\{loadMaterialArchiveDialog\}/)
+    const deferredDialog = source('./modules/deferredDialogLoading.tsx')
+    expect(deferredDialog).toContain('fallback={<DeferredDialogLoading label={label} onClose={onClose} leaveWorkspaceChrome={leaveWorkspaceChrome} />}')
+    expect(deferredDialog).toContain('errorFallback={(retry) =>')
+    expect(deferredDialog).toContain('onClick={retry}')
+    expect(deferredDialog).toContain('onClick={onClose}>取消')
     expect(source('./styles/apple-system.css')).not.toContain('apple-material-archive.css')
     expect(source('./modules/MaterialArchiveDialog.tsx')).toMatch(/import\s+['"][^'"]*apple-material-archive\.css['"]\s*;?/)
+  })
+
+  it('keeps graph workbench loading recoverable from both library and material detail', () => {
+    for (const path of ['./modules/materialLibraryWorkspace.tsx', './modules/materialDetailDialog.tsx']) {
+      const entry = source(path)
+      expect(entry).toContain("import('./materialGraphWorkbench')")
+      expect(entry).toContain("import('./materialGraphWorkbench?retry')")
+      expect(entry).not.toMatch(/import\s+(?:type\s+)?[\w*{},\s]+\s+from\s+['"]\.\/materialGraphWorkbench(?:\?retry)?['"]/)
+      expect(entry).toMatch(/graphWorkbenchOpen\s*\?\s*\(\s*<DeferredDialog\s+load=\{loadMaterialGraphWorkbench\}/)
+    }
+    const detail = source('./modules/materialDetailDialog.tsx')
+    expect(detail).toContain('initialRootId: viewer.item.id')
+    expect(detail).toContain('onOpenRelatedMaterial({ ...viewer.item, id: node.id')
   })
 
   it('retains cancellation, stale-response protection and bounded page replacement for recycle search', () => {

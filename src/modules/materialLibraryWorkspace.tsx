@@ -6,7 +6,6 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   lazy,
-  Suspense,
   startTransition,
   useLayoutEffect,
   useMemo,
@@ -61,12 +60,13 @@ import { MaterialLibraryCatalogScope, MaterialLibraryListHeading, MaterialLibrar
 import { MaterialLibraryCreateDialog } from './MaterialLibraryCreateDialog'
 import { MaterialLibraryCardActions, MaterialLibraryCardButton } from './MaterialLibraryCard'
 import { useMaterialLibraryReorder, type MaterialLibraryReorderAction } from './useMaterialLibraryReorder'
+import { DeferredDialog } from './deferredDialogLoading'
 import { ReorderHandle } from '../ui/ReorderHandle'
 import { WorkspaceIcon, WorkspacePageOverview } from './workspaceIdentity'
 
-const MaterialArchiveDialog = lazy(() => import('./MaterialArchiveDialog').then((module) => ({ default: module.MaterialArchiveDialog })))
+const loadMaterialArchiveDialog = (retry: boolean) => (retry ? import('./MaterialArchiveDialog?retry') : import('./MaterialArchiveDialog')).then((module) => module.MaterialArchiveDialog)
 const MaterialHierarchyWorkspace = lazy(() => import('./MaterialHierarchyWorkspace').then((module) => ({ default: module.MaterialHierarchyWorkspace })))
-const MaterialGraphWorkbench = lazy(() => import('./materialGraphWorkbench').then((module) => ({ default: module.MaterialGraphWorkbench })))
+const loadMaterialGraphWorkbench = (retry: boolean) => (retry ? import('./materialGraphWorkbench?retry') : import('./materialGraphWorkbench')).then((module) => module.MaterialGraphWorkbench)
 
 export type MaterialLibraryWorkspaceProps = {
   backgroundAssetTotalCount: number
@@ -1202,15 +1202,11 @@ export function MaterialLibraryWorkspace({
         </div>
       )}
       {modeGroup ? <MaterialLibraryModeDialog group={modeGroup} onChange={onChangeGroupMode} onClose={() => setModeGroup(null)} disabled={busy} /> : null}
-      {archiveOpen && onRestoreArchivedGroup ? <Suspense fallback={null}><MaterialArchiveDialog busy={busy} onClose={() => setArchiveOpen(false)} onRestore={onRestoreArchivedGroup} /></Suspense> : null}
+      {archiveOpen && onRestoreArchivedGroup ? <DeferredDialog load={loadMaterialArchiveDialog} label="已归档素材库" onClose={() => setArchiveOpen(false)}
+        componentProps={{ busy, onClose: () => setArchiveOpen(false), onRestore: onRestoreArchivedGroup }} /> : null}
       {graphWorkbenchOpen ? (
-        <Suspense fallback={null}>
-          <MaterialGraphWorkbench
-            groups={groups}
-            initialGroupId={selectedGroupId}
-            onClose={() => setGraphWorkbenchOpen(false)}
-          />
-        </Suspense>
+        <DeferredDialog load={loadMaterialGraphWorkbench} label="图谱工作台" onClose={() => setGraphWorkbenchOpen(false)}
+          componentProps={{ groups, initialGroupId: selectedGroupId, onClose: () => setGraphWorkbenchOpen(false) }} />
       ) : null}
     </section>
   )

@@ -5,7 +5,9 @@ import {
   lazy,
   type RefObject,
   Suspense,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react'
 import { DialogPortal, NativeButton, NativeDialog, NativeEmptyState, NativeTextArea, NativeCheckbox, NativeTextField, useDismissTransition } from '../ui/native'
@@ -17,6 +19,10 @@ import type { StateUpdate } from './appStateHelpers'
 import type { CustomFieldValue, MaterialFieldSchema } from '../customFields'
 import { CustomFieldValuesEditor } from './customFieldValuesEditor'
 import { complexEditorUploadKey, type ComplexMaterialEditorSaveOverride } from './createComplexMaterialEditorActions'
+import { useScopedDialogA11y } from './dialogA11y'
+import { useOverlayPresence } from './overlayPresence'
+import { materialEditorHasChanges } from './materialEditorChanges'
+import { useUnsavedChangesGuard } from './useUnsavedChangesGuard'
 import {
   type ConfirmAction,
   formatFileSize,
@@ -52,6 +58,7 @@ type TextMaterialEditorProps = {
   title: string
   text: string
   pending: boolean
+  closing: boolean
   onClose: () => void
   onMore: () => void
   onSave: (override?: ComplexMaterialEditorSaveOverride) => void | Promise<unknown>
@@ -62,18 +69,20 @@ type TextMaterialEditorProps = {
 }
 
 /** 普通文本复用复杂素材的保存流程；标签仍写回原正文，不维护第二份持久数据。 */
-function TextMaterialEditor({ item, title, text, pending, onClose, onMore, onSave, onTitleChange, onTextChange, onTagsChange, onPaste }: TextMaterialEditorProps) {
+function TextMaterialEditor({ item, title, text, pending, closing, onClose, onMore, onSave, onTitleChange, onTextChange, onTagsChange, onPaste }: TextMaterialEditorProps) {
   const [tags, setTags] = useState(() => materialTags(item).join('、'))
   const parts = tags.split(/[,，、;；/\s]+/).filter(Boolean)
   const invalidTags = parts.some((tag) => !normalizeTagInput(tag))
   const body = text.replace(/(^|[\s，,;；])#[A-Za-z0-9_\-\u4e00-\u9fa5]{1,32}(?=$|[\s，,;；])/g, '$1').trimEnd()
   const withTags = (value: string, nextTags = tags) => mergeTaggedText(value, nextTags.split(/[,，、;；/\s]+/).filter(Boolean).map((tag) => `#${tag.replace(/^#+/, '')}`).join(' '))
   return <DialogPortal><NativeDialog
-    className="material-library-item-editor workspace-form-dialog"
-    overlayClassName="workspace-form-dialog-overlay"
+    className={`material-library-item-editor workspace-form-dialog${closing ? ' closing' : ''}`}
+    overlayClassName={`workspace-form-dialog-overlay${closing ? ' closing' : ''}`}
     label="编辑素材"
     title="编辑素材"
     aria-busy={pending}
+    inert={closing || undefined}
+    closeBehavior="navigate"
     onClose={pending ? undefined : onClose}
     onPaste={onPaste}
   >
@@ -166,8 +175,27 @@ export function ComplexMaterialEditorDialog({
 }: ComplexMaterialEditorDialogProps) {
   const [advancedItemId, setAdvancedItemId] = useState<number | null>(null)
   const [explicitTags, setExplicitTags] = useState<string[]>()
+  const overlayRef = useRef<HTMLElement>(null)
+  const original = useRef<{ item: MaterialItem | null; assets: MaterialAsset[] }>({ item: null, assets: [] })
+  // 详情加载完才建立附件基线；草稿修改不重新定义“已保存”状态。
+  useLayoutEffect(() => {
+    if (!complexEditorItem || complexEditorLoading) original.current = { item: null, assets: [] }
+    else if (original.current.item !== complexEditorItem) original.current = { item: complexEditorItem, assets: complexEditorAssets.slice() }
+  }, [complexEditorAssets, complexEditorItem, complexEditorLoading])
   // Hook 必须在早退之前调用，否则素材为空时的那一次渲染会打乱 Hook 顺序。
-  const { closing, requestClose } = useDismissTransition(() => { setAdvancedItemId(null); setExplicitTags(undefined); closeComplexMaterialEditor() })
+  const { closing, requestClose: dismiss } = useDismissTransition(() => { setAdvancedItemId(null); setExplicitTags(undefined); closeComplexMaterialEditor() })
+  const { requestClose, confirmation } = useUnsavedChangesGuard({
+    blocked: busy || complexEditorLoading || closing,
+    isDirty: () => Boolean(original.current.item && materialEditorHasChanges({
+      item: original.current.item, title: complexEditorTitle, text: complexEditorTextAreaRef.current?.value ?? complexEditorText,
+      enabled: complexEditorEnabled, weight: complexEditorWeight, assets: complexEditorAssets,
+      originalAssets: original.current.assets, newImages: complexEditorNewImages, customFields: complexEditorCustomFields,
+    })),
+    onClose: dismiss,
+  })
+  const simpleEditor = complexEditorItem?.itemType === 'text' && !complexEditorAssets.length && !complexEditorNewImages.length && advancedItemId !== complexEditorItem.id
+  useOverlayPresence('material-editor', Boolean(complexEditorItem) && !simpleEditor)
+  useScopedDialogA11y(overlayRef, { active: Boolean(complexEditorItem) && !simpleEditor, activeKey: `material-editor:${complexEditorItem?.id}`, onEscape: requestClose })
   const previewImages = useMemo(() => previewImagesFromAssets(complexEditorAssets), [complexEditorAssets])
   const { savedImageNodes, newImageNodes, imageOrderNodes } = useMemo(() => {
     const savedImageNodes = complexEditorAssets.map((asset) => ({ key: savedImageKey(asset), parentKey: 'saved', draggable: complexEditorAssets.length > 1 }))
@@ -183,19 +211,23 @@ export function ComplexMaterialEditorDialog({
     imageOrderNodes, canReorderImages ? reorderImage : undefined, undefined, busy || complexEditorLoading || closing, 'grid',
   )
   if (!complexEditorItem) return null
-  if (complexEditorItem.itemType === 'text' && !complexEditorAssets.length && !complexEditorNewImages.length && advancedItemId !== complexEditorItem.id) {
-    return <TextMaterialEditor
+  if (simpleEditor) {
+    return <><TextMaterialEditor
       key={`${complexEditorItem.id}:${complexEditorItem.revision}:${complexEditorLoading ? 'loading' : 'ready'}`}
       item={complexEditorItem} title={complexEditorTitle} text={complexEditorText}
-      pending={busy || complexEditorLoading} onClose={requestClose}
+      pending={busy || complexEditorLoading} closing={closing} onClose={requestClose}
       onMore={() => setAdvancedItemId(complexEditorItem.id)} onSave={saveComplexMaterialEditor}
       onTitleChange={setComplexEditorTitle} onTextChange={setComplexEditorText} onTagsChange={setExplicitTags} onPaste={handleComplexEditorPaste}
-    />
+    />{confirmation}</>
   }
   return (
     <DialogPortal>
     <section
       className={`material-editor-overlay${closing ? ' closing' : ''}`}
+      ref={overlayRef}
+      data-dialog-root
+      data-managed-native="true"
+      inert={closing || undefined}
       role="dialog"
       aria-modal="true"
       aria-label="编辑复杂素材"
@@ -209,7 +241,7 @@ export function ComplexMaterialEditorDialog({
             <span className="eyebrow">{materialTypeLabel(complexEditorItem)}</span>
             <strong>编辑复杂素材</strong>
           </div>
-          <NativeButton className="native-icon-action" title="关闭" onClick={requestClose} disabled={busy}>
+          <NativeButton className="native-icon-action" title="关闭" onClick={requestClose} disabled={busy || complexEditorLoading}>
             <X size={20} />
           </NativeButton>
         </header>
@@ -511,7 +543,7 @@ export function ComplexMaterialEditorDialog({
         <footer className="material-editor-footer">
           <span>删除图片、追加图片等修改仅在保存后生效</span>
           <div className="button-row">
-            <NativeButton className="native-action-button" onClick={requestClose} disabled={busy}>
+            <NativeButton className="native-action-button" onClick={requestClose} disabled={busy || complexEditorLoading}>
               取消
             </NativeButton>
             <NativeButton
@@ -526,6 +558,7 @@ export function ComplexMaterialEditorDialog({
         </footer>
       </div>
     </section>
+    {confirmation}
     </DialogPortal>
   )
 }

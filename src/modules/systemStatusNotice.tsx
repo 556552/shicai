@@ -1,7 +1,7 @@
 import { Copy, Database } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { writeCodeBlockClipboardText } from '../codeBlockUtils'
-import { liveRegionRole, shouldAutoDismissNotice } from './a11yStatus'
+import { liveRegionRole, shouldAutoDismissNotice, type NoticeTone } from './a11yStatus'
 import { requestDiagnostic } from './requestDiagnostics'
 import { DialogPortal, NativeButton, NativeToast } from '../ui/native'
 import { scrollableKeyDown } from '../ui/scrollableKeyboard'
@@ -9,6 +9,7 @@ import { scrollableKeyDown } from '../ui/scrollableKeyboard'
 type SystemStatusNoticeProps = {
   autoDismissMs?: number
   notice: string
+  noticeTone?: NoticeTone
   onClose: () => void
   statusMessage: string
   statusOk: boolean
@@ -50,22 +51,23 @@ export function TechnicalNoticeContent({ message }: { message: string }) {
 export function SystemStatusNotice({
   autoDismissMs = 3000,
   notice,
+  noticeTone,
   onClose,
   statusMessage,
   statusOk,
 }: SystemStatusNoticeProps) {
   const onCloseRef = useRef(onClose)
-  const noticeRole = liveRegionRole(notice)
+  const noticeRole = liveRegionRole(notice, noticeTone)
 
   useEffect(() => {
     onCloseRef.current = onClose
   }, [onClose])
 
   useEffect(() => {
-    if (!shouldAutoDismissNotice(notice) || !Number.isFinite(autoDismissMs) || autoDismissMs <= 0) return
+    if (!shouldAutoDismissNotice(notice, noticeTone) || !Number.isFinite(autoDismissMs) || autoDismissMs <= 0) return
     const timer = window.setTimeout(() => onCloseRef.current(), autoDismissMs)
     return () => window.clearTimeout(timer)
-  }, [autoDismissMs, notice])
+  }, [autoDismissMs, notice, noticeTone])
 
   return (
     <div className="system-status-slot">
