@@ -17,8 +17,9 @@
 
 .quote-manager {
   width: min(1120px, 100%);
-  height: min(780px, calc(100dvh - 36px));
-  max-height: calc(100dvh - 36px);
+  /* 短列表随内容收合，长列表保留原高度上限与滚动。 */
+  height: auto;
+  max-height: min(780px, calc(100dvh - 36px));
   border: 0;
   border-radius: var(--apple-radius-dialog);
   background: var(--apple-surface-solid);
@@ -27,7 +28,8 @@
 
 .quote-manager .quote-group-panel {
   align-self: start;
-  height: min(420px, 100%);
+  height: auto;
+  max-height: 420px;
   padding: var(--apple-space-3);
   border: 0;
   background: var(--semantic-canvas-raised);

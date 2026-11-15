@@ -137,14 +137,14 @@ export function ImportReportDialog({
             {session.heartbeatAt ? ` · 心跳 ${session.heartbeatAt}` : ''}
           </small>
         </div>
-        {/* 中文注释：R3——滚动窗口 state 收敛进 VirtualFixedList，明细滚动只重渲染列表容器组件 */}
+        {/* 中文注释：R3——滚动窗口 state 收敛进 VirtualFixedList，明细滚动只重渲染列表容器组件；仅虚拟列表保留两行可视量 */}
         <VirtualFixedList
           items={items}
           threshold={IMPORT_REPORT_VIRTUAL_THRESHOLD}
           rowHeight={rowHeight}
           overscan={IMPORT_REPORT_OVERSCAN}
           className="import-report-list"
-          containerProps={{ style: { minHeight: rowHeight * 2 } }}
+          containerProps={{ style: { minHeight: items.length > IMPORT_REPORT_VIRTUAL_THRESHOLD ? rowHeight * 2 : undefined } }}
           spacerClassName="import-report-spacer"
           renderRow={
             (item) => (

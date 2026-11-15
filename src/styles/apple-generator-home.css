@@ -6,13 +6,13 @@
   grid-template-columns: 300px minmax(0, 1fr);
   grid-auto-rows: min-content;
   align-content: start;
-  gap: var(--apple-space-6);
-  padding: var(--apple-space-8);
+  gap: var(--apple-space-4);
+  padding: var(--apple-space-5);
 }
 
 .generator-home-page .generator-home-heading {
   grid-column: 1 / -1;
-  min-height: 92px;
+  min-height: 0;
   padding: 0;
 }
 
@@ -25,8 +25,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--apple-space-3);
-  min-height: 610px;
-  padding: var(--apple-space-6);
+  min-height: 0;
+  align-self: start;
+  padding: var(--apple-space-4);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-overlay);
   background: var(--apple-surface);
@@ -59,7 +60,9 @@
 .generator-home-page .generator-home-mobile-rules { display: none; }
 
 .generator-home-page .generator-home-results { grid-area: 2 / 2; min-width: 0; min-height: 610px; height: 610px; border-radius: var(--apple-radius-overlay); }
-.generator-home-page .generator-home-results > .ambient-content { padding: var(--apple-space-6); }
+/* 空结果随设置区收合，已有生成结果继续保留阅读高度。 */
+.generator-home-page .generator-home-results-empty { height: auto; min-height: 0; }
+.generator-home-page .generator-home-results > .ambient-content { padding: var(--apple-space-4); }
 /* 标题和数量保持单行，来源另起一行；工具组空间不足时整体换行。 */
 .generator-home-page .generator-home-results .result-header { flex: 0 0 auto; flex-wrap: wrap; padding: 0 0 var(--apple-space-4); }
 .generator-home-page .generator-home-results .result-header > div:first-child { display: grid; flex: 1 1 12rem; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--apple-space-1) var(--apple-space-3); }
@@ -69,7 +72,7 @@
 .generator-home-page .generator-home-results .result-header strong { color: var(--apple-text-secondary); font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-medium); }
 .generator-home-page .generator-home-empty { flex: 1 1 auto; min-height: 300px; background: transparent; }
 .generator-home-page .generator-home-empty > .native-empty-state-icon { width: 64px; height: 64px; border-radius: var(--apple-radius-overlay); background: var(--apple-surface-secondary); }
-.generator-home-page .generator-home-recent { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--apple-space-6); min-height: 88px; padding: var(--apple-space-5); border-radius: var(--apple-radius-panel); background: var(--apple-surface-secondary); }
+.generator-home-page .generator-home-recent { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--apple-space-3); padding: var(--apple-space-3); border-radius: var(--apple-radius-panel); background: var(--apple-surface-secondary); }
 .generator-home-page .generator-home-recent-copy { display: grid; flex: 1 1 auto; min-width: 0; gap: var(--apple-space-1); }
 .generator-home-page .generator-home-recent-copy strong { overflow: hidden; font-size: var(--apple-type-subheadline); text-overflow: ellipsis; white-space: nowrap; }
 .generator-home-page .generator-home-recent > button { min-width: 168px; min-height: 44px; }
@@ -89,7 +92,7 @@
   align-content: stretch;
   padding: 0;
 }
-.generation-stage-page .generator-home-settings { grid-row: 1; align-self: start; min-height: 0; }
+.generation-stage-page .generator-home-settings { grid-row: 1; align-self: start; }
 .generation-stage-page .generator-home-results { grid-row: 1; height: auto; min-height: 0; margin-top: 0; }
 .generation-stage-page :is(.generator-quick-controls, .option-grid) { padding-inline: 0; }
 .generation-stage-page .generator-home-empty { min-height: 0; }

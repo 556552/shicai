@@ -1590,7 +1590,9 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .system-settings-drawer {
   width: min(1120px, calc(100vw - 64px));
-  height: min(780px, calc(100dvh - 72px));
+  /* 短分区不撑空壳，长分区仍在原高度上限内滚动。 */
+  height: auto;
+  max-height: min(780px, calc(100dvh - 72px));
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -4484,7 +4486,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .system-settings-personalization-content { display: flex; flex: 0 0 auto; flex-direction: column; gap: var(--apple-space-3); }
 
 @media (min-width: 781px) and (min-height: 521px) {
-  .system-settings-drawer[data-settings-level='basic'] { width: min(880px, calc(100vw - var(--apple-space-16))); height: min(660px, calc(100dvh - var(--apple-space-16))); }
+  .system-settings-drawer[data-settings-level='basic'] { width: min(880px, calc(100vw - var(--apple-space-16))); max-height: min(660px, calc(100dvh - var(--apple-space-16))); }
   .system-settings-drawer[data-settings-level='basic'] > .system-settings-body { grid-template-columns: calc(var(--apple-sidebar-width) - var(--apple-space-16)) minmax(0, 1fr); }
 }
 
@@ -4610,7 +4612,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 /* 确认流程共用结构；标题和操作随字号增长，业务端只提供摘要和可配置尺寸。 */
 .native-dialog.confirmation-dialog { --workspace-dialog-width: 440px; --workspace-dialog-height: auto; min-height: 0; }
-.native-dialog.confirmation-dialog > .native-dialog-header { flex: 0 0 auto; min-height: 83px; height: auto; padding: var(--apple-space-4); }
+.native-dialog.confirmation-dialog > .native-dialog-header { flex: 0 0 auto; height: auto; padding: var(--apple-space-4); }
 .native-dialog.confirmation-dialog > .native-dialog-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--apple-space-3); padding: var(--apple-space-4); overflow: auto; }
 .native-dialog.confirmation-dialog > .native-dialog-footer { flex: 0 0 auto; min-height: 68px; padding: var(--apple-space-4); border: 0; }
 .confirmation-actions { width: 100%; flex-wrap: wrap; justify-content: flex-end; gap: var(--apple-space-2); }
@@ -4621,13 +4623,11 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .confirmation-details dt { color: var(--apple-text-secondary); }
 .confirmation-details dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .confirmation-description { margin: 0; padding: var(--apple-space-2-5); border-radius: var(--apple-radius-control); background: var(--apple-bg-elevated); color: var(--apple-text-secondary); font-size: var(--apple-type-body); line-height: var(--apple-leading-form); white-space: pre-line; }
-.native-dialog.confirmation-with-metrics { --workspace-dialog-width: 720px; --workspace-dialog-height: 600px; }
+.native-dialog.confirmation-with-metrics { --workspace-dialog-width: 720px; }
 .confirm-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--apple-space-3); }
 .confirm-metrics > div { display: grid; gap: var(--apple-space-1); }
 .confirm-metrics small { color: var(--apple-text-secondary); font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
 .confirm-metrics strong { font-size: var(--apple-type-score); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-score); }
-.material-version-restore-dialog.confirmation-dialog { --workspace-dialog-height: 340px; }
-.import-rollback-confirm.confirmation-dialog { --workspace-dialog-height: 360px; }
 @media (max-width: 600px) { .native-dialog.confirmation-dialog { width: 100%; max-height: calc(100dvh - var(--apple-space-8)); } }
 
 .learning-progress .memory-stat > span { display: block; font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }

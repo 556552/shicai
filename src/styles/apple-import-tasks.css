@@ -3,10 +3,11 @@
 .import-tasks-sheet-overlay,
 .import-report-overlay,
 .workspace-form-dialog-overlay:has(.import-rollback-confirm) { backdrop-filter: none; -webkit-backdrop-filter: none; }
+/* 少量任务与报告随内容收紧，长列表仍受原视口上限约束。 */
 .native-dialog.import-tasks-sheet {
   width: min(1120px, 100%);
-  height: min(780px, calc(100dvh - 40px));
-  max-height: calc(100dvh - 40px);
+  height: auto;
+  max-height: min(780px, calc(100dvh - 40px));
   border: 0;
   border-radius: var(--apple-radius-dialog);
   corner-shape: round;
@@ -48,7 +49,7 @@
 .import-tasks-sheet .import-task-item .native-action-button { min-width: 76px; }
 .import-tasks-sheet .import-task-item .native-action-button > svg { display: none; }
 
-.native-dialog.import-report-dialog { width: min(960px, 100%); height: min(760px, calc(100dvh - 40px)); max-height: calc(100dvh - 40px); border: 0; border-radius: var(--apple-radius-dialog); corner-shape: round; }
+.native-dialog.import-report-dialog { width: min(960px, 100%); height: auto; max-height: min(760px, calc(100dvh - 40px)); border: 0; border-radius: var(--apple-radius-dialog); corner-shape: round; }
 .import-report-dialog > .native-dialog-header { flex: 0 0 83px; padding: var(--apple-space-4); border-color: var(--apple-divider); background: var(--apple-surface); }
 .import-report-dialog > .native-dialog-body { display: flex; flex-direction: column; gap: var(--apple-space-3); padding: var(--apple-space-4); }
 .import-report-identity { overflow-wrap: anywhere; display: grid; gap: var(--apple-space-1); }

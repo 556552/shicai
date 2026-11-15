@@ -41,3 +41,35 @@ for (const [count, width, fontSize] of [[1, 1440, 16], [2, 1440, 16], [5, 320, 3
     await expect(composer.getByRole('button', { name: '保存素材', exact: true })).toBeEnabled()
   })
 }
+
+for (const count of [1, 80]) {
+  test(`library content uses a compact short list or a stable virtual window for ${count} materials`, async ({ page }, info) => {
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    const { data } = await openCategories(page, { settings: { theme: 'light' } })
+    const template = data.items[0]
+    data.items.splice(0, data.items.length, ...Array.from({ length: count }, (_, index) => ({ ...template, id: index + 1, value: `密度素材 ${index + 1}` })))
+    data.groups[0].itemCount = count
+    data.groups[0].enabledCount = count
+    data.materialPage.total = count
+    await page.reload()
+    await page.locator('[data-material-group-id="1"] .material-library-card-main').click()
+    const dialog = page.getByRole('dialog', { name: '素材库内容', exact: true })
+    const panel = dialog.locator('.material-library-dialog')
+    const list = dialog.locator('.material-list')
+    await expect(list).toBeVisible()
+    if (count === 1) {
+      await expect(list).not.toHaveClass(/virtualized/)
+      // 等待按需样式就绪；短列表保留原有最小阅读区，不再撑出固定窗口。
+      await expect.poll(async () => (await panel.boundingBox())!.height).toBeLessThan(620)
+    } else {
+      await expect(list).toHaveClass(/virtualized/)
+      await expect.poll(async () => (await panel.boundingBox())!.height).toBe(860)
+      await list.evaluate(element => { element.scrollTop = element.scrollHeight })
+    }
+    const last = dialog.getByRole('button', { name: `查看素材详情：密度素材 ${count}`, exact: true })
+    await expect(last).toBeInViewport()
+    await page.screenshot({ path: info.outputPath('material-list-density.png') })
+    await last.click()
+    await expect(page.getByRole('dialog', { name: '素材详情', exact: true })).toBeVisible()
+  })
+}

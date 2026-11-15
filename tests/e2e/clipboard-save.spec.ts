@@ -708,6 +708,52 @@ test('素材库名称筛选保留当前目标和锁定，清空及重开恢复�
   expect(fixture.saves[0].groupId).toBe(3)
 })
 
+test('少量剪贴板内容与历史按内容收紧窗口', async ({ page, context, isMobile }, info) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await clipboardFixture(context)
+  await page.goto('/?workspace=materials', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: '读取并保存剪贴板内容', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '保存剪贴板内容' })
+  await expect(dialog.locator('.clipboard-content-block')).toHaveCount(1)
+  if (!isMobile) expect((await dialog.boundingBox())!.height).toBeLessThan(850)
+  await dialog.getByRole('button', { name: '选择剪贴板内容', exact: true }).click()
+  const history = dialog.getByRole('group', { name: '选择剪贴板记录', exact: true })
+  // 短历史不能在确认按钮下保留固定高度空白；多记录仍由列表滚动。
+  await expect.poll(() => history.evaluate(element => element.getBoundingClientRect().bottom - element.querySelector('.clipboard-history-footer')!.getBoundingClientRect().bottom)).toBeLessThanOrEqual(2)
+  await page.screenshot({ path: info.outputPath('clipboard-compact-history.png') })
+  await history.getByRole('button', { name: '使用所选 1 条', exact: true }).click()
+  await expect(history).toBeHidden()
+  await dialog.getByRole('combobox', { name: '保存到素材库', exact: true }).selectOption('2')
+  await expect(dialog.getByRole('button', { name: '保存 1 条素材', exact: true })).toBeEnabled()
+})
+
+test('剪贴板历史超过紧凑高度时仍可滚动并使用末尾记录', async ({ page, context }, info) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  const fixture = await clipboardFixture(context)
+  for (let index = 0; index < 20; index += 1) fixture.appendNativeText(`历史正文 ${index}`, index + 10)
+  await page.goto('/?workspace=materials', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: '读取并保存剪贴板内容', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '保存剪贴板内容' })
+  await dialog.getByRole('button', { name: '选择剪贴板内容', exact: true }).click()
+  const history = dialog.getByRole('group', { name: '选择剪贴板记录', exact: true })
+  const list = history.locator('.clipboard-history-list')
+  await expect(history.locator('.clipboard-history-row')).toHaveCount(21)
+  expect(await list.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0)
+  for (const viewport of [{ width: 1440, height: 1000 }, { width: 320, height: 700 }]) {
+    await page.setViewportSize(viewport)
+    await page.evaluate(width => { document.documentElement.style.fontSize = width === 320 ? '32px' : '16px' }, viewport.width)
+    const last = history.getByRole('checkbox').last()
+    await last.scrollIntoViewIfNeeded()
+    await expect(last).toBeInViewport()
+    await history.getByRole('button', { name: '使用所选 1 条', exact: true }).scrollIntoViewIfNeeded()
+    await expect(history.getByRole('button', { name: '使用所选 1 条', exact: true })).toBeInViewport()
+    await page.screenshot({ path: info.outputPath(`clipboard-history-many-${viewport.width}.png`) })
+  }
+  await history.getByRole('checkbox').last().check()
+  await history.getByRole('button', { name: '使用所选 2 条', exact: true }).click()
+  await expect(dialog.locator('.clipboard-content-block')).toHaveCount(2)
+})
+
 test('短横屏和大字号下剪贴板正文与保存选项可连续滚动到达', async ({ page, context, browserName }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   await clipboardFixture(context)

@@ -88,7 +88,7 @@
 .knowledge-welcome {
   display: grid;
   gap: var(--apple-space-3);
-  padding: var(--apple-space-12);
+  padding: var(--apple-space-4) var(--apple-space-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface);
@@ -698,8 +698,9 @@
 
 .knowledge-editor-dialog {
   width: min(720px, calc(100vw - var(--apple-space-6)));
-  height: min(820px, calc(100dvh - 40px));
-  max-height: none;
+  /* 内容决定表单高度，不给空字段预留整屏空白。 */
+  height: auto;
+  max-height: min(820px, calc(100dvh - 40px));
 }
 
 .knowledge-editor-form {
@@ -755,7 +756,6 @@
   width: 100%;
 }
 
-.knowledge-editor-dialog.is-invalid { height: min(760px, calc(100dvh - 40px)); }
 .knowledge-editor-form[data-invalid] .knowledge-editor-optional { display: none; }
 .knowledge-editor-form[data-invalid] .knowledge-editor-source-url { grid-column: 1 / -1; }
 
@@ -918,9 +918,6 @@
     align-items: stretch;
     flex-direction: column;
   }
-
-  /* 手机欢迎说明沿用内容留白，不延用桌面的宽阔卡片内边距。 */
-  .knowledge-welcome { padding: var(--apple-space-4) var(--apple-space-5); }
 
   .knowledge-search-field { min-width: 0; }
 

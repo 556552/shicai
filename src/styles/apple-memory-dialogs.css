@@ -1,10 +1,10 @@
-/* 按需加载的复习弹窗共用固定头尾；长答案与多卡草稿仅在正文区滚动。 */
-.memory-dialog-panel.memory-dialog-panel { display: flex; flex-direction: column; min-height: 0; max-width: 100%; padding: 0; gap: 0; overflow: hidden; border: 0; border-radius: var(--apple-radius-dialog); background: var(--apple-surface); box-shadow: var(--apple-shadow-dialog); }
+/* 弹窗随内容收合并保留高度上限；长答案与多卡草稿仅在正文区滚动。 */
+.memory-dialog-panel.memory-dialog-panel { display: flex; flex-direction: column; height: auto; min-height: 0; max-width: 100%; padding: 0; gap: 0; overflow: hidden; border: 0; border-radius: var(--apple-radius-dialog); background: var(--apple-surface); box-shadow: var(--apple-shadow-dialog); }
 .memory-study-panel.memory-dialog-panel { width: min(960px, 100%); height: min(520px, calc(100dvh - 32px)); }
 .memory-study-panel.memory-snapshot-panel { height: min(540px, calc(100dvh - 32px)); }
-.memory-card-manager-dialog.memory-dialog-panel { width: min(920px, 100%); height: min(860px, calc(100dvh - 32px)); }
-.memory-card-manager-dialog.memory-card-manager-invalid { height: min(600px, calc(100dvh - 32px)); }
-.memory-timeline-dialog.memory-dialog-panel { width: min(720px, 100%); height: min(640px, calc(100dvh - 32px)); }
+.memory-card-manager-dialog.memory-dialog-panel { width: min(920px, 100%); max-height: min(860px, calc(100dvh - 32px)); }
+.memory-card-manager-dialog.memory-card-manager-invalid { max-height: min(600px, calc(100dvh - 32px)); }
+.memory-timeline-dialog.memory-dialog-panel { width: min(720px, 100%); max-height: min(640px, calc(100dvh - 32px)); }
 .memory-dialog-header { display: flex; flex: 0 0 auto; justify-content: space-between; align-items: center; gap: var(--apple-space-3); height: 82px; min-height: 82px; padding: var(--apple-space-4); border-bottom: 1px solid var(--apple-separator); }
 .memory-study-panel:not(.memory-snapshot-panel) > .memory-dialog-header { height: 98px; min-height: 98px; border-bottom: 0; }
 .memory-study-panel:not(.memory-snapshot-panel) > .memory-dialog-body { border-top: 1px solid var(--apple-divider); }
@@ -97,8 +97,8 @@
 .learning-progress > .memory-settings-disclosure { display: flex; flex-direction: column; align-items: flex-start; gap: var(--apple-space-2); width: 100%; border: 0; color: var(--apple-text); text-align: left; cursor: pointer; }
 .memory-settings-disclosure > strong { font: var(--apple-weight-medium) var(--apple-type-section)/var(--apple-leading-form) var(--apple-font); }
 .memory-settings-disclosure > span { color: var(--apple-text-secondary); font: var(--apple-type-body)/var(--apple-leading-form) var(--apple-font); }
-.memory-configuration-dialog.memory-dialog-panel { width: min(1000px, 100%); height: min(760px, calc(100dvh - 32px)); max-height: calc(100dvh - 32px); }
-.memory-configuration-dialog.memory-configuration-rules { height: min(800px, calc(100dvh - 32px)); }
+.memory-configuration-dialog.memory-dialog-panel { width: min(1000px, 100%); max-height: min(760px, calc(100dvh - 32px)); }
+.memory-configuration-dialog.memory-configuration-rules { max-height: min(800px, calc(100dvh - 32px)); }
 .memory-configuration-dialog > .native-dialog-header { flex: 0 0 82px; min-height: 82px; gap: var(--apple-space-3); padding: var(--apple-space-4); border: 0; background: var(--apple-surface); }
 .memory-configuration-dialog > .native-dialog-header > div { flex: 1; min-width: 0; }
 .memory-configuration-dialog .native-dialog-title { font: var(--apple-weight-medium) var(--apple-type-title-2)/var(--apple-leading-section) var(--apple-font); }

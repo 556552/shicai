@@ -12,6 +12,8 @@
 .competition-toolbar > .native-segmented { width: min(25em, 100%); }
 .competition-toolbar .native-segmented-option span { white-space: normal; }
 .competition-input-panel { display: grid; gap: var(--apple-space-3); padding: 0; margin: 0; border: 0; }
+/* 配置卡片间距只由父级网格提供，不再叠加卡片外边距。 */
+.competition-input-panel > .competition-card { margin-bottom: 0; }
 .competition-input-panel > .competition-card > header { align-items: flex-start; }
 .competition-input-panel .competition-card header p, .competition-page > .competition-card > header p { font-size: var(--apple-type-caption); }
 /* 卡片共享同一内容节奏；真实配置和报告仍可自然增高，不裁掉业务正文。 */

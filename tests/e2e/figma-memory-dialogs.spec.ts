@@ -98,7 +98,7 @@ test('CMemoryCards blocks incomplete selected cards and resets removal confirmat
   await expect(dialog).toBeHidden()
 })
 
-test('CMemoryCards follows desktop geometry and keeps narrow-screen actions outside body scrolling', async ({ context, page, hasTouch }, testInfo) => {
+test('CMemoryCards follows content height and keeps narrow-screen actions outside body scrolling', async ({ context, page, hasTouch }, testInfo) => {
   const { dialog } = await openMemoryManager(context, page)
   const geometry = () => dialog.evaluate((root) => {
     const panel = root.querySelector<HTMLElement>('.memory-card-manager-dialog')!
@@ -107,22 +107,25 @@ test('CMemoryCards follows desktop geometry and keeps narrow-screen actions outs
     const fields = root.querySelector<HTMLElement>('.memory-card-fields')!
     const box = panel.getBoundingClientRect()
     return { width: box.width, height: box.height, header: header.getBoundingClientRect().height,
-      footer: footer.getBoundingClientRect().height,
+      footer: footer.getBoundingClientRect().height, actionGap: footer.getBoundingClientRect().top - fields.getBoundingClientRect().bottom,
       columns: getComputedStyle(fields).gridTemplateColumns.split(' ').length,
       rows: [...root.querySelectorAll('.memory-card-editor')].map((row) => row.getBoundingClientRect().height) }
   })
   // 触屏行保留 44px 控件、上下 10px 留白和 1px 分隔，不套用鼠标密度。
-  expect(await geometry()).toEqual({ width: 920, height: 860, header: 82, footer: hasTouch ? 76 : 68, columns: 2, rows: Array(3).fill(hasTouch ? 65 : 61) })
+  const desktop = await geometry()
+  expect(desktop).toMatchObject({ width: 920, header: 82, footer: hasTouch ? 76 : 68, columns: 2, rows: Array(3).fill(hasTouch ? 65 : 61) })
+  expect(desktop.height).toBeLessThanOrEqual(860)
+  expect(desktop.actionGap, 'short drafts keep save actions beside the content').toBeLessThanOrEqual(20)
   await page.screenshot({ path: testInfo.outputPath('CMemoryCards-desktop-1440.png') })
   await page.setViewportSize({ width: 390, height: 844 })
   expect((await geometry()).columns).toBe(1)
   await page.screenshot({ path: testInfo.outputPath('CMemoryCards-mobile-390.png') })
   const body = dialog.locator('.memory-dialog-body')
   const footer = dialog.locator('.memory-dialog-footer')
-  const beforeScroll = await footer.boundingBox()
   // 模拟用户拉高可调整的解析输入区，确认正文确实滚动时底部操作仍固定。
   await dialog.getByRole('textbox', { name: '解析', exact: true }).evaluate((element) => { element.style.height = '320px' })
   await expect.poll(() => body.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
+  const beforeScroll = await footer.boundingBox()
   await body.evaluate((element) => { element.scrollTop = element.scrollHeight })
   expect(await footer.boundingBox()).toEqual(beforeScroll)
   const issues = await dialog.evaluate((root) => {

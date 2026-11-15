@@ -609,8 +609,9 @@
 .exam-knowledge-dialog {
   --exam-filter-control-height: var(--apple-control-height);
   width: min(760px, calc(100vw - 32px));
-  height: min(860px, calc(100dvh - 40px));
-  max-height: none;
+  /* 短表单随内容收口，长内容仍在视口内滚动。 */
+  height: auto;
+  max-height: min(860px, calc(100dvh - 40px));
 }
 
 .exam-knowledge-dialog .native-dialog-body {

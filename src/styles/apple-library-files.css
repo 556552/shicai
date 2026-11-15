@@ -1,7 +1,7 @@
-/* 文件面板与查看器按需载入，不占用现有素材首屏样式。 */
-.material-library-dialog.library-files-dialog { height: min(860px, calc(100dvh - 36px)); border: 0; border-radius: var(--apple-radius-dialog); box-shadow: var(--apple-shadow-dialog); }
+/* 文件面板按内容收紧并沿用素材弹窗最大高度，查看器保留完整阅读空间。 */
+.material-library-dialog.library-files-dialog { height: auto; min-height: 0; border: 0; border-radius: var(--apple-radius-dialog); box-shadow: var(--apple-shadow-dialog); }
 /* 大字号标题与工具可分行，默认字号继续保留 83px 标题槽位。 */
-.library-files-dialog > .material-library-dialog-header { display: flex; flex-wrap: wrap; min-height: 83px; height: auto; padding: var(--apple-space-4); }
+.library-files-dialog > .material-library-dialog-header { flex-wrap: wrap; min-height: 83px; height: auto; padding: var(--apple-space-4); }
 .library-files-dialog > .material-library-dialog-header > div { flex: 1 1 10em; }
 .library-files-dialog > .material-library-dialog-header > .library-file-button-row { margin-inline-start: auto; }
 .library-files-dialog > .material-library-dialog-header strong { white-space: normal; overflow-wrap: anywhere; font: var(--apple-weight-medium) var(--apple-type-title-2)/var(--apple-leading-section) var(--apple-font); }

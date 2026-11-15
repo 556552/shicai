@@ -78,7 +78,7 @@ async function openApp(page: Page, theme: 'light' | 'dark') {
   return { data, writes, queries }
 }
 
-async function checkDialog(dialog: Locator, width: number, desktopWidth: number, desktopHeight: number) {
+async function checkDialog(dialog: Locator, width: number, desktopWidth: number) {
   await expect(dialog).toBeVisible()
   const metrics = await dialog.evaluate((element, controlHeight) => {
     const box = element.getBoundingClientRect()
@@ -87,7 +87,10 @@ async function checkDialog(dialog: Locator, width: number, desktopWidth: number,
     const note = element.querySelector<HTMLElement>('.workspace-dialog-note .native-asset-icon')
     const footer = element.querySelector<HTMLElement>('.native-dialog-footer')!.getBoundingClientRect()
     return { width: box.width, height: box.height, left: box.left, right: box.right, bottom: box.bottom, viewportWidth: innerWidth, viewportHeight: innerHeight,
-      headerHeight: header.getBoundingClientRect().height, titleSize: getComputedStyle(header.querySelector('h2')!).fontSize,
+      headerHeight: header.getBoundingClientRect().height,
+      naturalHeaderHeight: Math.max(...[...header.children].map(child => child.getBoundingClientRect().height)) + parseFloat(getComputedStyle(header).paddingTop) + parseFloat(getComputedStyle(header).paddingBottom) + parseFloat(getComputedStyle(header).borderBottomWidth),
+      bodyHeight: element.querySelector('.native-dialog-body')!.clientHeight, bodyContentHeight: element.querySelector('.native-dialog-body')!.scrollHeight,
+      fieldPadding: [...element.querySelectorAll('.dialog-form-fields > label')].map(field => getComputedStyle(field).paddingBottom), titleSize: getComputedStyle(header.querySelector('h2')!).fontSize,
       inputSize: getComputedStyle(input).fontSize, inputHeight: input.getBoundingClientRect().height,
       controlHeight, footerTop: footer.top, footerBottom: footer.bottom,
       note: note ? { width: note.getBoundingClientRect().width, height: note.getBoundingClientRect().height, loaded: getComputedStyle(note).maskImage.startsWith('url('), followsText: getComputedStyle(note).backgroundColor === getComputedStyle(note.parentElement!).color } : null }
@@ -101,8 +104,11 @@ async function checkDialog(dialog: Locator, width: number, desktopWidth: number,
   expect(metrics.footerTop).toBeGreaterThanOrEqual(0)
   if (width > 1024) {
     expect(metrics.width).toBe(desktopWidth)
-    expect(metrics.height).toBe(desktopHeight)
-    expect(metrics.headerHeight).toBe(83)
+    // 高度由真实字段决定；按钮紧随内容，不再保留固定表单空壳或虚构提示槽。
+    expect(metrics.bottom - metrics.footerBottom).toBeLessThanOrEqual(1)
+    expect(metrics.headerHeight).toBeCloseTo(metrics.naturalHeaderHeight, 0)
+    expect(metrics.bodyContentHeight).toBeLessThanOrEqual(metrics.bodyHeight + 1)
+    expect(metrics.fieldPadding.every(value => value === '0px')).toBe(true)
     expect(metrics.titleSize).toBe('20px')
     expect(metrics.inputHeight).toBe(metrics.controlHeight)
   } else {
@@ -125,7 +131,7 @@ for (const theme of ['light', 'dark'] as const) for (const width of [1440, 390])
     await create.getByRole('textbox', { name: '新素材库名称' }).fill('学习笔记')
     await create.getByRole('textbox', { name: '说明（可选）', exact: true }).fill('收集日常阅读与练习中的学习笔记。')
     await create.getByRole('combobox', { name: '新素材库所属分类' }).selectOption('11')
-    await checkDialog(create, width, 560, 480)
+    await checkDialog(create, width, 560)
     await screenshot('create')
     await create.getByRole('button', { name: '创建并打开', exact: true }).click()
     await expect(create).toHaveCount(0)
@@ -145,7 +151,7 @@ for (const theme of ['light', 'dark'] as const) for (const width of [1440, 390])
     await tag.getByRole('textbox', { name: '要添加的标签' }).fill('学习方法、复习')
     await expect(tag.getByRole('textbox', { name: '处理方式' })).toHaveValue('添加到已有标签')
     await expect(tag).toContainText('将修改所选2条素材的标签。')
-    await checkDialog(tag, width, 640, 420)
+    await checkDialog(tag, width, 640)
     await screenshot('tags')
     await tag.getByRole('button', { name: '取消', exact: true }).click()
     await expect(tag).toHaveCount(0)
@@ -154,7 +160,7 @@ for (const theme of ['light', 'dark'] as const) for (const width of [1440, 390])
     const move = page.getByRole('dialog', { name: '移动素材', exact: true })
     await move.getByRole('combobox', { name: '目标素材库' }).selectOption('2')
     await expect(move.getByRole('button', { name: '确认移动', exact: true })).toHaveText('移动2条素材')
-    await checkDialog(move, width, 640, 420)
+    await checkDialog(move, width, 640)
     await screenshot('move')
     await move.getByRole('button', { name: '取消', exact: true }).click()
     await expect(selected.nth(0)).toBeChecked()

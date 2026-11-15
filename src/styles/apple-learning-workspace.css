@@ -203,7 +203,7 @@
 }
 
 .learning-today-hero > div, .learning-method-library > header > div { gap: var(--apple-space-2); }
-.learning-practice-builder > header > div { gap: var(--apple-space-4-5); }
+.learning-practice-builder > header > div { gap: var(--apple-space-2); }
 .learning-today-hero p,
 .learning-practice-builder p,
 .learning-method-library > header p { font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }
@@ -317,9 +317,10 @@
   background: var(--apple-control);
 }
 
+/* 练习配置复用表单节奏，正文与输入控件保持原有行高。 */
 .learning-practice-builder {
-  gap: var(--apple-space-4-5);
-  padding: var(--apple-space-6);
+  gap: var(--apple-space-3);
+  padding: var(--apple-space-4);
 }
 
 .learning-practice-builder > header {
@@ -836,7 +837,6 @@
     justify-content: flex-start;
   }
 
-  .learning-practice-builder,
   .learning-session {
     padding: var(--apple-space-4-5);
   }

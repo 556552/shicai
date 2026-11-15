@@ -117,7 +117,7 @@ async function expectComposingEnterIgnored(field: Locator, writes: unknown[], co
   }
 }
 
-test('G11 desktop preserves the Figma dialog and collapsed composer geometry', async ({ context, page }, testInfo) => {
+test('G11 desktop fits short libraries while preserving composer and reading space', async ({ context, page }, testInfo) => {
   const { dialog, failedAssets } = await openQuoteManager(context, page)
   const layout = await dialog.evaluate((root) => {
     const manager = root.querySelector<HTMLElement>('.quote-manager')!
@@ -127,11 +127,15 @@ test('G11 desktop preserves the Figma dialog and collapsed composer geometry', a
     const box = manager.getBoundingClientRect()
     return { width: box.width, height: box.height, left: box.left, top: box.top,
       header: header.getBoundingClientRect().height, sidebar: sidebar.getBoundingClientRect().width,
-      composer: composer.getBoundingClientRect().height, open: composer.hasAttribute('open') }
+      composer: composer.getBoundingClientRect().height, open: composer.hasAttribute('open'),
+      listGap: root.querySelector('.quote-item-list')!.getBoundingClientRect().bottom - [...root.querySelectorAll('.quote-item-row')].at(-1)!.getBoundingClientRect().bottom,
+      sidebarGap: sidebar.getBoundingClientRect().bottom - [...sidebar.querySelectorAll('.quote-group-row')].at(-1)!.getBoundingClientRect().bottom }
   })
   await page.screenshot({ path: testInfo.outputPath('G11-desktop-1440.png'), animations: 'disabled' })
-  expect(layout).toEqual({ width: 1120, height: 780, left: 160, top: 110,
-    header: 83, sidebar: 296, composer: 44, open: false })
+  expect(layout).toMatchObject({ width: 1120, left: 160, header: 83, sidebar: 296, composer: 44, open: false })
+  expect(layout.height).toBeLessThanOrEqual(780)
+  expect(layout.listGap, 'short lists retain reading space without an empty dialog shell').toBeLessThanOrEqual(96)
+  expect(layout.sidebarGap, 'library sidebar follows its rows').toBeLessThanOrEqual(32)
   const assets = await dialog.evaluate((root) => {
     const close = root.querySelector<HTMLElement>('.quote-manager-header .native-asset-icon')!
     const summary = root.querySelector<HTMLElement>('.quote-add-disclosure > summary .native-asset-icon')!

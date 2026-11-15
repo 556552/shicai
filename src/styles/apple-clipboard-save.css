@@ -1,6 +1,6 @@
 /* 剪贴板保存弹窗按需载入，外层块列表与块内正文分别滚动。 */
 /* 设计使用普通 16px 圆弧，局部保留两种浏览器一致的外形。 */
-.clipboard-save-dialog { corner-shape: round; line-height: var(--apple-leading-form); width: 1240px; max-width: 100%; height: 900px; max-height: calc(100dvh - 40px); }
+.clipboard-save-dialog { corner-shape: round; line-height: var(--apple-leading-form); width: 1240px; max-width: 100%; height: auto; max-height: min(900px, calc(100dvh - 40px)); }
 .clipboard-save-dialog > .native-dialog-body { display: flex; flex-direction: column; overflow: hidden; padding: var(--apple-space-4); gap: var(--apple-space-3); }
 .clipboard-save-dialog > .native-dialog-header { flex: 0 0 83px; padding: var(--apple-space-4); background: var(--apple-surface); }
 .clipboard-save-dialog .native-dialog-title { font: var(--apple-weight-medium) var(--apple-type-title-2)/var(--apple-leading-section) var(--apple-font); }
@@ -52,9 +52,9 @@
 .clipboard-footer-actions > .primary { min-width: 136px; }
 .clipboard-save-footer > .quiet { min-width: 164px; }
 .clipboard-save-options .native-search-input { height: calc(var(--apple-control-height) - 2px); }
-/* 历史正文使用不透明内容面，避免背景文字穿透；宽度仍受窄屏约束。 */
-.clipboard-history-popover > .native-popover { background: var(--apple-surface); -webkit-backdrop-filter: none; backdrop-filter: none; corner-shape: round; width: 620px; max-width: calc(100vw - 32px); height: 440px; padding: 0; border-radius: var(--apple-radius-card); }
-.clipboard-history-picker { display: flex; flex-direction: column; max-height: 100%; }
+/* 历史按内容收紧、不透出背景；列表保留高度上限，视口不足时由浮层滚动。 */
+.clipboard-history-popover > .native-popover { background: var(--apple-surface); -webkit-backdrop-filter: none; backdrop-filter: none; corner-shape: round; width: 620px; max-width: calc(100vw - 32px); padding: 0; border-radius: var(--apple-radius-card); }
+.clipboard-history-picker { display: flex; flex-direction: column; max-height: 440px; }
 .clipboard-history-heading, .clipboard-history-footer { justify-content: space-between; padding: var(--apple-space-2-5) var(--apple-space-3); }
 .clipboard-history-picker > .clipboard-help { padding: 0 var(--apple-space-3) var(--apple-space-2); }
 /* 短视口优先保留可点选的记录区域，其余内容交给浮层滚动。 */

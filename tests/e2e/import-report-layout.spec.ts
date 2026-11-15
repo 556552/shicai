@@ -107,6 +107,32 @@ for (const [width, rootFontSize] of [[1280, 16], [390, 16], [320, 32], [390, 32]
   })
 }
 
+test('少量导入报告和任务按内容收紧窗口', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.route('**/__import_report__', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="zh-CN"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div></body></html>' }))
+  await page.goto('/__import_report__')
+  await page.addStyleTag({ content: fixtureStyles })
+  await page.addScriptTag({ type: 'module', content: fixtureScript })
+  await page.evaluate(() => (window as unknown as { renderReport: (count: number) => void }).renderReport(1))
+  const report = page.getByRole('dialog', { name: '导入报告', exact: true })
+  const list = report.locator('.import-report-list')
+  await expect(list.locator('.import-report-item')).toHaveCount(1)
+  await expect.poll(() => list.evaluate(element => element.clientHeight - element.lastElementChild!.getBoundingClientRect().height)).toBeLessThanOrEqual(1)
+  await expect(report.locator('.native-dialog-footer').getByRole('button', { name: '关闭', exact: true })).toBeInViewport()
+  await page.screenshot({ path: info.outputPath('report-compact.png') })
+  await page.evaluate(() => (window as unknown as { renderReport: (count: number) => void }).renderReport(0))
+  await expect(list.locator('.native-empty-state')).toBeVisible()
+  expect((await list.boundingBox())!.height).toBeGreaterThan(100)
+  await expect(report.locator('.native-dialog-footer').getByRole('button', { name: '关闭', exact: true })).toBeInViewport()
+  await page.evaluate(() => (window as unknown as { renderTasks: () => void }).renderTasks())
+  const tasks = page.getByRole('dialog', { name: '导入任务', exact: true })
+  const body = tasks.locator('.native-dialog-body')
+  await expect.poll(() => body.evaluate(element => element.getBoundingClientRect().bottom - element.lastElementChild!.getBoundingClientRect().bottom)).toBeLessThanOrEqual(13)
+  await page.screenshot({ path: info.outputPath('tasks-compact.png') })
+  await tasks.getByRole('button', { name: '报告', exact: true }).click()
+  await expect.poll(() => page.evaluate(() => (window as unknown as { taskAction: string }).taskAction)).toBe('report')
+})
+
 test('import task controls remain separate and reachable with large type and long diagnostics', async ({ page }, info) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.route('**/__import_report__', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="zh-CN"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div></body></html>' }))

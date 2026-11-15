@@ -25,6 +25,10 @@ for (const width of [1440, 320]) for (const fontSize of [16, 32]) {
           await expect(dialog.locator('.system-settings-drawer')).toHaveAttribute('data-basic-section', section)
         }
         await navigate('theme', '主题模式')
+        if (width === 1440 && fontSize === 16) {
+          const unusedSpace = await dialog.locator('.system-settings-primary').evaluate(panel => panel.getBoundingClientRect().bottom - panel.lastElementChild!.getBoundingClientRect().bottom)
+          expect(unusedSpace, 'short settings sections fit their content').toBeLessThanOrEqual(24)
+        }
         const labels = await dialog.locator('.system-settings-level-switch .native-segmented-option > span').evaluateAll(elements => elements.map(element => ({ available: element.clientWidth, text: element.scrollWidth })))
         expect(labels).toHaveLength(3)
         for (const label of labels) expect(label.text).toBeLessThanOrEqual(label.available + 1)

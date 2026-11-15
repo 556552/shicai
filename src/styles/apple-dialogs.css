@@ -1084,6 +1084,9 @@
     border-radius: var(--apple-radius-dialog);
   }
 
+  /* 短列表随内容收合；虚拟列表保留稳定的阅读窗口和滚动边界。 */
+  .material-library-dialog:not(:has(.material-list.virtualized)) { height: auto; min-height: 0; }
+
   .material-library-dialog-header {
     height: 99px;
     min-height: 99px;
@@ -1946,7 +1949,7 @@
 .material-library-create-dialog { width: min(560px, 100%); }
 .material-batch-dialog { width: min(640px, 100%); }
 
-/* GExport / GFilter / GConnection：只校准这组桌面表单，不更改其它弹窗默认。 */
+/* 桌面表单随内容收合，长内容仍由视口上限和正文滚动承接。 */
 .workspace-form-dialog-overlay {
   background: var(--apple-dialog-backdrop);
   -webkit-backdrop-filter: none;
@@ -1972,7 +1975,7 @@
 @media (min-width: 1025px) {
   .native-dialog.workspace-form-dialog {
     width: min(var(--workspace-dialog-width, 720px), 100%);
-    height: var(--workspace-dialog-height, 600px);
+    height: var(--workspace-dialog-height, auto);
     max-height: calc(100dvh - var(--apple-space-10));
     border: 0;
     border-radius: var(--apple-radius-dialog);
@@ -1982,15 +1985,9 @@
 
   .workspace-form-dialog.connection-info-dialog {
     --workspace-dialog-width: 840px;
-    --workspace-dialog-height: 389px;
-  }
-
-  .workspace-form-dialog.history-filter-dialog {
-    --workspace-dialog-height: 560px;
   }
 
   .workspace-form-dialog .native-dialog-header {
-    height: 83px; /* 82px 标题栏加 1px 分隔线。 */
     padding: var(--apple-space-4);
     background: var(--apple-surface);
     border-bottom-color: var(--apple-divider);
@@ -2022,7 +2019,6 @@
 
   .workspace-form-dialog .dialog-form-fields > label {
     gap: var(--apple-space-1-5);
-    padding-bottom: var(--apple-space-6); /* 共享字段保留 18px 提示槽与 6px 间隔。 */
     color: var(--apple-text);
     font-size: var(--apple-type-caption);
     line-height: var(--apple-leading-caption);
@@ -2061,15 +2057,13 @@
 
 }
 
-/* 精确来自44:3867/44:4236/44:4263；与共享workspace-form-dialog规则合并。 */
+/* 业务只区分表单宽度，字段间距和内容高度沿用共享规则。 */
 @media (min-width: 1025px) {
   .workspace-form-dialog.material-library-create-dialog {
     --workspace-dialog-width: 560px;
-    --workspace-dialog-height: 480px;
   }
   .workspace-form-dialog.material-batch-dialog {
     --workspace-dialog-width: 640px;
-    --workspace-dialog-height: 420px;
   }
   .workspace-form-dialog .dialog-form-fields > :is(.workspace-field-with-hint, .workspace-description-field) {
     padding-bottom: 0;
@@ -2106,8 +2100,8 @@
   --series-dialog-width: 960px;
   --series-dialog-height: 860px;
   width: min(var(--series-dialog-width), 100%);
-  height: var(--series-dialog-height);
-  max-height: calc(100dvh - 40px);
+  height: auto;
+  max-height: min(var(--series-dialog-height), calc(100dvh - 40px));
   border: 0;
   border-radius: var(--apple-radius-dialog);
   corner-shape: round;
@@ -2218,11 +2212,6 @@
 
 .governance-confirm-dialog {
   --workspace-dialog-width: 560px;
-  --workspace-dialog-height: 390px;
-}
-
-.governance-version-confirm {
-  --workspace-dialog-height: 350px;
 }
 
 .governance-confirm-dialog > .native-dialog-body {
@@ -2400,13 +2389,13 @@
 }
 
 /* 素材库确认复用共享确认壳；尺寸与信息层级只作用于对应业务入口。 */
-.native-dialog.material-library-confirmation { --workspace-dialog-width: 440px; --workspace-dialog-height: 360px; }
+.native-dialog.material-library-confirmation { --workspace-dialog-width: 440px; }
 .material-library-confirmation .confirmation-details > div { flex-direction: column; gap: var(--apple-space-1); }
 .material-library-confirmation .confirmation-details dt { color: var(--apple-text); font-size: var(--apple-type-section); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-form); }
 .material-library-confirmation .confirmation-details dd { color: var(--apple-text-secondary); font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }
 .material-library-confirmation .confirmation-description { color: var(--apple-warning); font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
 .material-library-confirmation .confirmation-actions > button { min-width: 64px; }
-.native-dialog.material-recycle-confirmation { --workspace-dialog-width: 640px; --workspace-dialog-height: 420px; }
+.native-dialog.material-recycle-confirmation { --workspace-dialog-width: 640px; }
 .native-dialog.material-recycle-confirmation > .native-dialog-body { padding: var(--apple-space-3); }
 .material-recycle-confirmation .confirmation-content-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--apple-space-3); min-height: 36px; }
 .material-recycle-confirmation .confirmation-content-heading > strong { font-size: var(--apple-type-section); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-form); }

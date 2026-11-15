@@ -29,6 +29,9 @@ test('memory settings retain export recovery and rule-template save protection',
   const entry = page.getByRole('button', { name: /^复习设置/ })
   await entry.click()
   const settings = page.getByRole('dialog', { name: '复习设置', exact: true })
+  await expect(settings).toBeVisible()
+  const unusedSpace = await settings.locator('.native-dialog-body').evaluate(body => body.getBoundingClientRect().bottom - body.lastElementChild!.getBoundingClientRect().bottom)
+  expect(unusedSpace, 'review settings end with their actions instead of a fixed-height blank').toBeLessThanOrEqual(20)
 
   let exportAttempts = 0
   let releaseExport: () => void = () => undefined

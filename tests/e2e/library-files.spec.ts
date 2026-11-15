@@ -298,6 +298,20 @@ test('窄屏文件查看器保留目录和资源且没有横向溢出', async ({
   await viewer.screenshot({ path: testInfo.outputPath('library-files-mobile.png') })
 })
 
+test('少量文件按内容收紧中转窗口', async ({ context, page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  const fixture = await mockLibrary(context)
+  fixture.files.splice(1)
+  await openFiles(page)
+  const dialog = page.getByRole('dialog', { name: '文件保存中转', exact: true })
+  await expect(dialog.locator('.library-file-open')).toHaveCount(1)
+  // 列表下方只保留面板自身边距，不再由固定弹窗高度撑出空白。
+  await expect.poll(() => dialog.locator('.material-library-dialog-body').evaluate(element => element.getBoundingClientRect().bottom - element.querySelector('.library-files-panel')!.getBoundingClientRect().bottom)).toBeLessThanOrEqual(1)
+  await page.screenshot({ path: info.outputPath('files-compact.png') })
+  await dialog.locator('.library-file-open').click()
+  await expect(page.locator('.library-file-content .display-markdown')).toContainText('完整结尾内容')
+})
+
 test('短横屏和大字号下完整文件工具栏仍为正文保留阅读空间', async ({ context, page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   await mockLibrary(context)
