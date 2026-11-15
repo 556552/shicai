@@ -347,7 +347,7 @@ export function createMaterialsRepository(ctx) {
     async undo_operation(payload, req) {
       const operationId = Number(payload.operationId)
       if (!operationId) throw new Error('操作记录不存在')
-      return withConfiguredConn(async (conn) => {
+      return withConfiguredConn((conn) => withNamedLock(conn, 'rts-material-group-hierarchy', 15, async () => {
         const result = await undoOperation(conn, operationId, actorLabel(req, payload), restoreBackupData, {
           syncQuoteGroupTags,
           syncQuoteItemsTags,
@@ -356,7 +356,7 @@ export function createMaterialsRepository(ctx) {
           message: result.message,
           data: await appData(payload.groupId ?? result.defaultGroupId ?? null),
         }
-      })
+      }))
     },
 
     async load_material_versions(payload) {

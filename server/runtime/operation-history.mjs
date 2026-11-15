@@ -1,3 +1,4 @@
+import { restoreMaterialGroupTree } from './material-hierarchy.mjs'
 import { parseJsonObject } from '../utils/json.mjs'
 import { optionalLabel } from '../utils/names.mjs'
 import { boundedPositiveInteger } from '../utils/numbers.mjs'
@@ -89,7 +90,6 @@ export async function undoOperation(conn, operationId, actor, restoreBackupData,
   if (operation.status !== 'active') throw new Error('该操作已经处理过')
   const before = parseJsonObject(operation.before_json) ?? {}
   const after = parseJsonObject(operation.after_json) ?? {}
-
   if (operation.action === 'restore_backup') {
     if (!before.backup) throw new Error('恢复前快照缺失，无法回滚')
     const defaultGroupId = await restoreBackupData(conn, before.backup)
@@ -107,7 +107,6 @@ export async function undoOperation(conn, operationId, actor, restoreBackupData,
     })
     return { defaultGroupId, message: '已回滚备份恢复' }
   }
-
   await conn.beginTransaction()
   try {
     let message = '操作已撤销'
@@ -121,8 +120,9 @@ export async function undoOperation(conn, operationId, actor, restoreBackupData,
       const count = await restoreRows(conn, 'material_items', before.itemIds ?? [])
       message = `已恢复素材 ${count} 条`
     } else if (operation.action === 'delete_group') {
-      const count = await restoreRows(conn, 'material_groups', before.groupIds ?? [])
-      message = `已恢复素材库 ${count} 个`
+      // 新日志只绑定明确的删除入口；缺失或多入口旧记录仍保留全部范围。
+      const groupIds = uniquePositiveIds(before.groupIds ?? []), rootId = Array.isArray(before.groups) && before.groups.length === 1 ? Number(before.groups[0]?.id) : 0
+      message = `已恢复素材库 ${await restoreMaterialGroupTree(conn, Number.isSafeInteger(rootId) && groupIds.includes(rootId) ? [rootId] : groupIds)} 个`
     } else if (operation.action === 'delete_quote_group') {
       const groupIds = before.groupIds ?? []
       const count = await restoreRows(conn, 'quote_groups', groupIds)

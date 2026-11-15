@@ -63,26 +63,36 @@ export async function validateMaterialGroupParent(conn, parentGroupId, contentMo
 
 export { projectMaterialGroupHierarchy } from '../../shared/materialHierarchy.mjs'
 
-/** 一次读取祖先及关联删除记录；只恢复此次需要的祖先和同轮删除，保留独立归档/删除。 */
-export async function restoreMaterialGroupTree(conn, id) {
-  const [ancestors] = await conn.execute(`WITH RECURSIVE material_hierarchy_ancestors (id, parent_group_id) AS (
-    SELECT id, parent_group_id FROM material_groups WHERE id = ?
-    UNION SELECT parent.id, parent.parent_group_id FROM material_groups parent
-    INNER JOIN material_hierarchy_ancestors child ON parent.id = child.parent_group_id
-  ) SELECT g.id, g.parent_group_id, g.content_mode, g.deleted_at FROM material_groups g
-    WHERE g.id IN (SELECT id FROM material_hierarchy_ancestors) ORDER BY g.id FOR UPDATE`, [id])
-  const byId = new Map(ancestors.map((group) => [Number(group.id), group]))
-  if (!byId.has(Number(id))) throw new Error('素材库不存在')
-  const visited = new Set()
-  let current = byId.get(Number(id))
-  while (current) {
-    if (visited.has(Number(current.id))) throw new Error('素材库父链存在循环，无法恢复')
-    visited.add(Number(current.id))
-    if (current.parent_group_id == null) break
-    current = byId.get(Number(current.parent_group_id))
-    if (!current || !['modules', 'mixed'].includes(current.content_mode)) throw new Error('父素材库不存在或不能包含子素材库，无法恢复')
+/** 单项回收与批量操作撤销共用祖先/同轮删除恢复，保留独立归档/删除，不逐节点查询。 */
+export async function restoreMaterialGroupTree(conn, groupIds) {
+  const ids = [...new Set((Array.isArray(groupIds) ? groupIds : [groupIds]).map(Number))]
+  if (!ids.length) return 0
+  const byId = new Map()
+  // 旧操作日志可能直接记录整批库；祖先种子仍按既有 SQL 预算分批，重叠祖先只保留一份。
+  for (const batch of chunk(ids, SQL_BATCH_SIZE)) {
+    const [rows] = await conn.execute(`WITH RECURSIVE material_hierarchy_ancestors (id, parent_group_id) AS (
+      SELECT id, parent_group_id FROM material_groups WHERE id IN (${batch.map(() => '?').join(',')})
+      UNION SELECT parent.id, parent.parent_group_id FROM material_groups parent
+      INNER JOIN material_hierarchy_ancestors child ON parent.id = child.parent_group_id
+    ) SELECT g.id, g.parent_group_id, g.content_mode, g.deleted_at FROM material_groups g
+      WHERE g.id IN (SELECT id FROM material_hierarchy_ancestors) ORDER BY g.id FOR UPDATE`, batch)
+    for (const group of rows) byId.set(Number(group.id), group)
   }
-  const seeds = ancestors.filter((group) => group.deleted_at != null).map((group) => Number(group.id))
+  if (ids.some((id) => !byId.has(id))) throw new Error('素材库不存在')
+  const validated = new Set()
+  for (const id of ids) {
+    const visited = new Set()
+    let current = byId.get(id)
+    while (current && !validated.has(Number(current.id))) {
+      if (visited.has(Number(current.id))) throw new Error('素材库父链存在循环，无法恢复')
+      visited.add(Number(current.id))
+      if (current.parent_group_id == null) break
+      current = byId.get(Number(current.parent_group_id))
+      if (!current || !['modules', 'mixed'].includes(current.content_mode)) throw new Error('父素材库不存在或不能包含子素材库，无法恢复')
+    }
+    for (const visitedId of visited) validated.add(visitedId)
+  }
+  const seeds = [...byId.values()].filter((group) => group.deleted_at != null).map((group) => Number(group.id))
   if (!seeds.length) return 0
   const restored = new Set(seeds)
   for (const batch of chunk(seeds, SQL_BATCH_SIZE)) {

@@ -17,6 +17,8 @@ type SimpleGenerationPanelProps = {
   onChange: (items: TemporaryMaterial[]) => void
   onBusyChange?: (busy: boolean) => void
   groups?: MaterialGroup[]
+  /** 服务端原始目录快照；显示排序变化不代表刷新。 */
+  catalogGroups?: MaterialGroup[]
   categories?: MaterialCategory[]
   saveDisabled?: boolean
   save?: TemporaryMaterialSaveState
@@ -24,7 +26,7 @@ type SimpleGenerationPanelProps = {
 }
 
 /** 编辑临时素材草稿，显式选择保存位置后可永久入库；应用后由主生成模块抽取。 */
-export function SimpleGenerationPanel({ items, onChange, onBusyChange, groups = [], categories = [], saveDisabled = false, onLibrarySaved, save }: SimpleGenerationPanelProps) {
+export function SimpleGenerationPanel({ items, onChange, onBusyChange, groups = [], catalogGroups = groups, categories = [], saveDisabled = false, onLibrarySaved, save }: SimpleGenerationPanelProps) {
   const [mode, setMode] = useState<'lines' | 'complex'>('lines')
   const [draft, setDraft] = useState('')
   const [title, setTitle] = useState('')
@@ -202,7 +204,7 @@ export function SimpleGenerationPanel({ items, onChange, onBusyChange, groups = 
     </div>
     {error ? <p className="simple-generation-error" role="alert">{error}</p> : null}
     <span className="simple-generation-notice" role="status">{adding ? '正在检查图片内容…' : notice}</span>
-    {saveVisited ? <TemporaryMaterialSaveDialog saveState={saveState} open={saveOpen} items={items} groups={groups} categories={categories} disabled={saveDisabled} onLibrarySaved={onLibrarySaved} onClose={() => setSaveOpen(false)} onComplete={({ savedCount, skippedCount }) => {
+    {saveVisited ? <TemporaryMaterialSaveDialog saveState={saveState} open={saveOpen} items={items} groups={groups} catalogGroups={catalogGroups} categories={categories} disabled={saveDisabled} onLibrarySaved={onLibrarySaved} onClose={() => setSaveOpen(false)} onComplete={({ savedCount, skippedCount }) => {
       setSaveOpen(false); setError(''); setNotice(`已永久保存 ${savedCount} 条素材${skippedCount ? `，跳过 ${skippedCount} 条重复素材` : ''}`)
     }} /> : null}
     {editing ? <TemporaryMaterialEditDialog key={editing.id} item={editing} onClose={() => setEditing(null)} onSave={(replacement) => {

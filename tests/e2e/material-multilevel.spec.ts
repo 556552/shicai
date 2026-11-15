@@ -102,3 +102,32 @@ test('an existing content-only library gains child capability explicitly without
   expect(writes[0].groupId).toBe(101)
   expect(state.data.items[0].groupId).toBe(1)
 })
+
+
+for (const destination of [
+  { mode: 'modules', name: '第1层素材库', parentId: 10 },
+  { mode: 'mixed', name: '第2层素材库', parentId: 11 },
+]) {
+  test(`a newly created location removed before refresh is not resurrected under ${destination.mode}`, async ({ page }) => {
+    const { state } = await fixture(page)
+    await page.route('**/api/create_group', async (route) => {
+      const payload = route.request().postDataJSON() as Create
+      expect(payload.parentGroupId).toBe(destination.parentId)
+      const created = { ...state.data.groups[0], ...payload, id: 101, itemCount: 0, enabledCount: 0 }
+      // 创建回执已发出，另一客户端随后移除了新库；首次刷新目录中已经没有这个 ID。
+      await route.fulfill({ json: { message: '已创建', groupId: created.id, data: { ...state.data, groups: [...state.data.groups, created] } } })
+    })
+    if (destination.mode === 'mixed') await saveDialog(page).getByRole('button', { name: '展开 第1层素材库', exact: true }).click()
+    await row(page, destination.name).click()
+    await saveDialog(page).getByRole('button', { name: '新建', exact: true }).click()
+    const create = page.getByRole('dialog', { name: '新建保存位置', exact: true })
+    await create.getByRole('textbox', { name: '新素材库名称', exact: true }).fill('已被移除的新位置')
+    await create.getByRole('button', { name: '创建', exact: true }).click()
+    await expect(create).toHaveCount(0)
+    await expect(row(page, '已被移除的新位置')).toHaveCount(0)
+    await expect(saveDialog(page).getByRole('button', { name: '保存', exact: true })).toBeDisabled()
+    await row(page, destination.name).click()
+    await expect(saveDialog(page).getByRole('button', { name: '保存', exact: true })).toBeEnabled()
+    await expect(saveDialog(page).getByRole('textbox', { name: '新素材库名称', exact: true })).toHaveValue('本次永久保存')
+  })
+}

@@ -148,7 +148,7 @@ export function MaterialLibraryWorkspace({
   const [newGroupDescription, setNewGroupDescription] = useState('')
   const [newGroupContentMode, setNewGroupContentMode] = useState<MaterialLibraryMode>(() => newMaterialLibraryMode())
   const [modeGroup, setModeGroup] = useState<MaterialGroup | null>(null)
-  const [hierarchyContext, setHierarchyContext] = useState<{ categoryFilter: MaterialCategoryFilter; libraryId?: number; libraryName?: string; requestVersion?: number; creationVersion?: number; focusOutline?: boolean; initialBrowseScroll?: MaterialLibraryScrollPosition } | null>(null)
+  const [hierarchyContext, setHierarchyContext] = useState<{ categoryFilter: MaterialCategoryFilter; libraryId?: number; requestVersion?: number; creationVersion?: number; focusOutline?: boolean; initialBrowseScroll?: MaterialLibraryScrollPosition } | null>(null)
   const pageRef = useRef<HTMLElement | null>(null)
   const navigationLayout = useRef({ width: 0, headerHeight: 0, pageScroll: 0, outlineScroll: 0 })
   const overviewScroll = useRef({ page: 0, list: 0 })
@@ -371,15 +371,16 @@ export function MaterialLibraryWorkspace({
 
   async function createGroup(name: string) {
     if (!name || groupCreationDisabled) return false
-    const categoryId = categories.some((category) => category.id === groupCreationCategoryId) ? groupCreationCategoryId : null
+    let categoryId = categories.some((category) => category.id === groupCreationCategoryId) ? groupCreationCategoryId : null
+    let createdId: number | undefined
     const contentMode = newGroupContentMode
-    if (!await onCreateGroup(name, categoryId, newGroupDescription.trim(), { contentMode, parentGroupId: newGroupParentId })) return false
+    if (!await onCreateGroup(name, categoryId, newGroupDescription.trim(), { contentMode, parentGroupId: newGroupParentId, onCreated: (group) => { createdId = group.id; categoryId = group.categoryId ?? null } })) return false
     setCatalogSearch('')
     showCategory(categoryId ?? 'unclassified')
     if (contentMode === 'modules' || hierarchyContext) {
       // 成功后定位新库或其父库，清除旧搜索；普通库和小库由创建动作打开内容弹窗。
       showHierarchy({ categoryFilter: categoryId ?? 'unclassified',
-        ...(contentMode === 'modules' ? { libraryName: name } : newGroupParentId !== null ? { libraryId: newGroupParentId } : {}),
+        ...(contentMode === 'modules' ? { libraryId: createdId } : newGroupParentId !== null ? { libraryId: newGroupParentId } : {}),
         // 创建与外部快捷入口各自计数，避免版本号相同导致旧父库状态被复用。
         creationVersion: (hierarchyContext?.creationVersion ?? 0) + 1,
       })
@@ -950,7 +951,7 @@ export function MaterialLibraryWorkspace({
 
   // 复用路由已显示的 Suspense 边界，首次进入层级时保留完整总览，等待内容就绪再切换。
   if (hierarchyContext) return <section ref={pageRef} className="workspace-module-page material-library-page material-hierarchy-page" aria-label="素材库结构管理">
-    <MaterialHierarchyWorkspace key={hierarchyContext.creationVersion !== undefined ? `created:${hierarchyContext.creationVersion}` : hierarchyContext.requestVersion ?? 'local'} groups={groups} categories={categories} categoryIndex={categoryIndex} initialCategoryFilter={hierarchyContext.categoryFilter} initialLibraryId={hierarchyContext.libraryId} initialLibraryName={hierarchyContext.libraryName} initialBrowseScroll={hierarchyContext.initialBrowseScroll} renderBrowser={renderBrowser} onCategoryChange={showCategory} includeDescendants={includeDescendants} onToggleDescendants={toggleDescendants} busy={busy} statusOk={statusOk} pageSize={pageSize} selectedGroupId={selectedGroupId} pinnedGroupIds={pinnedGroupIds} groupOrderIds={groupOrderIds} onTogglePinGroup={onTogglePinGroup} onReorderGroup={onReorderGroup} viewPreference={viewPreference} onViewPreferenceChange={changeViewPreference} onClose={() => showHierarchy(null)} onRequestCreateGroup={startGroupCreation} onMoveGroup={onMoveGroup} onChangeGroupMode={onChangeGroupMode} onOpenGroup={onOpenGroup} onRenameGroup={onRenameGroup} onDeleteGroup={onDeleteGroup} onCopyGroup={onCopyGroup} onArchiveGroup={onArchiveGroup} />
+    <MaterialHierarchyWorkspace key={hierarchyContext.creationVersion !== undefined ? `created:${hierarchyContext.creationVersion}` : hierarchyContext.requestVersion ?? 'local'} groups={groups} categories={categories} categoryIndex={categoryIndex} initialCategoryFilter={hierarchyContext.categoryFilter} initialLibraryId={hierarchyContext.libraryId} initialBrowseScroll={hierarchyContext.initialBrowseScroll} renderBrowser={renderBrowser} onCategoryChange={showCategory} includeDescendants={includeDescendants} onToggleDescendants={toggleDescendants} busy={busy} statusOk={statusOk} pageSize={pageSize} selectedGroupId={selectedGroupId} pinnedGroupIds={pinnedGroupIds} groupOrderIds={groupOrderIds} onTogglePinGroup={onTogglePinGroup} onReorderGroup={onReorderGroup} viewPreference={viewPreference} onViewPreferenceChange={changeViewPreference} onClose={() => showHierarchy(null)} onRequestCreateGroup={startGroupCreation} onMoveGroup={onMoveGroup} onChangeGroupMode={onChangeGroupMode} onOpenGroup={onOpenGroup} onRenameGroup={onRenameGroup} onDeleteGroup={onDeleteGroup} onCopyGroup={onCopyGroup} onArchiveGroup={onArchiveGroup} />
     {renderGroupCreation()}
   </section>
 

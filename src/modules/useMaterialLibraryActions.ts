@@ -1,4 +1,5 @@
 import { newMaterialLibraryMode } from './materialLibraryModes'
+import type { MaterialGroupCreationOptions } from './materialHierarchyTypes'
 import { canContainMaterialGroups, canStoreMaterialItems } from '../../shared/materialHierarchy.mjs'
 import type { Dispatch, SetStateAction } from 'react'
 import { createMaterialCategoryPinActions } from './materialCategoryPinActions'
@@ -126,9 +127,9 @@ export function useMaterialLibraryActions({
     saveSettingsInOrder, runAction, setNotice, statusOk,
   })
 
-  async function createMaterialGroup(name: string, categoryId: number | null, description = '', options?: { contentMode?: 'direct' | 'modules' | 'mixed'; parentGroupId?: number | null; openAfterCreate?: boolean }) {
+  async function createMaterialGroup(name: string, categoryId: number | null, description = '', options?: MaterialGroupCreationOptions) {
     return runAction(async () => {
-      const { openAfterCreate, ...creationOptions } = options ?? {}
+      const { openAfterCreate, onCreated, ...creationOptions } = options ?? {}
       const result = await backend.createGroup(name, categoryId, description, { ...creationOptions, contentMode: creationOptions.contentMode ?? newMaterialLibraryMode() })
       applyData(result.data)
       const createdId = result.groupId ?? result.data.activeGroupId
@@ -145,6 +146,7 @@ export function useMaterialLibraryActions({
         setMaterialLibraryDialogOpen(true)
         setMobileView('materials')
       }
+      if (created) onCreated?.(created)
       setNotice(result.message)
     })
   }

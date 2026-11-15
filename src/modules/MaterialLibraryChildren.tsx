@@ -1,6 +1,6 @@
 import { NativeContextMenu } from '../ui/NativeContextMenu'
 import type { MaterialGroup } from './appSupport'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { canContainMaterialGroups, createMaterialGroupIndex } from '../../shared/materialHierarchy.mjs'
 import { NativeButton, NativeMenu } from '../ui/native'
 import type { MaterialLibraryWorkspaceProps } from './materialLibraryWorkspace'
@@ -15,6 +15,15 @@ import { orderMaterialGroups } from './materialGroupOrdering'
 export function MaterialLibraryChildren({ groupId, workspace, onCloseContent }: { groupId: number; workspace: MaterialLibraryWorkspaceProps; onCloseContent: () => void }) {
   const hierarchy = useMemo(() => createMaterialGroupIndex(workspace.groups), [workspace.groups])
   const group = hierarchy.byId.get(groupId)
+  const createdContainerId = useRef<number | null>(null)
+  const onOpenGroup = workspace.onOpenGroup
+  useEffect(() => {
+    const id = createdContainerId.current
+    if (id === null || !hierarchy.isUsable(id)) return
+    // 等创建回执进入目录后再导航，避免旧目录把新容器误当成可写素材库。
+    createdContainerId.current = null
+    void onOpenGroup(id)
+  }, [hierarchy, onOpenGroup])
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
   const [mode, setMode] = useState<MaterialLibraryMode>(() => newMaterialLibraryMode())
@@ -50,7 +59,7 @@ export function MaterialLibraryChildren({ groupId, workspace, onCloseContent }: 
       {visibleCount < children.length ? <NativeButton onClick={() => setVisibleCount((count) => count + workspace.pageSize)}>继续显示子素材库</NativeButton> : null}
       <strong>本库素材</strong>
     </> : null}
-    {creating ? <MaterialLibraryCreateDialog name={name} onNameChange={setName} busy={disabled} description={`保存到：${path}`} onClose={() => setCreating(false)} onCreate={(value) => workspace.onCreateGroup(value, hierarchy.categoryIdOf(groupId) ?? null, '', { contentMode: mode, parentGroupId: groupId })} submitLabel="创建并打开" beforeName={(locked) => <MaterialLibraryModeField value={mode} onChange={setMode} disabled={locked} remember />} /> : null}
+    {creating ? <MaterialLibraryCreateDialog name={name} onNameChange={setName} busy={disabled} description={`保存到：${path}`} onClose={() => setCreating(false)} onCreate={(value) => workspace.onCreateGroup(value, hierarchy.categoryIdOf(groupId) ?? null, '', { contentMode: mode, parentGroupId: groupId, onCreated: (created) => { if (created.contentMode === 'modules') createdContainerId.current = created.id } })} submitLabel="创建并打开" beforeName={(locked) => <MaterialLibraryModeField value={mode} onChange={setMode} disabled={locked} remember />} /> : null}
     {modeGroup ? <MaterialLibraryModeDialog group={modeGroup} initialMode={canContainMaterialGroups(modeGroup) ? undefined : 'mixed'} disabled={disabled} onChange={async (id, nextMode, expectedMode, requestId) => {
       const saved = await workspace.onChangeGroupMode(id, nextMode, expectedMode, requestId)
       if (saved && id === groupId && nextMode === 'modules') onCloseContent()

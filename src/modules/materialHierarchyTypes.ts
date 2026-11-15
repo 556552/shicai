@@ -15,6 +15,8 @@ export type MaterialGroupCreationOptions = {
   parentGroupId?: number | null
   /** 仅控制前端创建后导航，不发送给数据库命令。 */
   openAfterCreate?: boolean
+  /** 导航使用服务端创建回执，不通过可能跨父同名的名称查找。 */
+  onCreated?: (group: MaterialGroup) => void
 }
 
 export type MaterialNodeDrawRequest = {

@@ -716,7 +716,7 @@ export function GeneratorSourcePicker({
                   ]}
                 />
               </div>
-              {simpleVisited ? <div className="generator-source-browser" hidden={mode !== 'simple'} style={{ display: mode === 'simple' ? 'block' : 'none', overflow: 'auto' }}><DeferredComponent load={loadSimpleGeneration} componentProps={{ items: temporaryDraft, onChange: setTemporaryDraft, onBusyChange: setTemporaryBusy, groups, categories, saveDisabled: disabled, onLibrarySaved, save: temporary?.save }} label="简单生成" /></div> : null}
+              {simpleVisited ? <div className="generator-source-browser" hidden={mode !== 'simple'} style={{ display: mode === 'simple' ? 'block' : 'none', overflow: 'auto' }}><DeferredComponent load={loadSimpleGeneration} componentProps={{ items: temporaryDraft, onChange: setTemporaryDraft, onBusyChange: setTemporaryBusy, groups, catalogGroups: sourceGroups, categories, saveDisabled: disabled, onLibrarySaved, save: temporary?.save }} label="简单生成" /></div> : null}
               {mode === 'simple' ? null : mode === 'smartView' ? <div className="generator-source-browser" style={{ display: 'block', overflow: 'auto' }}>
                 <SmartViewSourcePanel
                   disabled={disabled}

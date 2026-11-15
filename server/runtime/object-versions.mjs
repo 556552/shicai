@@ -1,9 +1,9 @@
 import { normalizeMaterialGroupMode } from '../../shared/materialHierarchy.mjs'
-import { restoreMaterialGroupTree, validateMaterialGroupParent } from './material-hierarchy.mjs'
+import { loadMaterialGroupSubtree, restoreMaterialGroupTree, validateMaterialGroupParent } from './material-hierarchy.mjs'
 import { parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
 import { assertQuoteValueFits } from '../utils/quote-values.mjs'
 import { insertMaterialSourceArtifact } from './source-artifacts.mjs'
-import { updateSortOrderById, SQL_BATCH_SIZE } from '../utils/sql-batch.mjs'
+import { updateColumnById, updateSortOrderById, SQL_BATCH_SIZE } from '../utils/sql-batch.mjs'
 import { normalizeMaterialGroupDescription } from '../../shared/materialGroupDescription.mjs'
 
 export const OBJECT_VERSION_TARGET_TYPES = Object.freeze([
@@ -490,13 +490,27 @@ export async function restoreObjectVersionSnapshot(conn, version, snapshot, serv
     await insertMaterialSourceArtifact(conn, targetId, null, `${snapshot.value ?? ''}`, restoredAssets)
   } else if (targetType === 'material_group') {
     if (Number(snapshot.id) !== targetId) throw new Error('版本快照和当前素材库不一致')
-    const [groups] = await conn.execute('SELECT parent_group_id, content_mode, deleted_at FROM material_groups WHERE id = ? FOR UPDATE', [targetId])
+    const [groups] = await conn.execute('SELECT parent_group_id, content_mode, deleted_at, deleted_with_parent_id FROM material_groups WHERE id = ? FOR UPDATE', [targetId])
     const current = groups[0]
     if (!current) throw new Error('素材库不存在')
     const parentId = Object.hasOwn(snapshot, 'parentGroupId') ? snapshot.parentGroupId : current.parent_group_id
     if (snapshot.contentMode && snapshot.contentMode !== current.content_mode) throw new Error('版本恢复不能隐式更改素材库形式')
+    // 版本可能指向已删除的旧父库；在同一事务恢复目标祖先，后续冲突会整体回滚。
+    if (!snapshot.deletedAt && parentId != null) await restoreMaterialGroupTree(conn, parentId)
     await validateMaterialGroupParent(conn, parentId, current.content_mode, targetId)
-    if (current.deleted_at && !snapshot.deletedAt) await restoreMaterialGroupTree(conn, targetId)
+    if (current.deleted_at && !snapshot.deletedAt) {
+      // 先接回快照位置再恢复子树，避免连带复活后来移入的无关旧父分支。
+      if (parentId !== current.parent_group_id) {
+        if (current.deleted_with_parent_id != null) {
+          const descendants = await loadMaterialGroupSubtree(conn, targetId, { includeDeleted: true, forUpdate: true, columns: 'g.id, g.deleted_at, g.deleted_with_parent_id' })
+          await updateColumnById(conn, { table: 'material_groups', column: 'deleted_with_parent_id', entries: descendants
+            .filter((group) => Number(group.id) !== targetId && group.deleted_at && Number(group.deleted_with_parent_id) === Number(current.deleted_with_parent_id))
+            .map((group) => [Number(group.id), targetId]) })
+        }
+        await conn.execute('UPDATE material_groups SET parent_group_id = ? WHERE id = ?', [parentId ?? null, targetId])
+      }
+      await restoreMaterialGroupTree(conn, targetId)
+    }
     // 旧版本没有说明字段，不让旧快照意外抹掉后来补充的说明。
     await conn.execute(
       `UPDATE material_groups

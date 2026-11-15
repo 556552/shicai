@@ -9,6 +9,7 @@ import { errorMessage, randomId, type MaterialCategory, type MaterialGroup } fro
 import { useMaterialBackend } from './backendHooks'
 import { materialLibraryOutlineIndex, materialLibraryOutlineNodes } from './materialLibraryOutline'
 import { reconcileTemporaryMaterialModeReceipts, type TemporaryMaterialModeReceipt } from './temporaryMaterialModeReceipts'
+import { reconcileTemporaryMaterialCreationReceipts, type TemporaryMaterialCreationReceipt } from './temporaryMaterialCreationReceipts'
 import type { TemporaryMaterial } from './simpleGeneration'
 import { MaterialCategoryIcon, MaterialLibraryIcon } from './materialOutlineIcons'
 import { OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, offlineQueueScope } from './offlineQueueScope'
@@ -19,6 +20,8 @@ type TemporaryMaterialSaveDialogProps = {
   saveState: TemporaryMaterialSaveState
   items: TemporaryMaterial[]
   groups: MaterialGroup[]
+  /** 服务端原始目录快照；显示排序变化不代表刷新。 */
+  catalogGroups?: MaterialGroup[]
   categories: MaterialCategory[]
   disabled: boolean
   onClose: () => void
@@ -37,14 +40,14 @@ const POSITION_CREATION_TYPES = [
 ] as const
 
 /** 沿用素材库的分类/父子库树；关闭后保留未确认批次，重开仍可安全重试。 */
-export function TemporaryMaterialSaveDialog({ open, saveState, items, groups, categories, disabled, onClose, onComplete, onLibrarySaved }: TemporaryMaterialSaveDialogProps) {
+export function TemporaryMaterialSaveDialog({ open, saveState, items, groups, catalogGroups = groups, categories, disabled, onClose, onComplete, onLibrarySaved }: TemporaryMaterialSaveDialogProps) {
   const backend = useMaterialBackend()
   const creationTypeId = useId()
   const { session, onChange: setSession } = saveState
   const [selectedKey, setSelectedKey] = useState<string | null>(() => session?.attempt ? `library:${session.attempt.groupId}` : null)
   const [branches, setBranches] = useState<ReadonlyMap<string, boolean>>(() => new Map())
-  const [createdGroups, setCreatedGroups] = useState<MaterialGroup[]>([])
-  const [createdCategories, setCreatedCategories] = useState<MaterialCategory[]>([])
+  const [createdGroups, setCreatedGroups] = useState<readonly TemporaryMaterialCreationReceipt<MaterialGroup>[]>([])
+  const [createdCategories, setCreatedCategories] = useState<readonly TemporaryMaterialCreationReceipt<MaterialCategory>[]>([])
   const [createOpen, setCreateOpen] = useState(false)
   const [modeGroup, setModeGroup] = useState<MaterialGroup | null>(null)
   const [modeReceipts, setModeReceipts] = useState<ReadonlyMap<number, TemporaryMaterialModeReceipt>>(new Map())
@@ -58,8 +61,10 @@ export function TemporaryMaterialSaveDialog({ open, saveState, items, groups, ca
   const [error, setError] = useState('')
   const [processed, setProcessed] = useState(session?.attempt?.processedCount ?? 0)
   const pending = useRef(false)
-  const currentGroups = useRef(groups)
-  useLayoutEffect(() => { currentGroups.current = groups }, [groups])
+  // 显示顺序变化不是服务端刷新，回执以原始目录快照作为接管依据。
+  const currentGroups = useRef(catalogGroups)
+  const currentCategories = useRef(categories)
+  useLayoutEffect(() => { currentGroups.current = catalogGroups; currentCategories.current = categories }, [catalogGroups, categories])
   useEffect(() => {
     const resetTarget = () => {
       // 不同数据集可能复用同一个库 ID；切换后必须重新明确选择保存位置。
@@ -69,22 +74,14 @@ export function TemporaryMaterialSaveDialog({ open, saveState, items, groups, ca
     window.addEventListener(OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, resetTarget)
     return () => window.removeEventListener(OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, resetTarget)
   }, [])
-  const resolvedModes = useMemo(() => reconcileTemporaryMaterialModeReceipts(groups, modeReceipts), [groups, modeReceipts])
+  const resolvedModes = useMemo(() => reconcileTemporaryMaterialModeReceipts(groups, modeReceipts, catalogGroups), [groups, modeReceipts, catalogGroups])
   if (resolvedModes.receipts !== modeReceipts) setModeReceipts(resolvedModes.receipts)
-  const allGroups = useMemo(() => {
-    const known = new Set(groups.map((group) => group.id))
-    return [...resolvedModes.groups, ...createdGroups.filter((group) => !known.has(group.id))]
-  }, [groups, createdGroups, resolvedModes.groups])
-  // 服务端目录接管新库后移除本地占位，后续删除或归档不会被旧回执补回。
-  const confirmedGroupIds = useMemo(() => new Set(groups.map((group) => group.id)), [groups])
-  if (createdGroups.some((group) => confirmedGroupIds.has(group.id))) setCreatedGroups(createdGroups.filter((group) => !confirmedGroupIds.has(group.id)))
-  const allCategories = useMemo(() => {
-    const known = new Set(categories.map((category) => category.id))
-    return [...categories, ...createdCategories.filter((category) => !known.has(category.id))]
-  }, [categories, createdCategories])
-  // 目录与新库同样保留创建回执，刷新暂不可用时仍能继续创建下一级。
-  const confirmedCategoryIds = useMemo(() => new Set(categories.map((category) => category.id)), [categories])
-  if (createdCategories.some((category) => confirmedCategoryIds.has(category.id))) setCreatedCategories(createdCategories.filter((category) => !confirmedCategoryIds.has(category.id)))
+  const resolvedCreations = useMemo(() => reconcileTemporaryMaterialCreationReceipts(groups, createdGroups, catalogGroups), [groups, createdGroups, catalogGroups])
+  if (resolvedCreations.receipts !== createdGroups) setCreatedGroups(resolvedCreations.receipts)
+  const allGroups = useMemo(() => [...resolvedModes.groups, ...resolvedCreations.receipts.map(({ record }) => record)], [resolvedModes.groups, resolvedCreations.receipts])
+  const resolvedCategories = useMemo(() => reconcileTemporaryMaterialCreationReceipts(categories, createdCategories), [categories, createdCategories])
+  if (resolvedCategories.receipts !== createdCategories) setCreatedCategories(resolvedCategories.receipts)
+  const allCategories = resolvedCategories.records
   const categoryIndex = useMemo(() => createMaterialCategoryIndex(allCategories), [allCategories])
   const outline = useMemo(() => materialLibraryOutlineIndex(allGroups, [], []), [allGroups])
   const nodes = useMemo(() => materialLibraryOutlineNodes([{
@@ -119,7 +116,7 @@ export function TemporaryMaterialSaveDialog({ open, saveState, items, groups, ca
     if (!group) throw new Error('素材库已不可用，请重新选择位置')
     const sourceGroups = currentGroups.current
     setModeReceipts((current) => new Map(current).set(id, { group, sourceGroups }))
-    setCreatedGroups((current) => current.map((entry) => entry.id === id ? group : entry))
+    setCreatedGroups((current) => current.map((entry) => entry.record.id === id ? { ...entry, record: group } : entry))
     await refreshLibrary()
     return true
   }
@@ -149,7 +146,8 @@ export function TemporaryMaterialSaveDialog({ open, saveState, items, groups, ca
         confirmed = true
         const created = result.data.categories?.find((category) => category.id === result.createdCategoryId)
         if (!created) throw new Error('已创建的目录已失效，请取消后重新选择位置')
-        setCreatedCategories((current) => [...current, created])
+        const sourceRecords = currentCategories.current
+        setCreatedCategories((current) => [...current, { record: created, sourceRecords }])
         key = `category:${created.id}`
       } else {
         const result = await backend.createGroup(request.name, request.categoryId, '', { contentMode: request.contentMode, parentGroupId: request.parentGroupId, requestId: request.requestId })
@@ -158,7 +156,8 @@ export function TemporaryMaterialSaveDialog({ open, saveState, items, groups, ca
         confirmed = true
         const created = result.data.groups.find((group) => group.id === result.groupId)
         if (!created) throw new Error('已创建的素材库已失效，请取消后重新选择位置')
-        setCreatedGroups((current) => [...current, created])
+        const sourceRecords = currentGroups.current
+        setCreatedGroups((current) => [...current, { record: created, sourceRecords }])
         key = `library:${created.id}`
       }
       setBranches((current) => {
@@ -204,7 +203,8 @@ export function TemporaryMaterialSaveDialog({ open, saveState, items, groups, ca
         if (!Number.isSafeInteger(result.groupId) || (result.groupId ?? 0) <= 0) throw new Error('创建回执不完整，请重试确认')
         const group = result.data.groups.find((entry) => entry.id === result.groupId)
         if (!group) { creation.canReset = true; throw new Error('已创建的素材库已失效，请重新选择位置') }
-        setCreatedGroups((previous) => [...previous, group])
+        const sourceRecords = currentGroups.current
+        setCreatedGroups((previous) => [...previous, { record: group, sourceRecords }])
         current = { attempt: createTemporaryMaterialSaveAttempt(creation.items, group.id, creation.autoDeduplicate), targetPath: `${current.targetPath} › ${group.name}`, targetName: group.name }
         setSession(current)
       } else if (current.attempt.canReset) {

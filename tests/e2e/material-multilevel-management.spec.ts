@@ -106,3 +106,44 @@ test('switching an empty mixed library to container closes material editing and 
   ])
   expect(modes.every((entry) => typeof entry.requestId === 'string' && entry.requestId.length > 0)).toBe(true)
 })
+
+for (const parentMode of ['modules', 'mixed'] as const) {
+  test(`creating a nested container under ${parentMode} opens its receipt ID despite a same-name library elsewhere`, async ({ page }) => {
+    const state = await openCategories(page, { groups: [
+      { id: 1, name: '原有内容库', categoryId: 1, contentMode: 'direct' },
+      { id: 10, name: '另一个父库', categoryId: 1, contentMode: 'modules', itemCount: 0 },
+      { id: 11, name: '同名容器', categoryId: 1, parentGroupId: 10, contentMode: 'modules', itemCount: 0 },
+      { id: 20, name: '本次父库', categoryId: 1, contentMode: parentMode, itemCount: 0 },
+    ] })
+    const creates: Array<Record<string, unknown>> = []
+    // 打开非默认混合库时，夹具与真实设置响应一样返回新 activeGroupId。
+    await page.route('**/api/save_app_settings', async (route) => {
+      const { settings } = route.request().postDataJSON() as { settings: Record<string, unknown> }
+      Object.assign(state.data.settings, settings)
+      if (typeof settings.defaultGroupId === 'number') state.data.activeGroupId = settings.defaultGroupId
+      await route.fulfill({ json: { message: '设置已保存', data: state.data } })
+    })
+    await page.route('**/api/create_group', async (route) => {
+      const payload = route.request().postDataJSON() as Record<string, unknown>
+      creates.push(payload)
+      state.data.groups.push({ ...state.data.groups[1], id: 100, name: String(payload.name), parentGroupId: Number(payload.parentGroupId) })
+      await route.fulfill({ json: { message: '已创建', groupId: 100, data: state.data } })
+    })
+    await page.locator('[data-material-group-id="20"] .material-library-card-main').click()
+    const content = page.getByRole('dialog', { name: '素材库内容', exact: true })
+    const structure = page.getByLabel('素材库结构管理', { exact: true })
+    await (parentMode === 'mixed' ? content.getByRole('button', { name: '新建子素材库', exact: true }) : structure.getByRole('button', { name: '新建素材库', exact: true })).click()
+    const creation = page.getByRole('dialog', { name: '创建素材库', exact: true })
+    await creation.getByRole('textbox', { name: '新素材库名称', exact: true }).fill('同名容器')
+    await creation.getByRole('combobox', { name: '素材库形式', exact: true }).selectOption('modules')
+    await creation.getByRole('button', { name: '创建并打开', exact: true }).click()
+    await expect(creation).toHaveCount(0)
+    await expect(content).toHaveCount(0)
+    await expect(structure.getByRole('heading', { name: '同名容器', exact: true })).toBeVisible()
+    await expect(structure.locator('.material-category-scope-bar')).toContainText('工作 › 本次父库 › 同名容器')
+    await structure.getByRole('button', { name: '返回库列表', exact: true }).click()
+    await expect(structure.getByRole('heading', { name: '本次父库', exact: true })).toBeVisible()
+    expect(creates).toEqual([expect.objectContaining({ name: '同名容器', parentGroupId: 20, contentMode: 'modules' })])
+    expect(state.data.groups.find((group) => group.id === 11)?.parentGroupId).toBe(10)
+  })
+}

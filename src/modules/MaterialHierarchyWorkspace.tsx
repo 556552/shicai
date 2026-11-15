@@ -35,7 +35,6 @@ type Props = {
   ) => ReactNode
   onCategoryChange: (filter: MaterialCategoryFilter) => void
   initialLibraryId?: number | null
-  initialLibraryName?: string
   initialBrowseScroll?: MaterialLibraryScrollPosition
   busy: boolean
   statusOk: boolean
@@ -62,14 +61,13 @@ const categoryFilterField: CSSProperties = { display: 'grid', minWidth: 0, gap: 
 const boundedMenu: CSSProperties = { width: '100%', minWidth: 0 }
 
 /** 素材库仅管理分类、父库、模块和素材；抽取配置与生成结果由生成模块管理。 */
-export function MaterialHierarchyWorkspace({ groups, categories, categoryIndex, initialCategoryFilter, initialLibraryId, initialLibraryName, initialBrowseScroll, includeDescendants, onToggleDescendants, renderBrowser, onCategoryChange, busy, statusOk, pageSize, selectedGroupId, pinnedGroupIds, groupOrderIds, viewPreference, onViewPreferenceChange, onTogglePinGroup, onReorderGroup, onClose, onRequestCreateGroup, onMoveGroup, onChangeGroupMode, onOpenGroup, onRenameGroup, onDeleteGroup, onCopyGroup, onArchiveGroup }: Props) {
+export function MaterialHierarchyWorkspace({ groups, categories, categoryIndex, initialCategoryFilter, initialLibraryId, initialBrowseScroll, includeDescendants, onToggleDescendants, renderBrowser, onCategoryChange, busy, statusOk, pageSize, selectedGroupId, pinnedGroupIds, groupOrderIds, viewPreference, onViewPreferenceChange, onTogglePinGroup, onReorderGroup, onClose, onRequestCreateGroup, onMoveGroup, onChangeGroupMode, onOpenGroup, onRenameGroup, onDeleteGroup, onCopyGroup, onArchiveGroup }: Props) {
   const [categoryFilter, setCategoryFilter] = useState(initialCategoryFilter)
   const filter = typeof categoryFilter === 'number' && !categories.some((category) => category.id === categoryFilter) ? 'all' : categoryFilter
   const categoryId = categoryIdForNewGroup(filter)
   const [mode, setMode] = useState<MaterialNodeContentMode>('all')
   const [libraryId, setLibraryId] = useState(() => groups.find((group) => isMaterialGroupContainer(group) && !group.archived
-    && (initialLibraryId !== undefined ? group.id === initialLibraryId
-      : initialLibraryName !== undefined && group.name === initialLibraryName && (group.categoryId ?? null) === categoryIdForNewGroup(initialCategoryFilter)))?.id ?? null)
+    && group.id === initialLibraryId)?.id ?? null)
   const [search, setSearch] = useState('')
   const [visibleCount, setVisibleCount] = useState(pageSize)
   const [pending, setPending] = useState(false)
@@ -287,7 +285,7 @@ export function MaterialHierarchyWorkspace({ groups, categories, categoryIndex, 
       {onCopyGroup ? <NativeButton role="menuitem" disabled={disabled} onClick={() => menuAction('copy')}>复制素材库</NativeButton> : null}
       {onArchiveGroup ? <NativeButton role="menuitem" disabled={disabled} onClick={() => menuAction('archive')}>归档素材库</NativeButton> : null}
       {contextMenu && containers.some((group) => hierarchy.canAttach(contextMenu.group.id, group.id) && group.id !== contextMenu.group.parentGroupId) ? <NativeMenu role="menuitem" aria-label="移动素材库至" value="" disabled={disabled} onChange={(event) => menuAction(`move:${event.target.value}`)}><option value="">移动至素材库…</option>{containers.filter((group) => contextMenu && hierarchy.canAttach(contextMenu.group.id, group.id) && group.id !== contextMenu.group.parentGroupId).map((group) => <option value={group.id} key={group.id}>{groupPath(group)}</option>)}</NativeMenu> : null}
-      {contextMenu?.group.parentGroupId != null ? <NativeButton role="menuitem" disabled={disabled} onClick={() => menuAction('move:root')}>移出为普通素材库</NativeButton> : null}
+      {contextMenu?.group.parentGroupId != null ? <NativeButton role="menuitem" disabled={disabled} onClick={() => menuAction('move:root')}>移出到所属目录</NativeButton> : null}
       <NativeButton variant="danger" role="menuitem" disabled={disabled} onClick={() => menuAction('delete')}>删除素材库</NativeButton>
     </NativeContextMenu>
   </>
