@@ -41,6 +41,7 @@ export function TemporaryMaterialSaveDialog({ open, saveState, items, groups, ca
   const creationTypeId = useId()
   const { session, onChange: setSession, positionCreation, onPositionCreationChange: setPositionCreation } = saveState
   const [selectedKey, setSelectedKey] = useState<string | null>(() => session?.attempt ? `library:${session.attempt.groupId}` : null)
+  const [revealKey, setRevealKey] = useState<string | null>(null)
   const [branches, setBranches] = useState<ReadonlyMap<string, boolean>>(() => new Map())
   const [createdGroups, setCreatedGroups] = useState<readonly TemporaryMaterialCreationReceipt<MaterialGroup>[]>([])
   const [createdCategories, setCreatedCategories] = useState<readonly TemporaryMaterialCreationReceipt<MaterialCategory>[]>([])
@@ -63,7 +64,7 @@ export function TemporaryMaterialSaveDialog({ open, saveState, items, groups, ca
   useEffect(() => {
     const resetTarget = () => {
       // 不同数据集可能复用同一个库 ID；切换后必须重新明确选择保存位置。
-      setSelectedKey(null); setModeGroup(null); setModeReceipts(new Map()); setCreatedGroups([]); setCreatedCategories([]); setBranches(new Map()); setName(''); setCreateKind('category')
+      setSelectedKey(null); setRevealKey(null); setModeGroup(null); setModeReceipts(new Map()); setCreatedGroups([]); setCreatedCategories([]); setBranches(new Map()); setName(''); setCreateKind('category')
       setError(''); setProcessed(0); setAutoDeduplicate(false); setCreateOpen(false); setCreationError(''); setPositionCreation(null); setNewLibraryName('')
     }
     window.addEventListener(OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, resetTarget)
@@ -160,7 +161,7 @@ export function TemporaryMaterialSaveDialog({ open, saveState, items, groups, ca
         return expandCategoryOutlinePath(nodes, current, parentKey).set(key, true)
       })
       // 创建位置只更新目录；最终归属必须由用户再次点击树明确选择。
-      setSelectedKey(null); setName(''); setCreateOpen(false); setPositionCreation(null)
+      setSelectedKey(null); setRevealKey(key); setName(''); setCreateOpen(false); setPositionCreation(null)
       await refreshLibrary()
     } catch (cause) {
       if (scope === offlineQueueScope()) {
@@ -229,8 +230,8 @@ export function TemporaryMaterialSaveDialog({ open, saveState, items, groups, ca
       <label>新素材库名称<NativeTextField aria-label="新素材库名称" value={newLibraryName} maxLength={80} disabled={locked || disabled} onChange={(event) => setNewLibraryName(event.target.value)} /></label>
       <div className="simple-generation-list-heading"><strong>目录</strong><NativeButton className="native-action-button" aria-label="新建" disabled={locked || disabled || needsChildren} onClick={() => { setCreateOpen(true); setCreateKind(positionCreation?.kind ?? (selectedGroup ? 'parent' : 'category')); setName(positionCreation?.name ?? ''); setCreationError('') }}>＋新建</NativeButton></div>
       <div className="temporary-material-save-tree" inert={locked}>
-        <CategoryOutline treeOnly ariaLabel="保存位置" nodes={nodes} selectedKey={selectedKey} onSelect={(key) => {
-          setSelectedKey(key); setError('')
+        <CategoryOutline treeOnly ariaLabel="保存位置" nodes={nodes} selectedKey={selectedKey} revealKey={revealKey} onSelect={(key) => {
+          setSelectedKey(key); setRevealKey(null); setError('')
           setBranches((current) => new Map(current).set(key, true))
         }} onToggle={(key) => setBranches((current) => new Map(current).set(key, !nodes.find((node) => node.key === key)?.expanded))} />
       </div>
@@ -244,7 +245,7 @@ export function TemporaryMaterialSaveDialog({ open, saveState, items, groups, ca
       }}>重新选择位置</NativeButton> : null}
     </div>
   </NativeDialog>
-    {createOpen ? <NativeDialog className="generator-core-dialog simple-generation-edit-dialog temporary-material-create-dialog" data-dialog-layout="compact" label="新建保存位置" title="新建保存位置" description={<span className="temporary-material-create-path"><MaterialCategoryIcon size={16} aria-hidden="true" /><span>所属位置：{positionCreation?.path ?? selectedNode?.path ?? categoryIndex.path(categoryId)}</span></span>} closeBehavior="navigate" data-dialog-busy={busy} onClose={closeCreation} footer={<>
+    {createOpen ? <NativeDialog className="generator-core-dialog simple-generation-edit-dialog temporary-material-create-dialog" data-dialog-layout="compact" label="新建保存位置" title="新建保存位置" aria-describedby={`${creationTypeId}-path`} closeBehavior="navigate" data-dialog-busy={busy} onClose={closeCreation} footer={<>
       <NativeButton className="native-action-button" disabled={busy} onClick={closeCreation}>取消</NativeButton>
       <NativeButton className="native-action-button primary" busy={busy} disabled={disabled || !name.trim() || (!positionCreation && (!positionAvailable || needsChildren || createKind === 'category' && Boolean(selectedGroup)))} onClick={() => void createDestination()}>创建</NativeButton>
     </>}>
@@ -260,6 +261,8 @@ export function TemporaryMaterialSaveDialog({ open, saveState, items, groups, ca
           </div>
         </fieldset>
         <label className="temporary-material-create-name">新{creationLabel}名称<NativeTextField aria-label={`新${creationLabel}名称`} placeholder={`输入${creationLabel}名称`} data-dialog-autofocus value={name} maxLength={80} disabled={positionLocked} onChange={(event) => { setName(event.target.value); setPositionCreation(null) }} /></label>
+        {/* 完整路径随正文滚动，深层名称不能挤占固定头部与提交按钮。 */}
+        <div id={`${creationTypeId}-path`} className="temporary-material-create-path helper-text"><MaterialCategoryIcon size={16} aria-hidden="true" /><span>所属位置：{positionCreation?.path ?? selectedNode?.path ?? categoryIndex.path(categoryId)}</span></div>
         {!positionCreation && !positionAvailable ? <p className="simple-generation-error" role="alert">原保存位置已失效，请取消后重新选择</p> : null}
         {creationError ? <p className="simple-generation-error" role="alert">{creationError}</p> : null}
       </div>

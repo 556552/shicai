@@ -8,6 +8,7 @@ import { NativeIconButton } from '../ui/NativeIconButton'
 import { MaterialLibraryWorkspace } from './appLazyComponents'
 import { MATERIAL_PAGE_SIZE } from './appStateHelpers'
 import type { MaterialItem } from './appSupport'
+import type { MaterialLibraryChildrenBrowseCache } from './MaterialLibraryChildren'
 import { IMPORT_REPORT_OVERSCAN, MATERIAL_VIRTUAL_THRESHOLD } from './appRuntimeConstants'
 import { MaterialListEmptyState } from './generatorEmptyGuide'
 import { DeferredComponent } from '../ui/DeferredComponent'
@@ -88,6 +89,8 @@ function MaterialLibrarySurface({ view, workspace }: { view: AppMaterialLibraryD
   const [fileTools, setFileTools] = useState(false)
   const [fileMenu, setFileMenu] = useState(false)
   const filesOpener = useRef<HTMLElement | null>(null)
+  // 浏览缓存随弹窗关闭释放，滚动仅更新缓存，不驱动父层渲染。
+  const [childrenBrowseCache] = useState<MaterialLibraryChildrenBrowseCache>(() => new Map())
   if (groupId !== renderedGroupId) {
     // 切库保留弹层外壳，只重置库内状态；提交前复位，避免新库短暂显示旧文件工具。
     setRenderedGroupId(groupId)
@@ -101,17 +104,17 @@ function MaterialLibrarySurface({ view, workspace }: { view: AppMaterialLibraryD
   return <MaterialLibraryDialog {...view.dialog} manageFocus contentKey={groupId ?? undefined} closeBehavior={filesOpen ? 'navigate' : 'dismiss'} className={filesOpen ? 'library-files-dialog' : undefined} label={filesOpen ? '文件保存中转' : undefined} onClose={filesOpen ? closeFiles : view.dialog.onClose} header={filesOpen ? <><div><strong>文件保存中转</strong></div><span className="library-file-button-row" onKeyDownCapture={(event) => { if (event.key === 'Escape' && fileMenu) { event.preventDefault(); event.stopPropagation(); setFileMenu(false); event.currentTarget.querySelector<HTMLButtonElement>('[aria-label="更多文件工具"]')?.focus({ preventScroll: true }) } }}>
     <NativePopover data-dialog-escape="local" open={fileMenu} placement="bottom-end" role="menu" aria-label="文件工具" onBlur={(event) => { if (!event.currentTarget.parentElement?.contains(event.relatedTarget)) setFileMenu(false) }} anchor={<NativeIconButton icon={<NativeAssetIcon asset={moreAsset} size={18} />} label="更多文件工具" data-dialog-escape={fileMenu ? 'local' : undefined} aria-expanded={fileMenu} onClick={() => setFileMenu((value) => !value)} />}><NativeButton role="menuitem" data-dialog-autofocus onClick={() => { setFileTools((value) => !value); setFileMenu(false) }}>{fileTools ? '隐藏搜索与文件工具' : '显示搜索与文件工具'}</NativeButton></NativePopover><NativeIconButton icon={<NativeCloseIcon />} label="关闭文件保存中转" onClick={closeFiles} disabled={view.dialog.busy} />
   </span></> : undefined}>
-    <MaterialLibraryContents key={groupId} view={view} groups={groups} workspace={workspace} filesOpen={filesOpen} showFileTools={fileTools} onOpenFiles={() => { filesOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setFilesOpen(true) }} onOpenMaterials={closeFiles} />
+    <MaterialLibraryContents key={groupId} view={view} groups={groups} workspace={workspace} childrenBrowseCache={childrenBrowseCache} filesOpen={filesOpen} showFileTools={fileTools} onOpenFiles={() => { filesOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setFilesOpen(true) }} onOpenMaterials={closeFiles} />
   </MaterialLibraryDialog>
 }
 
 /** 文件视图单独挂载，旧素材分页、随机候选和列表状态不接收文件记录。 */
-function MaterialLibraryContents({ view, groups, workspace, filesOpen, showFileTools, onOpenFiles, onOpenMaterials }: { view: AppMaterialLibraryDialogView; groups: AppMaterialsRouteProps['overview']['groups']; workspace: AppMaterialsRouteProps['overview']; filesOpen: boolean; showFileTools: boolean; onOpenFiles: () => void; onOpenMaterials: () => void }) {
+function MaterialLibraryContents({ view, groups, workspace, childrenBrowseCache, filesOpen, showFileTools, onOpenFiles, onOpenMaterials }: { view: AppMaterialLibraryDialogView; groups: AppMaterialsRouteProps['overview']['groups']; workspace: AppMaterialsRouteProps['overview']; childrenBrowseCache: MaterialLibraryChildrenBrowseCache; filesOpen: boolean; showFileTools: boolean; onOpenFiles: () => void; onOpenMaterials: () => void }) {
   const pagination = view.list.pagination
   const groupId = view.composer.selectedGroupId
   return (
     <>
-      {!filesOpen && groupId !== null ? <Suspense fallback={null}><MaterialLibraryChildren groupId={groupId} workspace={workspace} onCloseContent={view.dialog.onClose} /></Suspense> : null}
+      {!filesOpen && groupId !== null ? <Suspense fallback={null}><MaterialLibraryChildren groupId={groupId} workspace={workspace} browseCache={childrenBrowseCache} onCloseContent={view.dialog.onClose} /></Suspense> : null}
       <MaterialComposerPanel {...view.composer} filesOpen={filesOpen} onOpenFiles={onOpenFiles} onOpenMaterials={onOpenMaterials} />
       {filesOpen && groupId !== null ? (
         <Suspense fallback={<div role="status">正在加载文件库…</div>}>

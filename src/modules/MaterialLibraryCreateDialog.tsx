@@ -52,7 +52,7 @@ export function MaterialLibraryCreateDialog({
     overlayClassName="workspace-form-dialog-overlay"
     label={title}
     title={title}
-    description={description}
+    aria-describedby={description ? `${nameHelpId}-description` : undefined}
     aria-busy={pending}
     data-dialog-busy={pending}
     onClose={onClose}
@@ -83,6 +83,8 @@ export function MaterialLibraryCreateDialog({
         />
         {nameHint ? <small className="helper-text" id={nameHelpId}>{nameHint}</small> : null}
       </label>
+      {/* 路径或说明可任意增长，随表单滚动，不占用固定标题栏。 */}
+      {description ? <div id={`${nameHelpId}-description`} className="helper-text" style={{ overflowWrap: 'anywhere' }}>{description}</div> : null}
       {children?.(fieldsDisabled)}
       {error ? <p className="helper-text" role="alert">{error}</p> : null}
     </div>

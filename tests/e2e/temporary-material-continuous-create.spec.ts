@@ -9,8 +9,13 @@ type Write = { groupId: number; requestId: string; entries: Array<{ clientId: st
 const saveDialog = (page: Page) => page.getByRole('dialog', { name: '保存临时素材到素材库', exact: true })
 const row = (page: Page, name: string) => saveDialog(page).getByRole('treeitem').filter({ has: page.getByText(name, { exact: true }) })
 
-async function fixture(page: Page, mode: Mode) {
+async function fixture(page: Page, mode: Mode, siblingCount = 0) {
   const state = await openCategories(page)
+  if (siblingCount) {
+    state.data.categories.push(...Array.from({ length: siblingCount }, (_, index) => ({ ...state.data.categories[0], id: 1000 + index, name: `已有目录 ${index + 1}`, parentId: 1, sortOrder: index + 2 })))
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await expect(page.locator('.material-category-outline')).toBeVisible()
+  }
   await page.evaluate(async (value) => {
     const { rememberMaterialLibraryMode } = await import('../../src/modules/materialLibraryModes.ts')
     rememberMaterialLibraryMode(value)
@@ -24,7 +29,8 @@ async function fixture(page: Page, mode: Mode) {
     const payload = route.request().postDataJSON() as CategoryCreate
     categoryCreates.push(payload)
     const id = 100 + categoryCreates.length
-    state.data.categories.push({ ...state.data.categories[0], ...payload, id, groupCount: 0, itemCount: 0 })
+    state.data.categories.push({ ...state.data.categories[0], ...payload, id, groupCount: 0, itemCount: 0,
+      sortOrder: Math.max(-1, ...state.data.categories.filter((category) => category.parentId === payload.parentId).map((category) => category.sortOrder)) + 1 })
     // 第二层回执成功、目录刷新失败；仍应能选择该层并继续创建。
     failNextRefresh = categoryCreates.length === 2
     await route.fulfill({ json: { message: '已创建', createdCategoryId: id, data: state.data } })
@@ -75,7 +81,8 @@ async function createPosition(page: Page, kind: '目录' | '素材库', name: st
   await expect(dialog.locator('[aria-selected="true"]')).toHaveCount(0)
   await expect(dialog.getByRole('button', { name: '保存', exact: true })).toBeDisabled()
   await expect(dialog.getByText('将 2 条素材永久保存，临时素材仍可继续使用。', { exact: true })).toBeVisible()
-  await expect(row(page, name)).toBeVisible()
+  // 不让 click 的自动滚动掩盖新节点尚未挂载或藏在视口外的问题。
+  await expect(row(page, name)).toBeInViewport()
   // 每次创建之后均由用户重新选中位置，不依赖自动选择或旧的目标 ID。
   await row(page, name).click()
   await expect(row(page, name)).toHaveAttribute('aria-selected', 'true')
@@ -115,4 +122,16 @@ test('creating a third directory reveals it after the selected parent ancestor w
   await createPosition(page, '目录', '连续目录第3层')
   expect(categoryCreates.map(({ parentId }) => parentId)).toEqual([1, 101, 102])
   expect(failedRefreshes()).toBe(1)
+})
+
+test('new positions remain visible in a windowed outline before selection and continuous creation', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  const { groupCreates, writes } = await fixture(page, 'mixed', 260)
+  await createPosition(page, '目录', '末尾新建目录')
+  await createPosition(page, '素材库', '末尾目录中的上级库')
+  await saveDialog(page).getByRole('button', { name: '保存', exact: true }).click()
+  await expect(saveDialog(page)).toHaveCount(0)
+  expect(groupCreates.at(-1)).toMatchObject({ name: '连续创建后的内容库', categoryId: 101, parentGroupId: 201 })
+  expect(writes).toHaveLength(1)
+  expect(writes[0].groupId).toBe(202)
 })

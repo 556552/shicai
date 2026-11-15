@@ -169,3 +169,96 @@ test('a mixed library keeps its material reachable in a short viewport with chil
   await lastChild.scrollIntoViewIfNeeded()
   await expect(lastChild).toBeInViewport()
 })
+
+test('narrow mixed-library navigation wraps long-path actions and resets only a new library body', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  const names = ['连续整理的混合父素材库', '第二层需要显示完整来源的混合素材库', '第三层继续新建的混合素材库', '下一层素材库']
+  const state = await openCategories(page, { groups: names.map((name, index) => ({
+    id: index + 1, name, categoryId: 1, parentGroupId: index ? index : null, contentMode: 'mixed' as const, itemCount: 1, moduleCount: index < names.length - 1 ? 1 : 0,
+  })) })
+  await page.route('**/api/save_app_settings', async (route) => {
+    const { settings } = route.request().postDataJSON() as { settings: Record<string, unknown> }
+    Object.assign(state.data.settings, settings)
+    if (typeof settings.defaultGroupId === 'number') {
+      state.data.activeGroupId = settings.defaultGroupId
+      state.data.items[0] = { ...state.data.items[0], groupId: settings.defaultGroupId, value: `${names[settings.defaultGroupId - 1]}的本库素材` }
+    }
+    await route.fulfill({ json: { message: '设置已保存', data: state.data } })
+  })
+  await page.route('**/api/load_material_page', (route) => route.fulfill({ json: { items: state.data.items, total: 1, limit: 60, offset: 0, hasMore: false } }))
+  await page.locator('[data-material-group-id="1"] .material-library-card-main').click()
+  const content = page.getByRole('dialog', { name: '素材库内容', exact: true })
+  const body = content.locator('.material-library-dialog-body')
+  const initialBody = await body.elementHandle()
+  for (const index of [1, 2]) {
+    await body.evaluate((element) => { element.scrollTop = 64 })
+    await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+    await content.getByRole('button', { name: `打开素材库 ${names[index]}`, exact: true }).click()
+    await expect(content.locator('.material-library-dialog-header strong')).toHaveText(names[index])
+    await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBe(0)
+    await expect(content.getByRole('button', { name: '返回父库', exact: true })).toBeInViewport()
+    await expect(content.getByRole('button', { name: '新建子素材库', exact: true })).toBeInViewport()
+    await expect(content.locator('.material-library-children > header strong')).toHaveAttribute('title', names.slice(0, index + 1).join(' › '))
+    const overflow = await content.locator('.material-library-children').evaluate((element) => {
+      const actions = element.querySelector<HTMLElement>('header > .material-library-view-toolbar')!
+      const style = getComputedStyle(element)
+      return { actions: actions.getBoundingClientRect().width - element.clientWidth + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight), section: element.scrollWidth - element.clientWidth }
+    })
+    expect(overflow.actions).toBeLessThanOrEqual(1)
+    expect(overflow.section).toBeLessThanOrEqual(1)
+    expect(await initialBody!.evaluate((element) => element === document.querySelector('.material-library-dialog-body'))).toBe(true)
+  }
+  // 同一个库内刷新设置不应归零，避免置顶后把用户拉回顶部。
+  await body.evaluate((element) => { element.scrollTop = 64 })
+  const scrollBeforePin = await body.evaluate((element) => element.scrollTop)
+  expect(scrollBeforePin).toBeGreaterThan(0)
+  await content.getByRole('button', { name: `置顶素材库 ${names[3]}`, exact: true }).click()
+  await expect(content.getByRole('button', { name: `取消置顶素材库 ${names[3]}`, exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBe(scrollBeforePin)
+  await content.getByRole('button', { name: '返回父库', exact: true }).click()
+  await expect(content.locator('.material-library-dialog-header strong')).toHaveText(names[1])
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBe(0)
+  await expect(content.getByRole('button', { name: '新建子素材库', exact: true })).toBeInViewport()
+})
+
+test('returning to a mixed parent preserves expanded children and its child-grid reading position', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  const state = await openCategories(page, { groups: [
+    { id: 1, name: '包含多页子库的父库', categoryId: 1, contentMode: 'mixed', itemCount: 1, moduleCount: 85 },
+    ...Array.from({ length: 85 }, (_, index) => ({ id: index + 2, name: `待整理子库 ${index + 1}`, categoryId: 1, parentGroupId: 1, contentMode: 'mixed' as const, itemCount: 1, moduleCount: index === 84 ? 1 : 0 })),
+    { id: 100, name: '末尾子库的下一层', categoryId: 1, parentGroupId: 86, contentMode: 'mixed', itemCount: 1 },
+  ] })
+  await page.route('**/api/save_app_settings', async (route) => {
+    const { settings } = route.request().postDataJSON() as { settings: Record<string, unknown> }
+    Object.assign(state.data.settings, settings)
+    if (typeof settings.defaultGroupId === 'number') {
+      state.data.activeGroupId = settings.defaultGroupId
+      state.data.items[0] = { ...state.data.items[0], groupId: settings.defaultGroupId }
+    }
+    await route.fulfill({ json: { message: '设置已保存', data: state.data } })
+  })
+  await page.route('**/api/load_material_page', (route) => route.fulfill({ json: { items: state.data.items, total: 1, limit: 60, offset: 0, hasMore: false } }))
+  await page.locator('[data-material-group-id="1"] .material-library-card-main').click()
+  const content = page.getByRole('dialog', { name: '素材库内容', exact: true })
+  const body = content.locator('.material-library-dialog-body')
+  const grid = content.getByRole('group', { name: '本库的子素材库', exact: true })
+  const lastChild = content.getByRole('button', { name: '打开素材库 待整理子库 85', exact: true })
+  await expect(lastChild).toHaveCount(0)
+  await content.getByRole('button', { name: '继续显示子素材库', exact: true }).click()
+  await expect(lastChild).toHaveCount(1)
+  await lastChild.scrollIntoViewIfNeeded()
+  await expect(lastChild).toBeInViewport()
+  const parentScroll = await grid.evaluate((element) => element.scrollTop)
+  expect(parentScroll).toBeGreaterThan(0)
+  await lastChild.click()
+  await expect(content.locator('.material-library-dialog-header strong')).toHaveText('待整理子库 85')
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBe(0)
+  await expect.poll(() => grid.evaluate((element) => element.scrollTop)).toBe(0)
+  await content.getByRole('button', { name: '返回父库', exact: true }).click()
+  await expect(content.locator('.material-library-dialog-header strong')).toHaveText('包含多页子库的父库')
+  await expect(lastChild).toHaveCount(1)
+  await expect(grid.locator('.material-library-card')).toHaveCount(85)
+  await expect.poll(() => grid.evaluate((element) => element.scrollTop)).toBe(parentScroll)
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBe(0)
+  await expect(content.getByRole('button', { name: '新建子素材库', exact: true })).toBeInViewport()
+})

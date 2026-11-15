@@ -25,6 +25,19 @@ describe('CategoryOutline', () => {
     expect(html).toContain('aria-selected="true"')
   })
 
+  it('mounts an offscreen reveal target without selecting it or expanding the entire tree', () => {
+    const large = Array.from({ length: 260 }, (_, index) => ({
+      key: `large-${index}`, parentKey: null, depth: 0, expanded: false, hasChildren: false, label: `分类 ${index}`,
+    }))
+    const props = { ariaLabel: '保存位置', treeOnly: true, nodes: large, selectedKey: null, onSelect: () => undefined, onToggle: () => undefined }
+    expect(renderToStaticMarkup(<CategoryOutline {...props} />)).not.toContain('分类 259')
+    const html = renderToStaticMarkup(<CategoryOutline {...props} revealKey="large-259" />)
+    expect(html).toContain('分类 259')
+    expect(html).not.toContain('aria-selected="true"')
+    expect(html).toContain('tabindex="-1" title="分类 259"')
+    expect((html.match(/role="treeitem"/g) ?? []).length).toBeLessThanOrEqual(120)
+  })
+
   it('hides every descendant of a collapsed branch without limiting data depth', () => {
     expect(visibleCategoryOutlineNodes(nodes).map((node) => node.key)).toEqual(['1', '4'])
   })

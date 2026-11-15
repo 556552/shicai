@@ -1,5 +1,5 @@
 import { Archive, Braces, Check, Copy, Download, GitMerge, Pencil, Pin, SlidersHorizontal, Star, Trash2 } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import materialNote from '../assets/dialogs/connection-note.svg'
 import { NativeAssetIcon, NativeCloseIcon } from '../ui/NativeAssetIcon'
 import type {
@@ -122,7 +122,12 @@ export function MaterialLibraryDialog({
 }: MaterialLibraryDialogProps) {
   const leaveWorkspaceChrome = useMobileTabBarLayout()
   const overlayRef = useRef<HTMLElement>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
   const dialogId = useId()
+  useLayoutEffect(() => {
+    // 新库从正文顶部开始；同库刷新与文件视图切换继续保留当前阅读位置。
+    bodyRef.current?.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+  }, [contentKey])
   const { closing, requestClose: dismiss } = useDismissTransition(!busy && closeBehavior === 'dismiss' ? onClose : undefined)
   const requestClose = useStableEvent(() => {
     if (busy || closing) return
@@ -172,7 +177,7 @@ export function MaterialLibraryDialog({
             </NativeButton>
             </>}
           </header>
-          <div className="material-library-dialog-body">{children}</div>
+          <div className="material-library-dialog-body" ref={bodyRef}>{children}</div>
         </div>
       </section>
     </DialogPortal>

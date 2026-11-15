@@ -31,6 +31,8 @@ export type CategoryOutlineProps = {
   /** 多选时由集合决定选中态，selectedKey 仍负责当前焦点和移动端位置。 */
   selectedKeys?: ReadonlySet<string>
   focusSelectedOnMount?: boolean
+  /** 树形视图显露新建节点，不改变选中或焦点；调用方负责展开祖先。 */
+  revealKey?: string | null
   onSelect: (key: string) => void
   onToggle: (key: string) => void
   onReorder?: CategoryOutlineReorder
@@ -49,6 +51,7 @@ export function CategoryOutline({
   selectedKey,
   selectedKeys,
   focusSelectedOnMount = false,
+  revealKey,
   onSelect,
   onToggle,
   onReorder,
@@ -62,6 +65,7 @@ export function CategoryOutline({
   const nodeByKey = useMemo(() => new Map(nodes.map((node) => [node.key, node])), [nodes])
   const siblingMetadata = useMemo(() => categoryOutlineSiblingMetadata(nodes), [nodes])
   const rowRefs = useRef(new Map<string, HTMLDivElement>())
+  const revealState = useRef({ key: revealKey, revealed: false })
   const [initialFocusKey] = useState(focusSelectedOnMount ? selectedKey : null)
   const typeaheadRef = useRef({ query: '', updatedAt: 0 })
   const [focusState, setFocusState] = useState({ key: selectedKey ?? visibleNodes[0]?.key ?? null, selectedKey })
@@ -93,6 +97,16 @@ export function CategoryOutline({
     // 重挂载只恢复键盘焦点，不驱动页面或目录再次滚动；方向键仍按需显露目标行。
     target?.focus({ preventScroll: true })
   }, [initialFocusKey, rootRef])
+
+  useLayoutEffect(() => {
+    if (revealState.current.key !== revealKey) revealState.current = { key: revealKey, revealed: false }
+    if (!revealKey || mobileLayout || revealState.current.revealed) return
+    const row = rowRefs.current.get(revealKey)
+    if (!row) return
+    // 等数据和展开状态到齐后仅显露一次，后续快照刷新不抢走用户的滚动位置。
+    row.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    revealState.current.revealed = true
+  }, [revealKey, visibleNodes, mobileLayout])
 
   const focusNode = (key: string | undefined) => {
     if (!key) return
@@ -232,7 +246,7 @@ export function CategoryOutline({
   const mobileParent = mobileParentKey ? nodeByKey.get(mobileParentKey) : undefined
   const mobileNodes = mobileLayout ? nodes.filter((node) => node.parentKey === mobileParentKey) : []
   // 程序定位、内联编辑与拖动源必须保留挂载，离屏窗口不抢走焦点或指针捕获。
-  const activeKeys = [focusedKey, selectedKey, draggingKey, ...nodes.filter((node) => Boolean(node.content)).map((node) => node.key)]
+  const activeKeys = [focusedKey, selectedKey, draggingKey, mobileLayout ? null : revealKey, ...nodes.filter((node) => Boolean(node.content)).map((node) => node.key)]
   return (
     <div
       className={nativeClassNames('category-outline', `category-outline-${density}`, className)}

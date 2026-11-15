@@ -35,10 +35,11 @@ const serverTests = [
   'server/runtime/material-archive-query.test.mjs',
 ]
 const browserCases = {
-  'tests/e2e/temporary-material-continuous-create.spec.ts': ['continuously create three directories', 'creating a third directory reveals'],
+  'tests/e2e/temporary-material-continuous-create.spec.ts': ['continuously create three directories', 'creating a third directory reveals', 'new positions remain visible'],
   'tests/e2e/simple-generation-save.spec.ts': ['nested directory and parent library', 'a committed', 'a lost library creation receipt', 'position receipt survives closing'],
+  'tests/e2e/material-library-long-path.spec.ts': ['long library paths keep temporary-save', 'long library paths keep child-library'],
   'tests/e2e/material-library-unified-view.spec.ts': ['module creation, rename'],
-  'tests/e2e/material-multilevel-management.spec.ts': ['mixed libraries retain own materials', 'switching an empty mixed library', 'creating a nested container', 'a mixed library keeps its material reachable'],
+  'tests/e2e/material-multilevel-management.spec.ts': ['mixed libraries retain own materials', 'switching an empty mixed library', 'creating a nested container', 'a mixed library keeps its material reachable', 'narrow mixed-library navigation', 'returning to a mixed parent preserves'],
   'tests/e2e/generator-multilevel.spec.ts': ['mixed libraries retain own content'],
   'tests/e2e/material-multilevel.spec.ts': ['temporary saving traverses twelve', 'an existing content-only library gains child capability', 'not resurrected'],
   'tests/e2e/generator-node-sources.spec.ts': [
