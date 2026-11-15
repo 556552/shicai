@@ -1,3 +1,5 @@
+import '../styles/apple-material-library-view.css'
+import { ArrowLeft, Plus } from 'lucide-react'
 import { NativeContextMenu } from '../ui/NativeContextMenu'
 import type { MaterialGroup } from './appSupport'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -38,15 +40,20 @@ export function MaterialLibraryChildren({ groupId, workspace, onCloseContent }: 
   const menuGroup = menu ? hierarchy.byId.get(menu.id) : undefined
   const containsChildren = canContainMaterialGroups(group)
   const path = hierarchy.pathIds(groupId).map((id) => hierarchy.byId.get(id)?.name).filter(Boolean).join(' › ')
-  return <section className="dialog-form-fields" aria-label="子素材库">
-    <div className="button-row">
-      {group.parentGroupId != null ? <NativeButton disabled={disabled} onClick={() => void workspace.onOpenGroup(group.parentGroupId!)}>返回父库</NativeButton> : null}
-      <strong title={path}>{path}</strong><small>{materialLibraryCountLabel(group)}</small>
-      <NativeButton disabled={disabled} onClick={() => setModeGroup(group)}>{containsChildren ? '素材库形式' : '启用子库'}</NativeButton>
-      {containsChildren ? <NativeButton disabled={disabled} onClick={() => { setMode(newMaterialLibraryMode()); setName(''); setCreating(true) }}>新建子素材库</NativeButton> : null}
-    </div>
+  return <section className="material-library-children" aria-label="子素材库">
+    <header className="material-library-view-toolbar">
+      <div className="material-library-card-copy" style={{ flex: '1 1 14rem' }}>
+        <strong title={path}>{group.parentGroupId == null && containsChildren ? '子素材库' : path}</strong>
+        <small>{materialLibraryCountLabel(group)}</small>
+      </div>
+      <div className="material-library-view-toolbar">
+        {group.parentGroupId != null ? <NativeButton className="native-action-button" leadingIcon={<ArrowLeft size={16} aria-hidden="true" />} disabled={disabled} onClick={() => void workspace.onOpenGroup(group.parentGroupId!)}>返回父库</NativeButton> : null}
+        <NativeButton className="native-action-button" disabled={disabled} onClick={() => setModeGroup(group)}>{containsChildren ? '素材库形式' : '启用子库'}</NativeButton>
+        {containsChildren ? <NativeButton className="native-action-button primary" leadingIcon={<Plus size={16} aria-hidden="true" />} disabled={disabled} onClick={() => { setMode(newMaterialLibraryMode()); setName(''); setCreating(true) }}>新建子素材库</NativeButton> : null}
+      </div>
+    </header>
     {containsChildren ? <>
-      <div className="material-library-grid" role="group" aria-label="本库的子素材库">
+      {children.length ? <div className="material-library-grid" role="group" aria-label="本库的子素材库">
         {children.slice(0, visibleCount).map((child) => <article className="material-library-card" key={child.id}>
           <MaterialLibraryCardButton group={child} locationLabel={path} aria-label={`打开素材库 ${child.name}`} disabled={disabled} onClick={(event) => void workspace.onOpenGroup(child.id, event)} />
           <MaterialLibraryCardActions group={child} disabled={disabled} pinned={workspace.pinnedGroupIds.includes(child.id)} onTogglePin={workspace.onTogglePinGroup} onOpenMenu={(event) => {
@@ -54,9 +61,8 @@ export function MaterialLibraryChildren({ groupId, workspace, onCloseContent }: 
             setMenu({ id: child.id, x: bounds.left, y: bounds.bottom })
           }} />
         </article>)}
-      </div>
-      {!children.length ? <p className="helper-text">暂无子素材库，可直接添加本库素材，或新建子素材库继续整理。</p> : null}
-      {visibleCount < children.length ? <NativeButton onClick={() => setVisibleCount((count) => count + workspace.pageSize)}>继续显示子素材库</NativeButton> : null}
+      </div> : <div className="helper-text">暂无子素材库，可直接添加本库素材，或新建子素材库继续整理。</div>}
+      {visibleCount < children.length ? <NativeButton className="native-action-button" onClick={() => setVisibleCount((count) => count + workspace.pageSize)}>继续显示子素材库</NativeButton> : null}
       <strong>本库素材</strong>
     </> : null}
     {creating ? <MaterialLibraryCreateDialog name={name} onNameChange={setName} busy={disabled} description={`保存到：${path}`} onClose={() => setCreating(false)} onCreate={(value) => workspace.onCreateGroup(value, hierarchy.categoryIdOf(groupId) ?? null, '', { contentMode: mode, parentGroupId: groupId, onCreated: (created) => { if (created.contentMode === 'modules') createdContainerId.current = created.id } })} submitLabel="创建并打开" beforeName={(locked) => <MaterialLibraryModeField value={mode} onChange={setMode} disabled={locked} remember />} /> : null}

@@ -1,22 +1,24 @@
 .material-library-grid {
   flex: 1 1 auto;
   min-height: 0;
-  display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
   /* 固定高度目录仍按内容撑开每行，说明和编辑控件不能被 auto 轨道压缩裁切。 */
   grid-auto-rows: max-content;
-  align-content: start;
-  gap: var(--apple-space-3);
   overflow-x: hidden;
   overflow-y: auto;
+}
+
+.material-library-grid,
+.material-library-card,
+.material-library-children {
+  display: grid;
+  gap: var(--apple-space-3);
 }
 
 .material-library-card {
   position: relative;
   min-width: 0;
   min-height: 110px;
-  display: grid;
-  gap: var(--apple-space-3);
   overflow: hidden;
   padding: var(--apple-space-4);
   border: 1px solid var(--apple-separator);
@@ -29,6 +31,19 @@
   border-color: var(--apple-selected);
   background: var(--apple-selection-soft);
 }
+
+/* 子库沿用目录卡片与工具栏；内容区自带边距，避免表单间距渗入浏览布局。 */
+.material-library-children {
+  padding: var(--apple-space-3);
+}
+
+.material-library-children > .material-library-grid {
+  max-height: 30dvh;
+}
+
+/* 子库、编辑区和素材列表可同时存在，矮窗口仍能滚到所有入口。 */
+.material-library-dialog-body:has(.material-library-children) { overflow: auto; }
+.material-library-children ~ .material-list { min-height: 14rem; }
 
 .material-library-card-main {
   min-width: 0;

@@ -147,3 +147,25 @@ for (const parentMode of ['modules', 'mixed'] as const) {
     expect(state.data.groups.find((group) => group.id === 11)?.parentGroupId).toBe(10)
   })
 }
+
+test('a mixed library keeps its material reachable in a short viewport with children and expanded input', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 520 })
+  await openCategories(page, { groups: [
+    { id: 1, name: '混合父库', categoryId: 1, contentMode: 'mixed', itemCount: 1, moduleCount: 12 },
+    ...Array.from({ length: 12 }, (_, index) => ({ id: index + 2, name: `子素材库 ${index + 1}`, categoryId: 1, parentGroupId: 1, contentMode: 'direct' as const, itemCount: 0, enabledCount: 0 })),
+  ] })
+  await page.locator('[data-material-group-id="1"] .material-library-card-main').click()
+  const content = page.getByRole('dialog', { name: '素材库内容', exact: true })
+  await expect(content.getByRole('button', { name: '新建子素材库', exact: true })).toBeVisible()
+  await content.locator('.material-add-disclosure > summary').click()
+  await expect(content.locator('.material-add-disclosure textarea').first()).toBeVisible()
+  const material = content.locator('.material-display-button').first()
+  await expect(material).toContainText('分类排序验收素材')
+  // 正文能滚动仍不足以保证可见：flex 列表不能被子库和展开录入区挤成零高。
+  expect((await content.locator('.material-list').boundingBox())?.height).toBeGreaterThan(0)
+  await material.scrollIntoViewIfNeeded()
+  await expect(material).toBeInViewport()
+  const lastChild = content.getByRole('button', { name: '打开素材库 子素材库 12', exact: true })
+  await lastChild.scrollIntoViewIfNeeded()
+  await expect(lastChild).toBeInViewport()
+})
