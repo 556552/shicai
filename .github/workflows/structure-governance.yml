@@ -11,8 +11,6 @@ on:
       - 'Dockerfile'
       - 'docker-compose.yml'
       - 'Caddyfile'
-      - 'README.md'
-      - 'docs/**'
       - 'package.json'
       - 'package-lock.json'
       - 'eslint.config.js'
@@ -32,8 +30,6 @@ on:
       - 'Dockerfile'
       - 'docker-compose.yml'
       - 'Caddyfile'
-      - 'README.md'
-      - 'docs/**'
       - 'package.json'
       - 'package-lock.json'
       - 'eslint.config.js'
@@ -43,9 +39,14 @@ on:
       - '.github/workflows/structure-governance.yml'
   workflow_dispatch:
 
+concurrency:
+  group: structure-governance-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   structure:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4

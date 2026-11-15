@@ -702,11 +702,14 @@ for (const pageCase of pages) {
 
     if (testInfo.project.name === 'chromium') {
       await expect(page.locator('.action-counter-widget').getByRole('button', { name: '增加点击计数，当前 0 次', exact: true })).toBeVisible()
-      await expect(page).toHaveScreenshot(`core-${pageCase.id}.png`, {
-        animations: 'disabled',
-        fullPage: true,
-        maxDiffPixelRatio: 0.01,
-      })
+      // 现有基线按 darwin 字体栅格化保存。Linux 上仍做无障碍和交互检查，像素比对留给手动 macOS 任务。
+      if (process.platform === 'darwin') {
+        await expect(page).toHaveScreenshot(`core-${pageCase.id}.png`, {
+          animations: 'disabled',
+          fullPage: true,
+          maxDiffPixelRatio: 0.01,
+        })
+      }
     }
   })
 }

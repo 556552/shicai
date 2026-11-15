@@ -2,13 +2,33 @@ name: Material Generation Contract
 
 on:
   pull_request:
+    paths:
+      - 'src/**'
+      - 'server/**'
+      - 'shared/**'
+      - 'tests/e2e/**'
+      - 'scripts/check-material-generation.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'playwright.config.ts'
+      - '.github/workflows/material-generation-contract.yml'
   push:
     branches: [main]
+    paths:
+      - 'src/**'
+      - 'server/**'
+      - 'shared/**'
+      - 'tests/e2e/**'
+      - 'scripts/check-material-generation.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'playwright.config.ts'
+      - '.github/workflows/material-generation-contract.yml'
   workflow_dispatch:
 
 concurrency:
   group: material-generation-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read

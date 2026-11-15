@@ -9,9 +9,14 @@ permissions:
   id-token: write
   attestations: write
 
+concurrency:
+  group: immutable-release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   signed-macos:
     runs-on: macos-latest
+    timeout-minutes: 120
     env:
       APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
       APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}

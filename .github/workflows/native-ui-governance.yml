@@ -36,9 +36,14 @@ on:
       - '.github/workflows/native-ui-governance.yml'
   workflow_dispatch:
 
+concurrency:
+  group: native-ui-governance-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   native-ui-contract:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -52,6 +57,7 @@ jobs:
 
   native-visual-acceptance:
     runs-on: ubuntu-latest
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -73,7 +79,10 @@ jobs:
   # 像素基线必须在与基线生成一致的平台上比对：{platform} 来自宿主 OS，
   # Linux 与 macOS 的字体栅格化不同，同一份基线跨平台比对必然误报。
   native-pixel-baseline:
+    # 像素基线文件名带 darwin。Linux 比对会误报，所以只在手动触发时跑 macOS。
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: macos-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4

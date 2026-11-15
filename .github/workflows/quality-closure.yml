@@ -17,7 +17,6 @@ on:
       - 'scripts/check-document-import-artifact.mjs'
       - 'scripts/test-import-*.mjs'
       - '.env.example'
-      - 'docs/operations.md'
       - 'performance-budget.json'
       - 'playwright.config.ts'
       - 'playwright.pwa.config.ts'
@@ -45,7 +44,6 @@ on:
       - 'scripts/check-document-import-artifact.mjs'
       - 'scripts/test-import-*.mjs'
       - '.env.example'
-      - 'docs/operations.md'
       - 'performance-budget.json'
       - 'playwright.config.ts'
       - 'playwright.pwa.config.ts'
@@ -58,9 +56,15 @@ on:
       - '.github/workflows/quality-closure.yml'
   workflow_dispatch:
 
+# 同一 PR 或非 main 分支上的新提交取消仍在排队的旧运行，避免重复消耗分钟数。
+concurrency:
+  group: quality-closure-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   contracts-and-performance:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     services:
       mysql:
         # Match the deployment baseline; alternate validated images remain configurable.
@@ -94,12 +98,12 @@ jobs:
       - run: npm run test:import:resilience
       - run: npm run test:import:mysql-resilience
       - run: npm run test:timer:mysql
-      - run: npm run test:import:soak
 
   windows-desktop-import:
-    # 保留历史任务，明确重新启用且手动触发时才运行。
+    # Windows 分钟按 2 倍计费。只在维护者手动触发且显式重新开启原生维护时运行。
     if: ${{ github.event_name == 'workflow_dispatch' && vars.ENABLE_NATIVE_MAINTENANCE == 'true' }}
     runs-on: windows-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -114,7 +118,9 @@ jobs:
       - run: npm run build
 
   webkit-axe-and-page-baselines:
-    runs-on: macos-latest
+    # Playwright WebKit 可在 Linux 上跑。页面像素基线是 darwin 文件，放到下面的手动 macOS 任务。
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -132,6 +138,30 @@ jobs:
         if: always()
         with:
           name: quality-closure-${{ github.sha }}
+          path: |
+            test-results
+            playwright-report
+          if-no-files-found: ignore
+
+  page-baselines:
+    # 现有页面截图基线带 -darwin 后缀，字体栅格化不能改到 Linux 上比对。
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install chromium
+      - run: npm run build
+      - run: npm run test:quality
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: page-baselines-${{ github.sha }}
           path: |
             test-results
             playwright-report

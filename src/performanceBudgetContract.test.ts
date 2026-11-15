@@ -11,9 +11,9 @@ describe('performance budget gate contract', () => {
     )
   })
 
-  it('runs document artifact checks when either direct configuration contract changes', () => {
-    for (const inputPath of ["'.env.example'", "'docs/operations.md'"]) {
-      expect(qualityWorkflowSource.split(inputPath)).toHaveLength(3)
-    }
+  it('runs document artifact checks when the env contract changes, not on docs-only edits', () => {
+    expect(qualityWorkflowSource.split("'.env.example'")).toHaveLength(3)
+    expect(qualityWorkflowSource).not.toContain("'docs/operations.md'")
+    expect(qualityWorkflowSource).toContain('timeout-minutes:')
   })
 })
