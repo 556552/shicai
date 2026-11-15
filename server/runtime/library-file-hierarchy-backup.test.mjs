@@ -20,9 +20,9 @@ async function setup(t) {
   const conn = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
   t.after(() => conn.end())
   await runSchemaMigrations(conn, SCHEMA_MIGRATIONS)
-  const insertGroup = async (name, parentId = null, mode = parentId == null ? 'modules' : 'direct') => Number((await conn.execute(
-    'INSERT INTO material_groups (name, parent_group_id, content_mode) VALUES (?, ?, ?)',
-    [name, parentId, mode],
+  const insertGroup = async (name, parentId = null, mode = parentId == null ? 'modules' : 'direct', categoryId = null) => Number((await conn.execute(
+    'INSERT INTO material_groups (name, parent_group_id, content_mode, category_id) VALUES (?, ?, ?, ?)',
+    [name, parentId, mode, categoryId],
   ))[0].insertId)
   const addFile = async (groupId, name) => {
     const storedPath = `uploads/library-files/${randomUUID()}/original.txt`
@@ -136,4 +136,44 @@ test('deep recycled file owner retains the actual ancestor deletion origin acros
   assert.equal(await restoreRecycleEntry(conn, 'material_group', restoredRoot), 3)
   const [[prior]] = await conn.execute('SELECT deleted_at FROM material_groups WHERE id = ?', [byName.get('之前独立删除').id])
   assert.ok(prior.deleted_at)
+})
+
+for (const assetMode of ['omit', 'base64']) test(`${assetMode} backup keeps same-named libraries and originals within their category paths`, async (t) => {
+  const { conn, insertGroup, addFile } = await setup(t)
+  const categoryIds = []
+  for (const directoryName of ['目录甲', '目录乙']) {
+    const [parent] = await conn.execute('INSERT INTO material_categories (name) VALUES (?)', [directoryName])
+    const [category] = await conn.execute('INSERT INTO material_categories (name, parent_id) VALUES (?, ?)', [`${directoryName}下级`, parent.insertId])
+    categoryIds.push(Number(category.insertId))
+  }
+  for (const [index, categoryId] of [...categoryIds, null].entries()) {
+    const root = await insertGroup('同名资料', null, 'mixed', categoryId)
+    const child = await insertGroup('同名资料', root)
+    for (const [level, groupId] of [['根', root], ['子', child]]) {
+      const label = `${index}-${level}`
+      await conn.execute('INSERT INTO material_items (group_id, value) VALUES (?, ?)', [groupId, label])
+      await addFile(groupId, `${label}.txt`)
+    }
+  }
+  const backup = await createBackupData(conn, { assetMode })
+  backup.groups.reverse()
+  backup.libraryFiles.groups.reverse()
+  await restoreBackupData(conn, backup)
+  const [rows] = await conn.query(`SELECT directory.name AS directory_name, category.name AS category_name,
+      g.name, g.parent_group_id, i.value, f.file_name, f.file_path
+    FROM material_groups g JOIN material_items i ON i.group_id = g.id
+    JOIN material_groups root ON root.id = COALESCE(g.parent_group_id, g.id)
+    LEFT JOIN material_categories category ON category.id = root.category_id
+    LEFT JOIN material_categories directory ON directory.id = category.parent_id
+    LEFT JOIN library_files f ON f.group_id = g.id ORDER BY i.value`)
+  assert.equal(rows.length, 6)
+  for (const row of rows) {
+    const [index, level] = row.value.split('-')
+    assert.equal(row.name, '同名资料')
+    assert.equal(row.directory_name, ['目录甲', '目录乙', null][Number(index)])
+    assert.equal(row.category_name, ['目录甲下级', '目录乙下级', null][Number(index)])
+    assert.equal(row.parent_group_id == null, level === '根')
+    assert.equal(row.file_name, `${row.value}.txt`)
+    assert.equal(await readFile(path.join(directory, row.file_path), 'utf8'), row.file_name)
+  }
 })

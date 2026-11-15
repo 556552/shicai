@@ -1,4 +1,4 @@
-import { addMaterialGroupHierarchy, repairSqliteMaterialGroupNames } from './material-hierarchy-schema.mjs'
+import { addMaterialGroupCategoryNameScope, addMaterialGroupHierarchy, repairSqliteMaterialGroupNames } from './material-hierarchy-schema.mjs'
 import { createPersonalKnowledgeSchema } from './personal-knowledge-schema.mjs'
 import { addHistorySequenceProjection } from './history-sequence.mjs'
 import { ensureDatabase as ensureDbSchema, withMigratedConnection, withMigratedReadConnection } from '../db/migrations.mjs'
@@ -4374,6 +4374,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v90-20261114-r1',
     implementationHash: 'a5ef12764aee406bf700bb1577c78b345c298137989c60fcd59c05e5fee43834',
     up: repairCategorySiblingUnique,
+  },
+  {
+    version: 91,
+    name: 'material_group_category_name_scope',
+    fingerprint: 'schema-v91-20261115-r1',
+    implementationHash: '2267bdbf61ce8b37ff9c3fb2aa6176c2c336edaec5897a505707af278182d275',
+    up: addMaterialGroupCategoryNameScope,
   },
 ].map((migration) => Object.freeze({
   ...migration,

@@ -20,7 +20,7 @@ export async function restoreBackupMaterials(conn, backup, {
   writtenPaths,
 }) {
   const fallback = new Date().toISOString().slice(0, 19).replace('T', ' ')
-  const usedNamesByParent = new Map()
+  const usedNamesByScope = new Map()
   const categoryKeyToId = new Map()
   const groupNameToId = new Map()
   const itemKeyToId = new Map()
@@ -72,13 +72,14 @@ export async function restoreBackupMaterials(conn, backup, {
   }
 
   for (const group of validateMaterialGroupBackupHierarchy(groups)) {
-    const parentKey = `${group.parentGroupBackupId ?? ''}`
-    const usedNames = usedNamesByParent.get(parentKey) ?? new Set(); usedNamesByParent.set(parentKey, usedNames)
     const parentGroupId = group.parentGroupBackupId == null ? null : groupNameToId.get(`${group.parentGroupBackupId}`)
+    const categoryId = categoryKeyToId.get(`${group.categoryBackupId ?? group.categoryName ?? ''}`.trim()) ?? null
+    // 按实际恢复位置去重，跨分类根库与不同父库内的同名子库保持原名。
+    const scope = JSON.stringify([parentGroupId, parentGroupId == null ? categoryId : null])
+    const usedNames = usedNamesByScope.get(scope) ?? new Set(); usedNamesByScope.set(scope, usedNames)
     const groupName = uniqueGroupName(group.name, usedNames)
     const displayConfig = normalizeGroupDisplayConfig(group.displayConfig)
     const fieldSchema = normalizeMaterialFieldSchema(group.fieldSchema)
-    const categoryId = categoryKeyToId.get(`${group.categoryBackupId ?? group.categoryName ?? ''}`.trim()) ?? null
     const [result] = await conn.execute(
       'INSERT INTO material_groups (name, description, category_id, content_mode, parent_group_id, sort_order, display_config_json, field_schema_json, archived, archived_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [

@@ -73,9 +73,28 @@ export async function loadBackupLibraryFileRows(conn) {
   const [resources] = await conn.query('SELECT * FROM library_file_resources ORDER BY file_id ASC, id ASC')
   const [groups] = await conn.query(`SELECT g.id, g.name, g.description, g.sort_order, g.display_config_json,
     g.field_schema_json, g.archived, g.archived_at, g.created_at, g.updated_at, g.deleted_at, g.deleted_by,
-    g.parent_group_id, g.content_mode, g.deleted_with_parent_id
+    g.category_id, g.parent_group_id, g.content_mode, g.deleted_with_parent_id
     FROM material_groups g WHERE g.id IN (${libraryFileOwnerGroupIdsSql}) ORDER BY g.id ASC`)
-  return { files, resources, groups }
+  const categoryPaths = groups.length ? await loadLibraryCategoryPaths(conn) : new Map()
+  return { files, resources, groups: groups.map(({ category_id: categoryId, ...group }) => ({ ...group, categoryPath: categoryPaths.get(categoryId == null ? null : Number(categoryId)) ?? [] })) }
+}
+
+/** 分类 ID 会在恢复后重建；完整名称路径用于匹配保留原件，不把跨目录同名库混为一库。 */
+async function loadLibraryCategoryPaths(conn) {
+  const [categories] = await conn.query('SELECT id, name, parent_id FROM material_categories')
+  const byId = new Map(categories.map((category) => [Number(category.id), category]))
+  const paths = new Map([[null, []]])
+  for (const category of categories) {
+    const names = [], seen = new Set()
+    let current = category
+    while (current) {
+      if (seen.has(Number(current.id))) throw new Error('素材分类父链存在循环，无法恢复文件归属')
+      seen.add(Number(current.id)); names.push(current.name)
+      current = current.parent_id == null ? null : byId.get(Number(current.parent_id))
+    }
+    paths.set(Number(category.id), names.reverse())
+  }
+  return paths
 }
 
 function libraryFileGroupManifest(group) {
@@ -308,45 +327,53 @@ export async function removeUnreferencedLibraryFilePaths(conn, paths, options = 
 
 export async function restoreLibraryFileRows(conn, prepared, groupKeyToId) {
   const fallback = new Date().toISOString().slice(0, 19).replace('T', ' ')
-  const [restoredGroups] = await conn.query('SELECT id, name, parent_group_id, content_mode, deleted_at, archived FROM material_groups ORDER BY id')
+  const [restoredGroups] = await conn.query('SELECT id, name, category_id, parent_group_id, content_mode, deleted_at, archived FROM material_groups ORDER BY id')
+  const categoryPaths = await loadLibraryCategoryPaths(conn)
+  const categoryIdsByPath = new Map([...categoryPaths].map(([id, names]) => [JSON.stringify(names), id]))
+  for (const group of restoredGroups) group.categoryPath = categoryPaths.get(group.category_id == null ? null : Number(group.category_id)) ?? []
   const groupsById = new Map(restoredGroups.map((group) => [Number(group.id), group]))
-  const ownerKey = (group, parentId) => JSON.stringify([parentId, group.name, group.content_mode ?? 'direct', Boolean(group.deleted_at), Boolean(group.archived)])
+  const ownerKey = (group, parentId) => JSON.stringify([parentId, parentId == null ? group.categoryPath ?? [] : null, group.name, group.content_mode ?? 'direct', Boolean(group.deleted_at), Boolean(group.archived)])
   const groupsByPath = new Map(restoredGroups.map((group) => [ownerKey(group, group.parent_group_id == null ? null : Number(group.parent_group_id)), group]))
-  const namesByParent = new Map()
+  const nameScope = (parentId, categoryId) => JSON.stringify([parentId, parentId == null ? categoryId : null])
+  const namesByScope = new Map()
   for (const group of restoredGroups) {
     const parentId = group.parent_group_id == null ? null : Number(group.parent_group_id)
-    const names = namesByParent.get(parentId) ?? new Set()
+    const scope = nameScope(parentId, group.category_id == null ? null : Number(group.category_id))
+    const names = namesByScope.get(scope) ?? new Set()
     names.add(group.name)
-    namesByParent.set(parentId, names)
+    namesByScope.set(scope, names)
   }
-  // 保留原件时旧 ID 属于目标数据集。先匹配父库，再在该父库内匹配名称及回收、归档状态。
+  // 保留原件时旧 ID 属于目标数据集。根库匹配分类路径，子库匹配父库，再核对名称与状态。
   const libraryGroupIds = new Map()
   for (const group of validateMaterialGroupBackupHierarchy(prepared.groups.map((group) => ({ ...group, contentMode: group.content_mode })))) {
     const key = group.backupId ?? `group-${group.id}`
     const parentId = group.parentGroupBackupId == null ? null : libraryGroupIds.get(group.parentGroupBackupId)
     if (parentId === undefined) throw new Error('文件备份素材库父级不存在')
+    const categoryId = parentId == null ? categoryIdsByPath.get(JSON.stringify(group.categoryPath ?? [])) ?? null : null
     const path = ownerKey(group, parentId)
     const candidate = prepared.preserveExisting ? groupsByPath.get(path)
       : groupsById.get(Number(groupKeyToId.get(key))) ?? (group.parentGroupBackupId === undefined ? groupsByPath.get(path) : undefined)
     if (candidate && candidate.name === group.name && Boolean(candidate.deleted_at) === Boolean(group.deleted_at)
       && Boolean(candidate.archived) === Boolean(group.archived)
       && (group.content_mode === undefined || candidate.content_mode === group.content_mode)
+      && (parentId != null || group.categoryPath === undefined || JSON.stringify(candidate.categoryPath) === JSON.stringify(group.categoryPath))
       && (group.parentGroupBackupId === undefined || (candidate.parent_group_id == null ? null : Number(candidate.parent_group_id)) === parentId)) {
       libraryGroupIds.set(key, Number(candidate.id))
       if (prepared.preserveExisting) groupsByPath.delete(path)
       continue
     }
     if (!prepared.preserveExisting && groupKeyToId.has(key)) throw new Error('文件备份素材库归属与素材清单不一致')
-    const usedNames = namesByParent.get(parentId) ?? new Set()
-    namesByParent.set(parentId, usedNames)
+    const scope = nameScope(parentId, categoryId)
+    const usedNames = namesByScope.get(scope) ?? new Set()
+    namesByScope.set(scope, usedNames)
     const name = usedNames.has(group.name) ? uniqueGroupName(group.name.slice(0, 110), usedNames) : uniqueGroupName(group.name, usedNames)
     const [result] = await conn.execute(`INSERT INTO material_groups
       (name, description, sort_order, display_config_json, field_schema_json, archived, archived_at, created_at, updated_at, deleted_at, deleted_by,
-       parent_group_id, content_mode, deleted_with_parent_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [name, normalizeMaterialGroupDescription(group.description) || null, group.sort_order ?? 0, group.display_config_json ?? null,
+       parent_group_id, content_mode, deleted_with_parent_id, category_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [name, normalizeMaterialGroupDescription(group.description) || null, group.sort_order ?? 0, group.display_config_json ?? null,
       group.field_schema_json ?? null, group.archived ? 1 : 0, dateTime(group.archived_at),
       dateTime(group.created_at) ?? fallback, dateTime(group.updated_at) ?? fallback,
-      dateTime(group.deleted_at), group.deleted_by ?? null, parentId, group.content_mode ?? 'direct', group.deletedWithParentBackupId == null ? null : libraryGroupIds.get(group.deletedWithParentBackupId)])
+      dateTime(group.deleted_at), group.deleted_by ?? null, parentId, group.content_mode ?? 'direct', group.deletedWithParentBackupId == null ? null : libraryGroupIds.get(group.deletedWithParentBackupId), categoryId])
     libraryGroupIds.set(key, Number(result.insertId))
   }
   for (const file of prepared.files) {

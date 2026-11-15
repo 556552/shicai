@@ -681,7 +681,7 @@ export function createMaterialsRepository(ctx) {
           const [result] = await conn.query(
             `UPDATE material_groups SET category_id = ? WHERE category_id IN (${placeholders}) AND deleted_at IS NULL`,
             [targetCategoryId, ...affectedCategoryIds],
-          )
+          ).catch((error) => { throw duplicateGroupNameError(error) })
           if (strategy === 'promote') {
             await conn.execute('UPDATE material_categories SET parent_id = ? WHERE parent_id = ?', [parentId, id])
             await conn.execute('DELETE FROM material_categories WHERE id = ?', [id])
@@ -747,7 +747,7 @@ export function createMaterialsRepository(ctx) {
           await conn.commit()
         } catch (error) {
           await conn.rollback()
-          throw error
+          throw duplicateGroupNameError(error)
         }
         return {
           message: categoryId === null

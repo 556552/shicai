@@ -142,7 +142,8 @@ export function createMaterialGroupHierarchyCommands(ctx) {
         if (!rows.length) throw new Error('素材库不存在')
         const source = rows[0]
         const parentId = source.parent_group_id == null ? null : Number(source.parent_group_id)
-        const [siblings] = await conn.execute('SELECT name FROM material_groups WHERE name_scope = ? AND deleted_at IS NULL', [parentId ?? 0])
+        // 根库只与同目录比较副本名称；子库只与同父库比较。
+        const [siblings] = await conn.execute('SELECT name FROM material_groups WHERE name_scope = ? AND name_category_scope = ? AND deleted_at IS NULL', [parentId ?? 0, parentId === null ? (source.category_id ?? 0) : 0])
         const names = new Set(siblings.map((row) => row.name))
         let name = `${payload.name ?? ''}`.trim(), index = 1
         if (!name) {

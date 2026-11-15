@@ -23,6 +23,21 @@ export async function addMaterialGroupHierarchy(conn) {
   })
 }
 
+/** 根库按直属分类隔离名称，子库仍只按父库隔离；生成列让移动、改名与恢复共用约束。 */
+export async function addMaterialGroupCategoryNameScope(conn) {
+  // 分类外键保留 ON DELETE SET NULL；MySQL 不允许该外键列作为 STORED 生成列的依赖。
+  await conn.query('ALTER TABLE material_groups ADD COLUMN name_category_scope BIGINT UNSIGNED GENERATED ALWAYS AS (CASE WHEN parent_group_id IS NULL THEN COALESCE(category_id, 0) ELSE 0 END) VIRTUAL').catch((error) => {
+    if (error?.code !== 'ER_DUP_FIELDNAME' && !/duplicate column/i.test(`${error?.message ?? ''}`)) throw error
+  })
+  // 先建立包含分类的新约束，再移除旧的根库全局约束；中断重试也不会出现无约束窗口。
+  await conn.query('ALTER TABLE material_groups ADD UNIQUE KEY uniq_material_group_location_name (name_scope, name_category_scope, active_name)').catch((error) => {
+    if (error?.code !== 'ER_DUP_KEYNAME') throw error
+  })
+  await conn.query('ALTER TABLE material_groups DROP INDEX uniq_material_group_scope_name').catch((error) => {
+    if (error?.code !== 'ER_CANT_DROP_FIELD_OR_KEY') throw error
+  })
+}
+
 /** 沿用既有 SQLite 兼容策略：表内 UNIQUE 自动索引不能 DROP，事务重建并保留外键目标。 */
 export async function repairSqliteMaterialGroupNames(conn) {
   const [schema] = await conn.query("SELECT type, name, sql FROM sqlite_master WHERE tbl_name = 'material_groups' AND sql IS NOT NULL")

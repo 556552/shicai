@@ -494,6 +494,8 @@ export async function restoreObjectVersionSnapshot(conn, version, snapshot, serv
     const current = groups[0]
     if (!current) throw new Error('素材库不存在')
     const parentId = Object.hasOwn(snapshot, 'parentGroupId') ? snapshot.parentGroupId : current.parent_group_id
+    const name = `${snapshot.name ?? ''}`.trim().slice(0, 120)
+    const categoryId = parentId == null ? (snapshot.categoryId ?? null) : null
     if (snapshot.contentMode && snapshot.contentMode !== current.content_mode) throw new Error('版本恢复不能隐式更改素材库形式')
     // 版本可能指向已删除的旧父库；在同一事务恢复目标祖先，后续冲突会整体回滚。
     if (!snapshot.deletedAt && parentId != null) await restoreMaterialGroupTree(conn, parentId)
@@ -507,8 +509,9 @@ export async function restoreObjectVersionSnapshot(conn, version, snapshot, serv
             .filter((group) => Number(group.id) !== targetId && group.deleted_at && Number(group.deleted_with_parent_id) === Number(current.deleted_with_parent_id))
             .map((group) => [Number(group.id), targetId]) })
         }
-        await conn.execute('UPDATE material_groups SET parent_group_id = ? WHERE id = ?', [parentId ?? null, targetId])
       }
+      // 尚在回收站时先写入历史名称和位置，避免按后来目录的名称约束误判恢复冲突。
+      await conn.execute('UPDATE material_groups SET name = ?, category_id = ?, parent_group_id = ? WHERE id = ?', [name, categoryId, parentId ?? null, targetId])
       await restoreMaterialGroupTree(conn, targetId)
     }
     // 旧版本没有说明字段，不让旧快照意外抹掉后来补充的说明。
@@ -519,10 +522,10 @@ export async function restoreObjectVersionSnapshot(conn, version, snapshot, serv
            deleted_at = ?, deleted_by = NULL
        WHERE id = ?`,
       [
-        `${snapshot.name ?? ''}`.trim().slice(0, 120),
+        name,
         snapshot.description !== undefined && snapshot.description !== null ? 1 : 0,
         normalizeMaterialGroupDescription(snapshot.description) || null,
-        parentId == null ? (snapshot.categoryId ?? null) : null,
+        categoryId,
         parentId ?? null,
         Number(snapshot.sortOrder ?? 0),
         snapshot.archived ? 1 : 0,

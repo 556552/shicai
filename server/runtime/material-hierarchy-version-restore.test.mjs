@@ -66,6 +66,37 @@ async function verifyRestore(conn, mode) {
   await assert.rejects(restore(conflicting), /UNIQUE|Duplicate|名称/)
   for (const id of [root, parent, target, child, conflict]) assert.ok((await row(id)).deleted_at)
   assert.equal(Number((await row(target)).deleted_with_parent_id), root)
+
+  // 快照恢复使用历史名称和目录；删除后当前位置的替代库不应阻止恢复。
+  const [oldCategory] = await conn.execute("INSERT INTO material_categories (name) VALUES ('历史所属目录')")
+  const [newCategory] = await conn.execute("INSERT INTO material_categories (name) VALUES ('后来所属目录')")
+  const historical = (await commands.create_group({ name: '历史素材库名', categoryId: oldCategory.insertId, contentMode: 'mixed' }, {})).groupId
+  const historicalChild = await create('历史素材库的子库', historical, 'direct')
+  const historicalSnapshot = await snapshot(historical)
+  await commands.move_material_group({ id: historical, categoryId: newCategory.insertId }, {})
+  await conn.execute("UPDATE material_groups SET name = '后来素材库名' WHERE id = ?", [historical])
+  await commands.delete_group({ id: historical }, {})
+  const replacements = []
+  for (const categoryId of [oldCategory.insertId, newCategory.insertId]) {
+    replacements.push((await commands.create_group({ name: '后来素材库名', categoryId }, {})).groupId)
+  }
+  await restore(historicalSnapshot)
+  assert.equal((await row(historical)).name, '历史素材库名')
+  assert.equal(Number((await row(historical)).category_id), Number(oldCategory.insertId))
+  assert.equal((await row(historical)).deleted_at, null)
+  assert.equal((await row(historicalChild)).deleted_at, null)
+  for (const id of replacements) assert.equal((await row(id)).deleted_at, null)
+
+  // 目标历史位置确实有同名库时，预写的名称、目录和子树恢复仍整体回滚。
+  await commands.move_material_group({ id: historical, categoryId: newCategory.insertId }, {})
+  await conn.execute("UPDATE material_groups SET name = '失败前素材库名' WHERE id = ?", [historical])
+  await commands.delete_group({ id: historical }, {})
+  await commands.create_group({ name: '历史素材库名', categoryId: oldCategory.insertId }, {})
+  await assert.rejects(restore(historicalSnapshot), /UNIQUE|Duplicate|名称/)
+  assert.equal((await row(historical)).name, '失败前素材库名')
+  assert.equal(Number((await row(historical)).category_id), Number(newCategory.insertId))
+  for (const id of [historical, historicalChild]) assert.ok((await row(id)).deleted_at)
+  assert.equal(Number((await row(historicalChild)).deleted_with_parent_id), historical)
 }
 
 for (const mode of ['modules', 'mixed']) test(`version recovery restores the snapshot ancestor chain and rolls back conflicts under ${mode}`, async () => {

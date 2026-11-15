@@ -25,6 +25,7 @@ const unitTests = [
 const serverTests = [
   'server/runtime/material-hierarchy-generation.test.mjs',
   'server/runtime/material-hierarchy.test.mjs',
+  'server/runtime/material-group-name-scope.test.mjs',
   'server/runtime/material-hierarchy-undo.test.mjs',
   'server/runtime/material-hierarchy-version-restore.test.mjs',
   'server/runtime/material-hierarchy-concurrency.test.mjs',
