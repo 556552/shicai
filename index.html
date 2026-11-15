@@ -10,7 +10,7 @@
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1f1f1f" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="蓍蔡" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!-- 主屏幕网页由系统管理状态栏，避免已弃用的 black-translucent 在新版 iOS 中造成视口偏移。 -->
     <title>蓍蔡</title>
     <script>
       // 主题的真相源是服务端设置，要等一次请求才到；没有这段脚本，存了深色偏好的用户

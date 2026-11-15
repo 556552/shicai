@@ -195,14 +195,9 @@
     scroll-padding-bottom: var(--apple-space-4-5);
   }
 
+  /* 移动端把底部空间留给内容与导航；桌面备案栏沿用全局样式。 */
   .ambient-workbench .site-compliance-footer {
-    min-height: 28px;
-    padding:
-      var(--apple-space-1)
-      calc(var(--apple-space-2-5) + env(safe-area-inset-right))
-      var(--apple-space-1)
-      calc(var(--apple-space-2-5) + env(safe-area-inset-left));
-    font-size: var(--apple-type-caption-2);
+    display: none;
   }
 
   .ambient-workbench :is(.group-panel, .material-panel, .side-panel) {

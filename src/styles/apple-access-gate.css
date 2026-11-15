@@ -149,6 +149,11 @@ button, input { font: inherit; }
   .access-gate-poem p, .access-gate-poem strong { font-size: var(--apple-type-form-mobile, 1rem); line-height: var(--apple-leading-body, 1.5); }
 }
 
+/* 登录壳独立加载样式，备案显隐与业务壳使用相同的手机竖屏/横屏断点。 */
+@media (max-width: 780px), (max-width: 920px) and (max-height: 520px) {
+  .access-gate-shell .access-gate-compliance { display: none; }
+}
+
 @media (max-width: 780px) {
   .access-gate-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .access-gate-story { padding: max(var(--apple-space-7, 28px), env(safe-area-inset-top, 0px)) max(var(--apple-space-6, 24px), env(safe-area-inset-right, 0px)) 0 max(var(--apple-space-6, 24px), env(safe-area-inset-left, 0px)); background: transparent; }
