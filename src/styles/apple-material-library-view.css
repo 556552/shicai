@@ -37,9 +37,21 @@
   padding: var(--apple-space-3);
 }
 
+/* 子库随数量填满当前行；名称与操作横排，窄屏大字再自然换行。 */
 .material-library-children > .material-library-grid {
   max-height: 30dvh;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
 }
+
+.material-library-children .material-library-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: 0;
+  padding: var(--apple-space-2) var(--apple-space-3);
+}
+
+.material-library-children .material-library-card-main { flex: 1 1 10rem; }
 
 /* 子库、编辑区和素材列表可同时存在，矮窗口仍能滚到所有入口。 */
 .material-library-dialog-body:has(.material-library-children) { overflow: auto; }

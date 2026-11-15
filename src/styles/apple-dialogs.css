@@ -1150,7 +1150,7 @@
   }
 
   .material-library-dialog .material-add-disclosure[open] > .bulk-area {
-    padding: var(--apple-space-3) 0 var(--apple-space-8);
+    padding: var(--apple-space-3) 0;
     background: transparent;
     gap: var(--apple-space-3);
     scrollbar-gutter: auto;
@@ -1161,13 +1161,8 @@
   .material-library-dialog .material-input-tabs > button > svg,
   .material-library-dialog .bulk-area > .toolbar.split .button-row > button > :is(svg, .native-button-icon) { display: none; }
   .material-library-dialog .bulk-area > textarea { height: 100px; min-height: 100px; padding: var(--apple-space-3); border-radius: var(--apple-radius-panel); }
-  .material-library-dialog .bulk-area > .toolbar.split { margin-top: var(--apple-space-8); padding: 0; min-height: 36px; }
-  .material-library-dialog .bulk-area > .toolbar.split > .button-row:first-child { gap: var(--apple-space-4-5); }
-  .material-library-dialog .bulk-area > .toolbar.split .native-checkbox { padding-left: var(--apple-space-2); gap: var(--apple-space-3); }
-  .material-library-dialog .bulk-area > .toolbar.split > .button-row:first-child > button { width: 120px; }
-  .material-library-dialog .bulk-area > .toolbar.split > .button-row:last-child { gap: var(--apple-space-2-5); }
-  .material-library-dialog .bulk-area > .toolbar.split > .button-row:last-child > button { width: 100px; }
-  .material-library-dialog .bulk-area > .toolbar.split > .button-row:last-child > .native-button-primary { width: 120px; }
+  /* 录入区只用网格间距，工具栏沿用公共控件宽度与间距。 */
+  .material-library-dialog .bulk-area > .toolbar.split { padding: 0; min-height: 36px; }
 
   .material-library-dialog-body > .list-tools {
     margin: var(--apple-space-3) var(--apple-space-3) 0;
