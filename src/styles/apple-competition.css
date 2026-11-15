@@ -86,7 +86,8 @@
 .competition-history-list { padding: 0; margin: 0; list-style: none; }
 .competition-history-list > li { display: flex; align-items: flex-start; gap: var(--apple-space-3); padding: var(--apple-space-3) var(--apple-space-3-5) var(--apple-space-3) 0; border-bottom: 1px solid var(--apple-separator); }
 .competition-history-open { display: grid; flex: 1; gap: var(--apple-space-1); padding: 0; border: 0; background: transparent; color: var(--apple-text); text-align: left; }
-.competition-history-open strong { font: var(--apple-weight-medium) var(--apple-type-section)/var(--apple-leading-form) var(--apple-font); }
+/* 长考试名称完整换行，不穿过同行的删除确认区。 */
+.competition-history-open strong { overflow-wrap: anywhere; font: var(--apple-weight-medium) var(--apple-type-section)/var(--apple-leading-form) var(--apple-font); }
 .competition-history-open span { color: var(--apple-text-secondary); font: var(--apple-type-caption)/var(--apple-leading-caption) var(--apple-font); }
 .competition-history-open time { display: block; }
 .competition-history-list > li:first-child { padding-top: 0; }

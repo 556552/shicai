@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test'
 import { mockFeedbackApp } from './feedback-fixture'
 
-for (const width of [1440, 320]) {
+for (const [width, height] of [[1440, 1000], [320, 1000], [667, 375], [844, 390]]) {
   test(`release settings keep complete diagnostics and usable policies at ${width}px`, async ({ context, page }, info) => {
-    await page.setViewportSize({ width, height: 1000 })
+    await page.setViewportSize({ width, height })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await mockFeedbackApp(context)
     // 高级设置同时读取其他列表，隔离桩返回各自协议中的空数组。
@@ -35,7 +35,7 @@ for (const width of [1440, 320]) {
     })
     await page.goto('/')
     await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 20000 })
-    if (width < 500) {
+    if (width <= 1024) {
       await page.locator('.mobile-nav').getByRole('button', { name: '更多', exact: true }).click()
       await page.getByRole('dialog', { name: '更多', exact: true }).getByRole('button', { name: /^设置/ }).click()
     } else await page.getByLabel('打开设置', { exact: true }).click()
@@ -51,6 +51,8 @@ for (const width of [1440, 320]) {
       await page.evaluate(({ fontSize, theme }) => { document.documentElement.style.fontSize = `${fontSize}px`; document.documentElement.dataset.theme = theme }, { fontSize, theme })
       await expect.poll(() => card.evaluate(element => {
         const overflow = [...element.querySelectorAll('.release-center-summary > div, .release-center-summary strong, .release-notes, .release-preflight, .release-preflight-list > div, .release-center-message')].filter(node => node.scrollWidth > node.clientWidth + 1)
+        // 同时检查父卡片，避免内部列整体撑宽时各子项仍误报为未溢出。
+        if (element.scrollWidth > element.clientWidth + 1) overflow.push(element)
         return overflow.map(node => node.className || node.tagName)
       })).toEqual([])
       await card.scrollIntoViewIfNeeded()

@@ -771,7 +771,7 @@
   justify-content: flex-end;
 }
 
-.learning-method-editor p, .learning-method-card p, .learning-session article h2, .learning-skill-states article p { overflow-wrap: anywhere; }
+.learning-method-editor p, .learning-method-card p, .learning-session article h2, .learning-skill-states article :is(strong, p) { overflow-wrap: anywhere; }
 
 @media (max-width: 760px) {
   .learning-workspace {

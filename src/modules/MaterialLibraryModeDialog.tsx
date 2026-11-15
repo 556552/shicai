@@ -1,6 +1,6 @@
 import { BackendResponseError } from '../backend'
 import { offlineQueueScope, OFFLINE_QUEUE_SCOPE_CHANGED_EVENT } from './offlineQueueScope'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { DialogPortal, NativeButton, NativeDialog } from '../ui/native'
 import { randomId, type MaterialGroup } from './appSupport'
 import { MaterialLibraryModeField } from './MaterialLibraryModeField'
@@ -10,6 +10,7 @@ import type { MaterialLibraryMode, MaterialLibraryModeChange } from './materialL
 export function MaterialLibraryModeDialog({ group, onChange, onClose, initialMode, disabled }: {
   group: MaterialGroup; onChange: MaterialLibraryModeChange; onClose: () => void; initialMode?: MaterialLibraryMode; disabled?: boolean
 }) {
+  const descriptionId = useId()
   const [scope] = useState(offlineQueueScope)
   const [mode, setMode] = useState<MaterialLibraryMode>(initialMode ?? group.contentMode ?? 'direct')
   const [request, setRequest] = useState<{ id: string; mode: MaterialLibraryMode; expected: MaterialLibraryMode } | null>(null)
@@ -35,10 +36,12 @@ export function MaterialLibraryModeDialog({ group, onChange, onClose, initialMod
     }
     finally { pending.current = false; setBusy(false) }
   }
-  return <DialogPortal><NativeDialog className="workspace-form-dialog" label="素材库形式" title="素材库形式" description={group.name} onClose={onClose} data-dialog-busy={busy} footer={<>
+  return <DialogPortal><NativeDialog className="workspace-form-dialog" label="素材库形式" title="素材库形式" aria-describedby={descriptionId} onClose={onClose} data-dialog-busy={busy} footer={<>
     <NativeButton onClick={onClose} disabled={busy}>取消</NativeButton><NativeButton variant="primary" busy={busy} disabled={disabled || !request && mode === (group.contentMode ?? 'direct')} onClick={() => void save()}>{request ? '重试保存' : '保存形式'}</NativeButton>
   </>}><div className="dialog-form-fields">
     <MaterialLibraryModeField value={mode} onChange={setMode} disabled={disabled || busy || request !== null} />
+    {/* 长名称随正文滚动，固定头尾为操作保留空间。 */}
+    <p className="helper-text" id={descriptionId} style={{ overflowWrap: 'anywhere' }}>{group.name}</p>
     <p className="helper-text">启用更多能力会保留原有内容。关闭素材或子库能力前，需要先处理对应内容；系统不会自动删除或搬移。</p>
     {error ? <p role="alert">{error}</p> : null}
   </div></NativeDialog></DialogPortal>

@@ -1,6 +1,6 @@
-/* 剪贴板保存弹窗按需载入，外层块列表与块内正文分别滚动。 */
+/* 剪贴板保存弹窗按需载入；长来源就地换行，外层块列表与块内正文分别滚动。 */
 /* 设计使用普通 16px 圆弧，局部保留两种浏览器一致的外形。 */
-.clipboard-save-dialog { corner-shape: round; line-height: var(--apple-leading-form); width: 1240px; max-width: 100%; height: auto; max-height: min(900px, calc(100dvh - 40px)); }
+.clipboard-save-dialog { overflow-wrap: anywhere; corner-shape: round; line-height: var(--apple-leading-form); width: 1240px; max-width: 100%; height: auto; max-height: min(900px, calc(100dvh - 40px)); }
 .clipboard-save-dialog > .native-dialog-body { display: flex; flex-direction: column; overflow: hidden; padding: var(--apple-space-4); gap: var(--apple-space-3); }
 .clipboard-save-dialog > .native-dialog-header { flex: 0 0 83px; padding: var(--apple-space-4); background: var(--apple-surface); }
 .clipboard-save-dialog .native-dialog-title { font: var(--apple-weight-medium) var(--apple-type-title-2)/var(--apple-leading-section) var(--apple-font); }
@@ -12,9 +12,9 @@
 /* 分段随字号与换行增高，保留默认轨道高度及公共触控尺寸。 */
 .clipboard-view-tabs { flex: 0 0 auto; min-height: 38px; }
 .clipboard-view-tabs .native-segmented-option { padding: 0 var(--apple-space-3); }
-.clipboard-help, .clipboard-warning { margin: 0; font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); overflow-wrap: anywhere; }
+.clipboard-help, .clipboard-warning { margin: 0; font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
 .clipboard-help { color: var(--apple-text-secondary); }
-.clipboard-notice, .clipboard-save-summary { margin: 0; padding: var(--apple-space-2-5); background: var(--semantic-canvas-raised); border-radius: var(--apple-radius-control); font: var(--apple-weight-regular) var(--apple-type-caption)/var(--apple-leading-caption) var(--apple-font); overflow-wrap: anywhere; color: var(--apple-text-secondary); }
+.clipboard-notice, .clipboard-save-summary { margin: 0; padding: var(--apple-space-2-5); background: var(--semantic-canvas-raised); border-radius: var(--apple-radius-control); font: var(--apple-weight-regular) var(--apple-type-caption)/var(--apple-leading-caption) var(--apple-font); color: var(--apple-text-secondary); }
 .clipboard-conflict { display: contents; }
 .clipboard-block-list { flex: 1; min-height: 100px; overflow-y: auto; }
 .clipboard-content-block { margin-bottom: var(--apple-space-3); position: relative; }
@@ -27,13 +27,13 @@
 .clipboard-block-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--apple-space-1-5); margin: var(--apple-space-1) 0 var(--apple-space-3); color: var(--apple-text-secondary); }
 .clipboard-block-body { --apple-reader-leading: var(--apple-leading-form); max-height: 280px; overflow: auto; }
 .clipboard-block-editor { min-height: 36px; max-height: 280px; resize: vertical; padding: var(--apple-space-1-5) var(--apple-space-2); }
-.clipboard-original-text { font: inherit; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
+.clipboard-original-text { font: inherit; margin: 0; white-space: pre-wrap; tab-size: 4; }
 .clipboard-block-images, .clipboard-block-fields { padding: var(--apple-space-2) var(--apple-space-3); border-top: 1px solid var(--apple-separator); }
 .clipboard-block-images figure { margin: 0; width: 120px; }
 .clipboard-block-images img { width: 120px; height: 88px; object-fit: contain; border-radius: var(--apple-radius-inner); background: var(--apple-surface-secondary); }
 .clipboard-block-images figcaption { font-size: var(--apple-type-caption); color: var(--apple-text-secondary); }
 .clipboard-content-block > .clipboard-warning, .clipboard-content-block > .clipboard-help { margin: var(--apple-space-2) var(--apple-space-3); }
-.clipboard-block-fields > summary { cursor: pointer; font-size: var(--apple-type-caption); color: var(--apple-text-secondary); overflow-wrap: anywhere; }
+.clipboard-block-fields > summary { cursor: pointer; font-size: var(--apple-type-caption); color: var(--apple-text-secondary); }
 .clipboard-block-fields fieldset { min-width: 0; border: 0; padding: var(--apple-space-2-5) 0 0; margin: 0; }
 .clipboard-empty { place-items: stretch; text-align: left; }
 .clipboard-save-options { overflow-y: auto; }
@@ -53,7 +53,7 @@
 .clipboard-save-footer > .quiet { min-width: 164px; }
 .clipboard-save-options .native-search-input { height: calc(var(--apple-control-height) - 2px); }
 /* 历史按内容收紧、不透出背景；列表保留高度上限，视口不足时由浮层滚动。 */
-.clipboard-history-popover > .native-popover { background: var(--apple-surface); -webkit-backdrop-filter: none; backdrop-filter: none; corner-shape: round; width: 620px; max-width: calc(100vw - 32px); padding: 0; border-radius: var(--apple-radius-card); }
+.clipboard-history-popover > .native-popover { overflow-wrap: anywhere; background: var(--apple-surface); -webkit-backdrop-filter: none; backdrop-filter: none; corner-shape: round; width: 620px; max-width: calc(100vw - 32px); padding: 0; border-radius: var(--apple-radius-card); }
 .clipboard-history-picker { display: flex; flex-direction: column; max-height: 440px; }
 .clipboard-history-heading, .clipboard-history-footer { justify-content: space-between; padding: var(--apple-space-2-5) var(--apple-space-3); }
 .clipboard-history-picker > .clipboard-help { padding: 0 var(--apple-space-3) var(--apple-space-2); }
@@ -70,7 +70,7 @@
 .clipboard-history-cleanup small { font-size: var(--apple-type-caption); color: var(--apple-text-secondary); }
 .clipboard-history-row strong { font-size: var(--apple-type-callout); }
 .clipboard-block-images figcaption, .clipboard-history-row strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.clipboard-history-excerpt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--apple-text-secondary); font-size: var(--apple-type-caption); overflow-wrap: anywhere; }
+.clipboard-history-excerpt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--apple-text-secondary); font-size: var(--apple-type-caption); }
 /* 来源与处理状态包含中文，沿用可读的说明字号。 */
 .clipboard-history-row small { color: var(--apple-text-secondary); font-size: var(--apple-type-caption); }
 .clipboard-history-footer { border-top: 1px solid var(--apple-separator); }

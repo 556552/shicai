@@ -101,6 +101,9 @@
   min-width: 0;
 }
 
+/* 自然行高保留长语录操作。 */
+.quote-item-list { grid-auto-rows: max-content; }
+
 .quote-item-row {
   min-width: 0;
   min-height: 68px;
@@ -112,8 +115,6 @@
   border: 0;
   border-radius: var(--apple-radius-control);
   background: var(--apple-surface-solid);
-  content-visibility: auto;
-  contain-intrinsic-size: 72px;
 }
 
 .quote-item-row .native-switch-control {
@@ -245,13 +246,15 @@
   gap: var(--apple-space-2);
 }
 
-/* 默认保留 104px 行高，按文字与操作增高并测量回填；滚动由占位管理，避免浏览器再调整锚点。 */
+/* 虚拟行保留跳绘与测高，短列表按实际内容排版。 */
 .quote-item-list.virtualized {
   overflow-anchor: none;
   --quote-row-content: calc(3 * var(--apple-leading-caption) + var(--apple-space-1));
   --quote-row-actions: 0px;
 }
 .quote-item-list.virtualized .quote-item-row {
+  content-visibility: auto;
+  contain-intrinsic-size: 72px;
   height: max(104px, calc(var(--quote-row-content) + var(--quote-row-actions) + 2 * var(--apple-space-2-5)));
   min-height: 104px;
   overflow: hidden;

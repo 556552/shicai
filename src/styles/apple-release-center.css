@@ -1,4 +1,7 @@
+/* 长版本号与诊断在卡片内完整换行。 */
 .release-center-card {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: var(--apple-space-4-5);
 }
 
@@ -36,7 +39,6 @@
   font-size: var(--apple-type-caption);
 }
 
-/* 长预发布版本号和检查时间完整换行，不能只在摘要卡里裁掉尾部。 */
 .release-center-summary strong {
   overflow-wrap: anywhere;
   font-size: var(--apple-type-statistic);

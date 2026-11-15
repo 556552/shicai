@@ -1,9 +1,9 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { mockFeedbackApp } from './feedback-fixture'
 
-async function openReviewQueue(context: BrowserContext, page: Page, count: number, longContent = false) {
+async function openReviewQueue(context: BrowserContext, page: Page, count: number, longContent = false, sourceLabel = '') {
   const reviews = Array.from({ length: count }, (_, index) => ({
-    id: index + 1, planId: index + 1, historyId: index + 1, front: `复习卡片 ${index + 1}`,
+    id: index + 1, planId: index + 1, historyId: index + 1, sourceLabel, front: `复习卡片 ${index + 1}`,
     intervalLabel: '一天', effectiveDueAt: '2026-11-04 10:00:00', reviewCount: 0, status: 'pending',
     memoryState: 'learning', retrievability: 80, difficulty: 2, stabilityDays: 1, lapseCount: 0,
     note: longContent && index % 2 ? '不同长度的复习备注，验证卡片自然换行。'.repeat(4) : '',
@@ -164,8 +164,11 @@ test('review dialog headers and final actions remain readable with large text in
   try {
     const page = await context.newPage()
     await page.route('**/api/load_config_templates', route => route.fulfill({ json: [] }))
-    await openReviewQueue(context, page, 1)
-    await context.route('**/api/load_memory_timeline', route => route.fulfill({ json: [{ id: 1, planId: 1, stage: 1, status: 'pending', intervalLabel: '一天', effectiveDueAt: '2026-11-16 19:00', rating: null, sourceLabel: '团队学习资料 · 核心知识复习' }] }))
+    const sourceLabel = '项目产品规范与客户反馈整理：移动端交互、无障碍阅读与多语言内容处理的实施说明（团队知识资料第六版，包含导入规范、历史版本与验收记录）'
+    const answer = '长答案需完整阅读后再评级。'.repeat(80) + '【答案结束】'
+    await openReviewQueue(context, page, 1, false, sourceLabel)
+    await context.route('**/api/load_memory_card_detail', route => route.fulfill({ json: { cardId: 1, front: sourceLabel, answer, hint: '', explanation: answer, assets: [], payload: null } }))
+    await context.route('**/api/load_memory_timeline', route => route.fulfill({ json: [{ id: 1, planId: 1, stage: 1, status: 'pending', intervalLabel: '一天', effectiveDueAt: '2026-11-16 19:00', rating: null, sourceLabel }] }))
     for (const timeline of [true, false]) {
       await page.getByRole('button', { name: timeline ? '查看完整复习时间轴' : '开始主动回忆', exact: true }).first().click()
       const dialog = page.getByRole('dialog', { name: timeline ? '完整复习时间轴' : '主动回忆', exact: true })
@@ -190,6 +193,17 @@ test('review dialog headers and final actions remain readable with large text in
         await finalAction.scrollIntoViewIfNeeded()
         await expect(finalAction).toBeInViewport({ ratio: 1 })
         await finalAction.click({ trial: true })
+      }
+      if (!timeline) {
+        // 合法长来源名不挤掉正文；答案末尾和最终评级都能滚动到达。
+        await page.setViewportSize({ width: 320, height: 844 })
+        await dialog.getByRole('button', { name: '显示内容', exact: true }).click()
+        await expect(dialog.locator('.memory-card-answer p')).toHaveText(answer)
+        const lastRating = dialog.getByRole('button', { name: '已掌握 移出计划', exact: true })
+        await lastRating.scrollIntoViewIfNeeded()
+        await expect(lastRating).toBeInViewport({ ratio: 1 })
+        await lastRating.click({ trial: true })
+        await page.screenshot({ path: info.outputPath('study-long-answer-320.png') })
       }
       await dialog.getByRole('button', { name: timeline ? '关闭时间轴' : '关闭复习', exact: true }).click()
       await expect(dialog).toBeHidden()

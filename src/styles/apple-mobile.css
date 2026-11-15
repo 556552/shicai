@@ -255,6 +255,9 @@
     flex-basis: var(--apple-touch-height);
   }
 
+  /* 已满足触控尺寸，透明命中区不再撑宽边缘列表。 */
+  .native-icon-action::before { inset: 0; }
+
   :is(.system-settings-overlay, .document-import-overlay, .material-library-dialog-overlay)
   :is(.native-icon-action.compact, .native-action-button.compact) {
     min-height: var(--apple-touch-height);
@@ -1687,7 +1690,6 @@
     flex: 0 0 var(--apple-touch-height);
   }
 
-  /* 已有完整触控尺寸，不再扩大透明命中区，避免覆盖相邻语录正文并撑出横向滚动。 */
   .topbar .quote-widget .native-icon-action::before { inset: 0; }
 }
 

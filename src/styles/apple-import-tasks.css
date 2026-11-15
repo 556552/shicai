@@ -101,3 +101,6 @@
   .import-report-tools .native-field-shell { height: calc(var(--apple-touch-height) + 2px); }
   .import-report-summary :is(th, td) { padding-inline: var(--apple-space-1); }
 }
+
+/* 短视口让筛选栏随内容滚动，为末项操作保留可点击区域。 */
+@media (max-height: 520px) { .import-tasks-sheet .import-task-panel-head { position: static; } }

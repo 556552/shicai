@@ -22,10 +22,10 @@ test.beforeAll(async () => {
         const session = { id: 1, sourceFileName: 'archive_' + 'abcdefghijklmnop'.repeat(12) + '.pdf', status: 'failed', savedCount: 0, skippedCount: 0, failedCount: count, totalCount: count, uploadedCount: count, priority: 0, retryCount: 1, estimatedBytes: 2048, targetGroupName: '默认素材库', items }
         root.render(<ImportReportDialog busy={false} session={session} filter="all" search="" items={items} counts={{ failed: count, pending: 0, saved: 0, skipped: 0, rolled_back: 0 }} ocrQualityText="" onSearchChange={() => {}} onFilterChange={() => {}} onClose={() => {}} onRetryFailed={() => {}} onRetryItem={() => {}} onExportJson={() => {}} onExportCsv={() => {}} />)
       }
-      window.renderTasks = () => {
+      window.renderTasks = (count = 1) => {
         const session = { id: 1, sourceFileName: '导入任务_' + 'ArchiveSource'.repeat(12) + '.pdf', status: 'failed', savedCount: 2, skippedCount: 1, failedCount: 4, totalCount: 7, uploadedCount: 7, priority: 0, retryCount: 1, estimatedBytes: 2048, targetGroupId: 1, targetGroupName: '资料素材库', updatedAt: '2026-11-03T10:00:00Z', errorMessage: 'Error: ' + 'ArchivePayload'.repeat(20), items: [] }
         const noop = () => {}
-        root.render(<ImportTasksSheet statusOk groupName="资料素材库" onClose={noop} onOpenDocumentImport={() => window.taskAction = 'new'} tasks={{ sessions: [session], runningCount: 0, recentCount: 1, searchTerm: '', cleanupScope: 'finished', busy: false, onSearchTermChange: noop, onCleanupScopeChange: noop, onCleanup: () => window.taskAction = 'cleanup', onRefresh: () => window.taskAction = 'refresh', onPriorityChange: noop, onResume: noop, onPause: noop, onCancel: noop, onRetryFailed: noop, onOpenReport: () => window.taskAction = 'report', onOpenTargetGroup: noop, onRollback: noop }} />)
+        root.render(<ImportTasksSheet statusOk groupName="资料素材库" onClose={noop} onOpenDocumentImport={() => window.taskAction = 'new'} tasks={{ sessions: Array.from({ length: count }, (_, index) => ({ ...session, id: index + 1 })), runningCount: 0, recentCount: count, searchTerm: '', cleanupScope: 'finished', busy: false, onSearchTermChange: noop, onCleanupScopeChange: noop, onCleanup: () => window.taskAction = 'cleanup', onRefresh: () => window.taskAction = 'refresh', onPriorityChange: noop, onResume: noop, onPause: noop, onCancel: noop, onRetryFailed: noop, onOpenReport: () => window.taskAction = 'report', onOpenTargetGroup: noop, onRollback: noop }} />)
       }
       window.renderReport(400)
     `, resolveDir: process.cwd(), loader: 'tsx' },
@@ -170,4 +170,56 @@ test('import task controls remain separate and reachable with large type and lon
   // 粘性工具栏应遮住滚过的长诊断，不能把正文透印在搜索/清理控件间。
   await expect(dialog.locator('.import-task-panel-head')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await dialog.screenshot({ path: info.outputPath('tasks-scrolled-long-diagnostics.png') })
+})
+
+test('短横屏报告空态及非虚拟明细保留内容高度', async ({ page }, info) => {
+  await page.route('**/__import_report__', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="zh-CN"><body><div id="root"></div></body></html>' }))
+  await page.goto('/__import_report__')
+  await page.addStyleTag({ content: fixtureStyles })
+  await page.addScriptTag({ type: 'module', content: fixtureScript })
+  for (const [width, height, fontSize] of [[667, 375, 16], [844, 390, 32]]) {
+    await page.setViewportSize({ width, height })
+    await page.evaluate(size => { document.documentElement.style.fontSize = `${size}px` }, fontSize)
+    for (const count of [0, 1, 400]) {
+      await page.evaluate(value => (window as unknown as { renderReport: (count: number) => void }).renderReport(value), count)
+      const list = page.locator('.import-report-list')
+      // 空态和少量条目必须有实际可视高度，不能只验证节点仍留在 DOM 中。
+      await expect.poll(() => list.evaluate(element => element.clientHeight)).toBeGreaterThan(0)
+      await list.scrollIntoViewIfNeeded()
+      if (count === 0) await expect(list.locator('.native-empty-state')).toBeInViewport()
+      else {
+        if (count === 400) {
+          // 等字号驱动的行高测量完成后再滚到底，避免按旧步长停在倒数几行。
+          await expect.poll(() => list.locator('.import-report-item').evaluateAll(rows => rows[1].getBoundingClientRect().top - rows[0].getBoundingClientRect().top)).toBe(fontSize === 32 ? 145 : 92)
+        }
+        const detail = list.getByRole('button', { name: /^查看导入明细：/ }).last()
+        if (count === 400) await expect.poll(async () => {
+          // 连续滚到末尾，等待虚拟窗口替换后的滚动边界稳定。
+          await list.evaluate(element => { element.scrollTop = element.scrollHeight })
+          return detail.getAttribute('aria-label')
+        }).toMatch(/-400$/)
+        await detail.click()
+        await expect(page.locator('.import-report-detail-dialog')).toBeVisible()
+        await page.locator('.import-report-detail-dialog').getByRole('button', { name: '关闭', exact: true }).click()
+        await expect(page.locator('.import-report-detail-dialog')).toBeHidden()
+      }
+      await page.screenshot({ path: info.outputPath(`report-landscape-${width}-${count}.png`) })
+    }
+  }
+})
+
+test('短横屏长导入队列的末项操作不被吸顶工具栏遮挡', async ({ page }, info) => {
+  await page.route('**/__import_report__', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="zh-CN"><body><div id="root"></div></body></html>' }))
+  await page.goto('/__import_report__')
+  await page.addStyleTag({ content: fixtureStyles })
+  await page.addScriptTag({ type: 'module', content: fixtureScript })
+  await page.evaluate(() => (window as unknown as { renderTasks: (count: number) => void }).renderTasks(30))
+  for (const [width, height, fontSize] of [[667, 375, 16], [844, 390, 32]]) {
+    await page.setViewportSize({ width, height })
+    await page.evaluate(size => { document.documentElement.style.fontSize = `${size}px`; (window as unknown as { taskAction: string }).taskAction = '' }, fontSize)
+    // 真实点击验证遮挡；有节点或滚到末尾都不足以证明可操作。
+    await page.locator('.import-task-item').last().getByRole('button', { name: '报告', exact: true }).click({ timeout: 5000 })
+    await expect.poll(() => page.evaluate(() => (window as unknown as { taskAction: string }).taskAction)).toBe('report')
+    await page.screenshot({ path: info.outputPath(`tasks-landscape-last-${width}.png`) })
+  }
 })

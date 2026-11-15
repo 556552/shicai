@@ -3,7 +3,7 @@ import { mockFeedbackApp } from './feedback-fixture'
 
 const createdAt = '2026-10-27 10:00:00'
 
-async function openQuoteManager(context: BrowserContext, page: Page, quoteCount = 3, reducedMotion: 'reduce' | 'no-preference' = 'reduce') {
+async function openQuoteManager(context: BrowserContext, page: Page, quoteCount = 3, reducedMotion: 'reduce' | 'no-preference' = 'reduce', quoteText = '') {
   const failedAssets: string[] = []
   page.on('requestfailed', (request) => {
     if (/\.(?:svg|png)(?:\?|$)/.test(request.url())) failedAssets.push(request.url())
@@ -31,7 +31,7 @@ async function openQuoteManager(context: BrowserContext, page: Page, quoteCount 
   ]
   const quotes = Array.from({ length: quoteCount }, (_, index) => index + 1).map((id) => ({
     id, groupId: id === 3 ? 2 : 1, revision: 1,
-    value: id === 3 ? '仅在远端分页中出现的语录' : `保持专注与持续复习 ${id}`,
+    value: quoteText || (id === 3 ? '仅在远端分页中出现的语录' : `保持专注与持续复习 ${id}`),
     tags: [] as string[], enabled: true, weight: 1, pinned: false, clickCount: 0,
     lastClickedAt: null, createdAt, updatedAt: createdAt,
   }))
@@ -327,4 +327,29 @@ test('virtual quote spacers match layout height after the opening animation', as
     const spacer = list.querySelector<HTMLElement>('.list-virtual-spacer')!
     return Math.abs(parseFloat(spacer.style.height) - (total - rows.length) * stride)
   }, data.quoteItems.length)).toBeLessThan(0.1)
+})
+
+test('long quote rows keep their final actions inside the scrollable list in mobile landscape', async ({ context, page }, info) => {
+  const quote = '长语录保留完整正文，通过编辑继续阅读并调整内容。'.repeat(30) + '【正文结束】'
+  const { dialog } = await openQuoteManager(context, page, 3, 'reduce', quote)
+  const row = dialog.locator('.quote-item-row').last()
+  for (const [width, height, size] of [[667, 375, 16], [844, 390, 16], [320, 844, 32]]) {
+    await page.setViewportSize({ width, height })
+    await page.evaluate(async size => { document.documentElement.style.fontSize = `${size}px`; await document.fonts.ready }, size)
+    const action = row.getByTitle('更多语录操作', { exact: true })
+    await action.scrollIntoViewIfNeeded()
+    // 行内操作属于卡片自身，不能溢出网格行后被底栏截断。
+    await expect.poll(() => row.evaluate(element => {
+      const box = element.getBoundingClientRect()
+      return Math.max(...[...element.querySelectorAll('.row-actions button')].map(button => button.getBoundingClientRect().bottom - box.bottom))
+    })).toBeLessThanOrEqual(1)
+    await action.click()
+    await page.getByRole('menuitem', { name: '编辑语录', exact: true }).click()
+    await expect(row.getByRole('textbox', { name: '语录内容', exact: true })).toHaveValue(quote)
+    const cancel = row.getByTitle('取消', { exact: true })
+    await cancel.click({ trial: true })
+    await expect(cancel).toBeInViewport({ ratio: 1 })
+    await page.screenshot({ path: info.outputPath(`long-quote-${width}-${size}.png`) })
+    await cancel.click()
+  }
 })

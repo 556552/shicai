@@ -136,7 +136,7 @@ export function AppGeneratorRoute({ active, hierarchy, onGenerationCommandChange
   }} onRegenerate={() => { setFeedbackFocused(false); return result.feedback?.onRegenerate() }} /> : null
   if (active && !visited) setVisited(true)
   if (!active && !visited) return null
-  // 已有素材时使用工作台空态；首次使用仍保留示例、导入和添加素材的真实入口。
+  // 空结果共用紧凑高度；已有素材时使用工作台空态，首次使用仍保留示例、导入和添加入口。
   const readyToGenerate = !result.text && result.presentation.kind === 'text'
     && !result.presentation.text.libraryEmpty && !result.presentation.text.currentGroupEmpty
 
@@ -156,7 +156,7 @@ export function AppGeneratorRoute({ active, hierarchy, onGenerationCommandChange
   }
   const contentResult = (onRegenerate?: () => void) => (
       <AmbientSurface
-        className={`result-ambient-panel generator-home-results ${readyToGenerate ? 'generator-home-results-empty' : ''} ${result.displayMode === 'document' ? 'result-document-mode' : ''}`}
+        className={`result-ambient-panel generator-home-results ${!result.text && result.presentation.kind === 'text' ? 'generator-home-results-empty' : ''} ${result.displayMode === 'document' ? 'result-document-mode' : ''}`}
         data-testid="generation-results"
         visual={result.visual}
         intensity={result.text ? 'focus' : 'quiet'}

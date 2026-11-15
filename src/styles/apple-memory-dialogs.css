@@ -148,8 +148,8 @@
   .memory-study-panel .memory-rating { min-height: 44px; }
   .memory-dialog-footer { gap: var(--apple-space-1); }
 }
-/* 矮屏由整窗滚动，放大后的标题不挤掉正文和末项操作。 */
-@media (max-height: 520px) {
+/* 窄矮屏整窗滚动，长标题不挤正文。 */
+@media (max-width: 600px), (max-height: 520px) {
   .memory-dialog-panel.memory-dialog-panel { overflow: auto; }
   .memory-dialog-panel > .memory-dialog-body { flex: none; overflow: visible; }
 }

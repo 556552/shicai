@@ -1967,3 +1967,33 @@ test('AI 富文本保留独立公式、续编号嵌套列表和代码尾部后�
   expect(saved).toContain('const value23 = 23;')
   expect(saved).toContain('必须保留的结尾')
 })
+
+test('短横屏长来源名称就地换行且历史和内容块无需横向滚动', async ({ page, context }, info) => {
+  const fixture = await clipboardFixture(context)
+  for (let index = 0; index < 20; index += 1) fixture.appendNativeText(`正文${index} ` + 'UnbrokenPayload'.repeat(100), index + 20)
+  // 来源名称在协议允许的 200 字以内，正文保留无空格长词以区分元信息与阅读区。
+  for (const record of fixture.state().records) record.sourceLabel = 'ArchiveSource'.repeat(14)
+  await page.goto('/?workspace=materials')
+  await page.getByRole('button', { name: '读取并保存剪贴板内容', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '保存剪贴板内容', exact: true })
+  for (const [width, height, fontSize] of [[667, 375, 16], [844, 390, 32]]) {
+    await page.setViewportSize({ width, height })
+    await page.evaluate(size => { document.documentElement.style.fontSize = `${size}px` }, fontSize)
+    await dialog.getByRole('button', { name: '选择剪贴板内容', exact: true }).click()
+    const history = dialog.getByRole('group', { name: '选择剪贴板记录', exact: true })
+    await expect(history.getByRole('checkbox')).toHaveCount(21)
+    const list = history.locator('.clipboard-history-list')
+    expect(await list.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
+    await history.getByRole('checkbox').last().scrollIntoViewIfNeeded()
+    await history.getByRole('button', { name: /^(全选|取消全选)$/ }).click()
+    if (fontSize === 32) await history.getByRole('button', { name: '全选', exact: true }).click()
+    await history.getByRole('button', { name: '使用所选 21 条', exact: true }).click()
+    await expect(history).toBeHidden()
+    await expect(dialog.locator('.clipboard-content-block')).toHaveCount(21)
+    const blocks = dialog.locator('.clipboard-block-list')
+    expect(await blocks.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
+    await blocks.locator('.clipboard-content-block').last().scrollIntoViewIfNeeded()
+    await dialog.getByRole('button', { name: '保存 21 条素材', exact: true }).click({ trial: true })
+    await page.screenshot({ path: info.outputPath(`clipboard-long-source-${width}.png`) })
+  }
+})
