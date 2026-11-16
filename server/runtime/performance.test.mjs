@@ -95,3 +95,40 @@ test('summarizes p75, release and daily trends and creates threshold alerts', ()
   assert.deepEqual(summary.days.map((item) => item.day), ['2026-07-16', '2026-07-17'])
   assert.equal(summary.alerts[0].code, 'web_vital_lcp')
 })
+
+test('repeated beacons from one session do not create independent alert samples', () => {
+  const entries = Array.from({ length: 40 }, (_, index) => normalizePerformancePayload(payload({
+    capturedAt: `2026-07-17T11:59:${String(index).padStart(2, '0')}.000Z`,
+    metrics: [{ name: 'FRAME_DROP', value: 0.35 }],
+  }), receivedAt))
+  const summary = summarizePerformanceEntries(entries, { minimumSamples: 20 })
+  assert.equal(summary.sampleCount, 40)
+  assert.equal(summary.sessionCount, 1)
+  assert.equal(summary.metrics.FRAME_DROP.count, 1)
+  assert.equal(summary.metrics.FRAME_DROP.p75, 0.35)
+  assert.deepEqual(summary.alerts, [])
+})
+
+test('session metrics use the latest capture even when beacons arrive out of order', () => {
+  const entries = [
+    normalizePerformancePayload(payload({ capturedAt: '2026-07-17T11:59:30Z', metrics: [{ name: 'INP', value: 90 }] }), receivedAt),
+    normalizePerformancePayload(payload({ capturedAt: '2026-07-17T11:59:00Z', metrics: [{ name: 'INP', value: 600 }] }), receivedAt),
+  ]
+  const summary = summarizePerformanceEntries(entries)
+  assert.equal(summary.metrics.INP.count, 1)
+  assert.equal(summary.metrics.INP.p75, 90)
+})
+
+test('current release alerts retain historical trends without attributing old stalls to new code', () => {
+  const entries = Array.from({ length: 20 }, (_, index) => normalizePerformancePayload(payload({
+    sessionId: `old-browser-session-${index}`, metrics: [{ name: 'FRAME_DROP', value: 0.35 }],
+  }), receivedAt))
+  const summary = summarizePerformanceEntries(entries, { release: 'release-2', minimumSamples: 20 })
+  assert.equal(summary.release, 'release-2')
+  assert.equal(summary.sampleCount, 0)
+  assert.equal(summary.historicalSampleCount, 20)
+  assert.deepEqual(summary.alerts, [])
+  assert.match(summary.message, /当前版本.*尚未/)
+  assert.equal(summary.releases[0].metrics.FRAME_DROP.p75, 0.35)
+  assert.equal(summarizePerformanceEntries(entries, { release: 'release-1', minimumSamples: 20 }).alerts[0].code, 'web_vital_frame_drop')
+})

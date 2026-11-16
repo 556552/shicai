@@ -46,6 +46,41 @@ describe('performance monitoring', () => {
 
 
 describe('performance monitor lifecycle', () => {
+  it('does not resend an unchanged INP while a session is idle', () => {
+    const observers = new Map<string, (list: { getEntries: () => PerformanceEntry[] }) => void>()
+    const timers = new Map<number, () => void>()
+    const beacons = vi.fn(() => true)
+    const visibility = Object.assign(new EventTarget(), { visibilityState: 'visible', querySelector: () => null })
+    vi.stubGlobal('window', Object.assign(new EventTarget(), {
+      requestAnimationFrame: () => 1, cancelAnimationFrame: vi.fn(),
+      setTimeout: (callback: () => void, delay: number) => { timers.set(delay, callback); return delay },
+      setInterval: (callback: () => void, delay: number) => { timers.set(delay, callback); return delay },
+      clearTimeout: vi.fn(), clearInterval: vi.fn(), innerWidth: 800, innerHeight: 600, devicePixelRatio: 1,
+    }))
+    vi.stubGlobal('document', visibility)
+    vi.stubGlobal('navigator', { sendBeacon: beacons })
+    vi.stubGlobal('PerformanceObserver', class {
+      static supportedEntryTypes = ['event']
+      callback: (list: { getEntries: () => PerformanceEntry[] }) => void
+      constructor(callback: (list: { getEntries: () => PerformanceEntry[] }) => void) { this.callback = callback }
+      observe({ type }: { type: string }) { observers.set(type, this.callback) }
+      disconnect() {}
+    })
+    const stop = startPerformanceMonitoring({ sampleRate: 1, endpoint: '/metrics' })
+    try {
+      observers.get('event')!({ getEntries: () => [{ duration: 72, interactionId: 1 } as unknown as PerformanceEntry] })
+      timers.get(1000)!()
+      timers.get(30000)!()
+      expect(beacons).toHaveBeenCalledTimes(1)
+      timers.get(30000)!()
+      timers.get(30000)!()
+      expect(beacons).toHaveBeenCalledTimes(1)
+      observers.get('event')!({ getEntries: () => [{ duration: 90, interactionId: 2 } as unknown as PerformanceEntry] })
+      timers.get(30000)!()
+      expect(beacons).toHaveBeenCalledTimes(2)
+    } finally { stop(); vi.unstubAllGlobals() }
+  })
+
   it('retains worst stalls after flush and excludes time in hidden tabs', () => {
     const callbacks = new Map<string, (list: { getEntries: () => PerformanceEntry[] }) => void>()
     const events: { name: string; value: number }[] = []

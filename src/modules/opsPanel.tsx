@@ -900,8 +900,8 @@ export function OpsGovernancePanel({
               </div>
               <div>
                 <span>真实性能</span>
-                <strong>{performance?.sampleCount ? `${performance.sampleCount} 次采样` : performance?.enabled ? '等待数据' : '未启用'}</strong>
-                <span>{performance?.sampleCount ? ['LCP', 'INP', 'CLS', 'FRAME_DROP'].map((name) => performanceMetricLabel(name, performance.metrics[name])).join(' · ') : performance?.message ?? '未读取'}</span>
+                <strong>{performance?.sampleCount ? `${performance.sessionCount} 个匿名会话` : performance?.enabled ? '等待数据' : '未启用'}</strong>
+                <span>{[performance?.message, performance?.sampleCount ? ['LCP', 'INP', 'CLS', 'FRAME_DROP'].map((name) => performanceMetricLabel(name, performance.metrics[name])).join(' · ') : null].filter(Boolean).join(' · ') || '未读取'}</span>
               </div>
             </div>
 
@@ -1395,13 +1395,13 @@ export function OpsGovernancePanel({
               </div>
             ) : null}
 
-            {performance?.sampleCount ? (
+            {performance?.releases?.length ? (
               <div className="ops-list">
                 <strong>真实用户性能趋势</strong>
-                <span>最近 {performance.retentionDays} 天 · {performance.sessionCount} 个匿名会话 · 最新 {performance.latestAt?.slice(0, 16) ?? '未知'}</span>
+                <span>最近 {performance.retentionDays} 天 · {performance.historicalSampleCount ?? performance.sampleCount} 次历史上报{performance.release ? ` · 当前版本 ${performance.release.slice(0, 12)}` : ''}</span>
                 {performance.releases.slice(0, 3).map((release) => (
                   <span key={release.release}>
-                    {release.release} · {release.sampleCount} 次 · {['LCP', 'INP', 'CLS', 'FRAME_DROP'].map((name) => performanceMetricLabel(name, release.metrics[name])).join(' · ')}
+                    {release.release} · {release.sessionCount} 个会话 / {release.sampleCount} 次上报 · {['LCP', 'INP', 'CLS', 'FRAME_DROP'].map((name) => performanceMetricLabel(name, release.metrics[name])).join(' · ')}
                   </span>
                 ))}
                 {performance.days.slice(-5).map((day) => (

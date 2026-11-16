@@ -229,8 +229,11 @@ export function startPerformanceMonitoring(options: PerformanceMonitoringOptions
   frameHandle = window.requestAnimationFrame(measureFrame)
 
   const flush = (reason: 'hidden' | 'pagehide' | 'settled') => {
-    if (interactionTimer) window.clearTimeout(interactionTimer)
-    if (interactionDurations.size) reportInteractionMetric()
+    // 仅刷新尚未结算的新交互，空闲/后台定时器不重发已上报的 INP。
+    if (interactionTimer) {
+      window.clearTimeout(interactionTimer)
+      reportInteractionMetric()
+    }
     const metrics = [...latest.values()]
     if (!options.endpoint || !metrics.length) return
     latest.clear()

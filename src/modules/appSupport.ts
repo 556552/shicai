@@ -626,6 +626,9 @@ export type ServerOpsStatus = {
   performance?: {
     enabled: boolean
     ok: boolean
+    release?: string | null
+    minimumSamples?: number
+    historicalSampleCount?: number
     sampleCount: number
     sessionCount: number
     latestAt: string | null

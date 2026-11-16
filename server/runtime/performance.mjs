@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { appendJsonLog, readJsonLogLines } from './access.mjs'
 import {
+  APP_RELEASE_SHA,
   PERFORMANCE_METRICS_ENABLED,
   PERFORMANCE_METRICS_MIN_SAMPLES,
   PERFORMANCE_METRICS_POOR_RATE,
@@ -131,13 +132,18 @@ function summarizeMetricValues(values) {
 function summarizeEntries(entries) {
   const metricGroups = new Map()
   for (const entry of entries) {
+    const sessionKey = JSON.stringify([entry.context.release, entry.sessionHash])
+    const capturedAt = Date.parse(entry.capturedAt) || 0
     for (const metric of entry.metrics) {
-      const values = metricGroups.get(metric.name) ?? []
-      values.push(metric)
+      const values = metricGroups.get(metric.name) ?? new Map()
+      // 一次页面会话周期性上报累计指标，只保留最后一次采集，避免长会话放大权重。
+      if (!values.has(sessionKey) || values.get(sessionKey).capturedAt <= capturedAt) {
+        values.set(sessionKey, { metric, capturedAt })
+      }
       metricGroups.set(metric.name, values)
     }
   }
-  return Object.fromEntries([...metricGroups.entries()].map(([name, values]) => [name, summarizeMetricValues(values)]))
+  return Object.fromEntries([...metricGroups.entries()].map(([name, values]) => [name, summarizeMetricValues([...values.values()].map((value) => value.metric))]))
 }
 
 function releaseTrend(entries) {
@@ -177,8 +183,11 @@ export function summarizePerformanceEntries(entries, {
   enabled = PERFORMANCE_METRICS_ENABLED,
   minimumSamples = PERFORMANCE_METRICS_MIN_SAMPLES,
   poorRateThreshold = PERFORMANCE_METRICS_POOR_RATE,
+  release = null,
 } = {}) {
-  const metrics = summarizeEntries(entries)
+  // 告警只归属正在运行的版本；历史版本仍保留在趋势中，不因部署而删除。
+  const currentEntries = release ? entries.filter((entry) => entry.context.release === release) : entries
+  const metrics = summarizeEntries(currentEntries)
   const alerts = Object.entries(metrics)
     .filter(([, summary]) => summary.count >= minimumSamples && (summary.rating === 'poor' || summary.poorRate >= poorRateThreshold))
     .map(([name, summary]) => ({
@@ -190,15 +199,22 @@ export function summarizePerformanceEntries(entries, {
   return {
     enabled,
     ok: alerts.length === 0,
-    sampleCount: entries.length,
-    sessionCount: new Set(entries.map((entry) => entry.sessionHash)).size,
-    latestAt: entries.map((entry) => entry.capturedAt).sort().at(-1) ?? null,
+    release,
+    minimumSamples,
+    historicalSampleCount: entries.length,
+    sampleCount: currentEntries.length,
+    sessionCount: new Set(currentEntries.map((entry) => entry.sessionHash)).size,
+    latestAt: currentEntries.map((entry) => entry.capturedAt).sort().at(-1) ?? null,
     retentionDays: PERFORMANCE_METRICS_RETENTION_DAYS,
     metrics,
     releases: releaseTrend(entries),
     days: dailyTrend(entries),
     alerts,
-    ...(!entries.length ? { message: enabled ? '尚未收到真实用户性能数据' : '性能指标接收未启用' } : {}),
+    ...(!currentEntries.length
+      ? { message: enabled ? `${release ? '当前版本' : ''}尚未收到真实用户性能数据` : '性能指标接收未启用' }
+      : !Object.values(metrics).some((metric) => metric.count >= minimumSamples)
+        ? { message: `独立会话样本不足，单项指标至少需要 ${minimumSamples} 个会话后判断告警` }
+        : {}),
   }
 }
 
@@ -219,5 +235,5 @@ export async function performanceStatus(now = new Date()) {
         }
       }))
     .catch(() => [])
-  return summarizePerformanceEntries(entries)
+  return summarizePerformanceEntries(entries, { release: APP_RELEASE_SHA && APP_RELEASE_SHA !== 'development' ? APP_RELEASE_SHA : null })
 }

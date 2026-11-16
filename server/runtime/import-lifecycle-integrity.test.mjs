@@ -25,6 +25,32 @@ function repositoryContext(conn, overrides = {}) {
   }
 }
 
+for (const command of ['retry_failed_import_items', 'retry_import_item']) {
+  for (const missingFile of [false, true]) test(`${command} preserves failure when ${missingFile ? 'staging files are missing' : 'page uploads are incomplete'}`, async () => {
+    const queries = []
+    const conn = {
+      execute: async (sql) => {
+        queries.push(sql)
+        if (/SELECT status, deleted_at/.test(sql)) return [[{ status: 'failed', deleted_at: null }], []]
+        if (/FROM import_items ii/.test(sql)) return [[{ asset_count: missingFile ? 1 : 2 }], []]
+        if (/FROM import_item_assets/.test(sql)) return [[{ staging_file_path: 'missing.png', file_name: 'page.png', file_size: 1 }], []]
+        throw new Error(`unexpected query: ${sql}`)
+      },
+    }
+    let audits = 0
+    const repository = createImportsRepository(repositoryContext(conn, {
+      loadImportSession: async () => ({ id: 1, status: 'failed', totalCount: 1 }),
+      importItemFromRow: () => ({ itemType: 'image', clientItemId: 'item-a', sourceMeta: { imageCount: missingFile ? 1 : 3 } }),
+      resolveImportStagingPath: (value) => value,
+      stat: async () => { throw Object.assign(new Error('missing'), { code: 'ENOENT' }) },
+      writeImportAudit: async () => { audits += 1 },
+    }))
+    await assert.rejects(repository[command]({ sessionId: 1, itemId: 1 }), missingFile ? /导入暂存文件缺失/ : /应有 3 张，当前 2 张/)
+    assert.ok(queries.every((query) => /^SELECT/.test(query.trim())))
+    assert.equal(audits, 0)
+  })
+}
+
 test('bulk import cleanup only removes staging for rows actually soft-deleted under lock', async () => {
   const events = []
   const auditedSessionIds = []
