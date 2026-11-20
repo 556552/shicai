@@ -292,7 +292,7 @@ npm run deploy:cloud
 常用环境变量：
 
 - `CLOUD_HOST`：服务器 IP 或域名，必须显式设置。
-- `CLOUD_USER`：SSH 用户，默认 `root`。
+- `CLOUD_USER`：SSH 用户，必须显式设置。
 - `CLOUD_SSH_KEY`：SSH key 路径，必须显式设置。
 - `CLOUD_KNOWN_HOSTS_FILE`：已通过受信渠道核验的 SSH 主机指纹文件，默认 `~/.ssh/known_hosts`。
 - `CLOUD_STRICT_HOST_KEY_CHECKING`：仅支持 `yes`（默认）或首次接入时使用的 `accept-new`，禁止跳过主机指纹校验。

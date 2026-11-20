@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 CLOUD_HOST="${CLOUD_HOST:?请设置 CLOUD_HOST}"
-CLOUD_USER="${CLOUD_USER:-root}"
+CLOUD_USER="${CLOUD_USER:?请设置 CLOUD_USER}"
 CLOUD_SSH_KEY="${CLOUD_SSH_KEY:?请设置 CLOUD_SSH_KEY}"
 REMOTE_ROOT="${REMOTE_ROOT:-/opt/random-token-studio}"
 APP_DIR="${APP_DIR:-${REMOTE_ROOT}/app}"

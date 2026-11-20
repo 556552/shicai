@@ -331,7 +331,7 @@ test('copy group splits long bodies by the shared byte budget as well as row cou
     await conn.query('INSERT INTO material_items (group_id, value) VALUES ?', [Array.from({ length: 12 }, (_, i) => [1, `${i}-${'x'.repeat(1500)}`])])
     const batches = []
     const tracked = trackedConnection(conn, (sql, rows) => {
-      if (sql.includes('SELECT id, item_type, title, value')) batches.push(rows.length)
+      if (sql.includes('SELECT id, group_id, item_type, title, value')) batches.push(rows.length)
     })
     const ids = await copyMaterialGroupItems(tracked, 1, Number(target.insertId), context(conn).syncItemTagsBatch, 4000)
     assert.equal(ids.length, 12)

@@ -131,8 +131,8 @@ describe('virtualized material rows skip offscreen layout', () => {
 
   it('skips offscreen layout for quote and memory review rows', () => {
     const quoteRow = quoteStyles.slice(
-      quoteStyles.indexOf('\n.quote-item-row {'),
-      quoteStyles.indexOf('.quote-item-row .native-switch-control'),
+      quoteStyles.indexOf('.quote-item-list.virtualized .quote-item-row {'),
+      quoteStyles.indexOf('.quote-item-list.virtualized .quote-item-content strong'),
     )
     expect(quoteRow).toContain('content-visibility: auto')
     expect(quoteRow).toContain('contain-intrinsic-size: 72px')
@@ -141,19 +141,18 @@ describe('virtualized material rows skip offscreen layout', () => {
       panelStyles.indexOf('.memory-review-row::before'),
     )
     expect(memoryRow).toContain('content-visibility: auto')
-    expect(memoryRow).toContain('contain-intrinsic-size: 108px')
+    expect(memoryRow).toContain('contain-intrinsic-size: auto 108px')
   })
 
   it('keeps virtualized quote and memory lists positioned without grid gap', () => {
     expect(panelStyles).toContain('.quote-item-list.virtualized')
-    expect(panelStyles).toContain('.memory-review-list.virtualized')
-    expect(panelStyles).toContain('max-height: min(72vh, 920px)')
+    expect(panelStyles).toContain('.memory-upcoming-list.virtualized')
+    expect(panelStyles).toContain('.quote-item-list.virtualized,\n.memory-upcoming-list.virtualized {\n  gap: 0;')
     expect(quoteManagerSource).toContain('VirtualFixedList')
     expect(quoteManagerSource).not.toContain('virtualizationEnabled={!editingQuoteId}')
-    expect(memoryPanelsSource).toContain('MEMORY_VIRTUAL_THRESHOLD')
+    expect(memoryPanelsSource).toContain('className="memory-review-list"')
     expect(memoryPanelsSource).toContain('MEMORY_UPCOMING_VIRTUAL_THRESHOLD')
     expect(memoryPanelsSource).toContain('<VirtualFixedList')
-    expect(panelStyles).toContain('.memory-upcoming-list.virtualized')
   })
 })
 

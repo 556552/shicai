@@ -74,7 +74,7 @@ describe('core experience contract', () => {
       'bazi',
     ])
     // 中文注释：背景库入口留在素材库工具栏，但目的地改为设置「个性化」页签；导入任务降级为工具栏动词。
-    expect(materialWorkspaceSource).toContain("<span>背景库 · {backgroundAssetTotalCount}</span>")
+    expect(materialWorkspaceSource).toContain('<span title={`${backgroundAssetTotalCount} 个背景`}>背景库</span>')
     expect(materialWorkspaceSource).toContain('data-import-tasks-trigger')
     expect(workspaceNavigationActionsSource).toContain('function openSystemSettingsPersonalization()')
     expect(workspaceNavigationActionsSource).toContain("openSystemSettings('personalization')")
@@ -220,7 +220,7 @@ describe('core experience contract', () => {
     // 中文注释：导入任务 Sheet 首启只有一个明确主操作（新建导入），空态文案如实描述后续会发生什么。
     expect(importTasksSheetSource).toMatch(/<NativeButton\s+className="native-action-button primary"[\s\S]*?onClick=\{onOpenDocumentImport\}[\s\S]*?>\s*新建导入\s*<\/NativeButton>/)
     expect(importTasksSheetSource).toContain('还没有导入任务')
-    expect(importTasksSheetSource).toContain('进度、报告、失败重试和回滚入口会显示在这里')
+    expect(importTasksSheetSource).toContain('点击“新建导入”添加文件或网页。')
     expect(systemSettingsSource).toContain("dbConfig.driver === 'sqlite'")
     expect(systemSettingsSource).toContain("'SQLite 已连接'")
   })
