@@ -177,21 +177,23 @@ export function parseResultForFullscreen(
   const trimmed = safeText(text).trim()
   if (!trimmed) return []
 
+  const expected = normalizeExpectedCount(expectedCount)
   if (includeIndex && format !== 'template' && format !== 'table') {
     const indexedItems = parseIndexedResult(trimmed, format)
-    if (indexedItems) return indexedItems
+    if (indexedItems && (!expected || indexedItems.length === expected)) return indexedItems
   }
 
   const parts = splitResultByFormat(trimmed, format, includeIndex)
   // 中文注释：旧纯文本历史没有 payload 序列兜底，值内出现分隔符时会被拆错；
   // 仅当调用方给出可信数量提示（如历史 countRequested）且拆分数量不一致时做保守修复，其余场景保持原有行为。
-  const expected = normalizeExpectedCount(expectedCount)
   if (expected && parts.length !== expected) {
     if (expected === 1) return [stripResultIndex(trimmed, includeIndex)]
     if (format === 'comma') {
       const bareParts = splitResultParts(trimmed, ',', includeIndex)
       if (bareParts.length === expected) return bareParts
     }
+    // 旧记录没有条目边界，数量仍对不上时完整展示原文。
+    return [trimmed]
   }
   return parts
 }

@@ -223,6 +223,8 @@ describe('result formatting', () => {
     // 「, 」切分与提示不符而裸逗号切分恰好命中时，采用裸逗号切分。
     expect(parseResultForFullscreen('甲, 乙,丙', 'comma', false, 3)).toEqual(['甲', '乙', '丙'])
     expect(parseResultForFullscreen('3,14, 2,71', 'comma', false)).toEqual(['3,14', '2,71'])
+    expect(parseResultForFullscreen('北京, 上海, 广州', 'comma', false, 2)).toEqual(['北京, 上海, 广州'])
+    expect(parseResultForFullscreen('New York Paris', 'space', false, 2)).toEqual(['New York Paris'])
     // 提示与拆分一致、提示非法或缺失时保持原有行为。
     expect(parseResultForFullscreen('甲, 乙', 'comma', false, 2)).toEqual(['甲', '乙'])
     expect(parseResultForFullscreen('甲, 乙', 'comma', false, 0)).toEqual(['甲', '乙'])

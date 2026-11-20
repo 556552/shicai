@@ -87,9 +87,7 @@ export function createRandomRepository(ctx) {
         let loadCandidateItems
         let resolvedGroupId = null
         if (requestedSource.smartViewId) {
-          const smartViewRow = await loadSmartViewRow(conn, requestedSource.smartViewId)
-          if (!smartViewRow) throw new Error('智能集合不存在或已被删除')
-          const smartViewRule = mapSmartView(smartViewRow).rule
+          const smartViewRule = requestedSource.smartViewRule
           candidateKey = `smart-view:${requestedSource.smartViewId}:${JSON.stringify(smartViewRule)}`
           loadCandidateItems = () => loadSmartViewItems(conn, smartViewRule, { randomCandidate: true })
         } else if (requestedSource.multi) {
@@ -147,11 +145,11 @@ export function createRandomRepository(ctx) {
           return { candidates }
         }, { estimateBytes: estimateCandidateBundleBytes })
         const { candidates } = bundle
-        if (requestedSource.smartViewId) requestedGroupIds.push(...new Set(candidates.map((item) => item.groupId)))
+        // 历史查询使用命中素材库，来源快照保留原值供生成后复核。
         const previous = normalizeRandomPreviousPayload(payload.previous)
         const recentItemIds = await loadRecentHistoryItemIds(conn, {
           groupId: resolvedGroupId,
-          groupIds: requestedGroupIds,
+          groupIds: requestedSource.smartViewId ? [...new Set(candidates.map((item) => item.groupId))] : requestedGroupIds,
           limit: payload.recentHistoryLimit,
           candidates,
         })
@@ -257,12 +255,9 @@ async function resolveRequestedSource(conn, payload) {
   }
   if (source?.kind === 'smartView') {
     const smartViewId = Number(source.smartViewId)
-    return {
-      groupId: null,
-      groupIds: [],
-      multi: true,
-      smartViewId: Number.isSafeInteger(smartViewId) && smartViewId > 0 ? smartViewId : null,
-    }
+    const row = Number.isSafeInteger(smartViewId) && smartViewId > 0 ? await loadSmartViewRow(conn, smartViewId) : null
+    if (!row) throw new Error('智能集合不存在或已被删除')
+    return { groupId: null, groupIds: [], multi: true, smartViewId, smartViewRule: mapSmartView(row).rule }
   }
   if (source?.kind === 'category') {
     const categoryIds = await resolveGenerationCategoryIds(conn, source.categoryId, source.includeDescendants !== false)

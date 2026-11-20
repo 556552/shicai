@@ -91,3 +91,37 @@ for (const excludeScope of ['uniqueKey', 'both']) {
     assert.equal(result.diagnostics.previousExcludedCount, 3)
   })
 }
+
+test('smart views keep the source snapshot separate from history groups and recheck their rule', async () => {
+  clearRandomCandidateCache()
+  let ruleJson = '{}'
+  let changeDuringDraw = false
+  const conn = {
+    async execute(sql) {
+      assert.match(sql, /FROM smart_views/)
+      return [[{ id: 1, rule_json: ruleJson }]]
+    },
+    async query(sql, params) {
+      if (sql.includes('AS dataset_scope')) return [[{ dataset_scope: 'smart-view-test' }]]
+      if (sql.includes('FROM material_items i')) return [[{ id: 7, group_id: 3, value: '甲', enabled: 1 }]]
+      if (sql.includes('field_schema_json FROM material_groups')) return [[{ id: 3, field_schema_json: '{}' }]]
+      assert.match(sql, /FROM generation_history h/)
+      assert.deepEqual(params, [3])
+      return [[]]
+    },
+  }
+  const repo = createRandomRepository({
+    materialRandomCandidates, normalizeRandomPreviousPayload, normalizeRandomRulePayload,
+    withConfiguredConn: (handler) => handler(conn),
+    generateRandomSelection(...args) {
+      if (changeDuringDraw) ruleJson = '{"groupIds":[99]}'
+      return generateRandomSelection(...args)
+    },
+  })
+  const draw = () => repo.generate_random_selection({
+    source: { kind: 'smartView', smartViewId: 1 }, rule: { count: 1 }, compact: true, recentHistoryLimit: 1,
+  })
+  assert.deepEqual((await draw()).itemIds, [7])
+  changeDuringDraw = true
+  await assert.rejects(draw, { code: 'RANDOM_SOURCE_CHANGED' })
+})

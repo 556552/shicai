@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
+import { buildImportPreviewRows } from '../importPreview'
+import { loadMaterialImportMatches } from './materialImportMatches'
 import type { QuoteItem, QuotePage } from './appSupport'
 import { createImportPreviewActions, loadQuoteImportEntries } from './createImportPreviewActions'
 
@@ -344,4 +346,28 @@ describe('quote import preview pagination', () => {
     expect(applyData).toHaveBeenCalledWith(latestData)
     expect(setPreview).toHaveBeenCalledWith(null)
   })
+})
+
+it('matches a disabled material beyond the first page and reports actual insertions', async () => {
+  const existing = { id: 23, groupId: 3, revision: 4, itemType: 'text', value: '甲 #旧', weight: 2, enabled: false }
+  const loadPage = vi.fn()
+    .mockResolvedValueOnce({ items: [{ ...existing, id: 22, value: '其他' }], nextCursor: 'next' })
+    .mockResolvedValueOnce({ items: [existing], nextCursor: null })
+  const values = ['甲 #新', '甲 #另', '乙']
+  const matches = await loadMaterialImportMatches(loadPage, 3, values)
+  expect(loadPage).toHaveBeenLastCalledWith([3], true, 'next')
+  const rows = buildImportPreviewRows(values, matches)
+  expect(rows.map((row) => row.status)).toEqual(['existing', 'existing', 'new'])
+  const updateItem = vi.fn().mockResolvedValue({ message: '已更新' })
+  const addItems = vi.fn().mockResolvedValue({ insertedValues: [], data: {}, message: '重复内容已跳过' })
+  const setNotice = vi.fn()
+  const { actions } = createImportPreviewActions({
+    backend: { material: { updateItem, addItems }, app: { loadAppData: vi.fn() } },
+    runtime: { applyData: vi.fn(), setNotice, runAction: (action: () => Promise<void>) => action() },
+    selection: { selectedGroupId: 3 }, setters: { setPreview: vi.fn() },
+    state: { preview: { target: 'materials', groupId: 3, rows, strategy: 'merge' } },
+  } as never)
+  await actions.confirmImportPreview()
+  expect(updateItem).toHaveBeenCalledExactlyOnceWith(23, '甲 #旧 #新 #另', false, 2, 4)
+  expect(setNotice).toHaveBeenCalledWith('导入完成：新增 0 条，更新 1 条')
 })

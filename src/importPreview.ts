@@ -33,6 +33,7 @@ export type ImportPreviewRow = {
 }
 export type ImportPreviewState = {
   target: ImportTarget
+  groupId?: number
   fileName: string
   rows: ImportPreviewRow[]
   strategy: ImportConflictStrategy
@@ -115,7 +116,7 @@ export function buildImportPreviewRows(
   )
   const seen = new Set<string>()
   return sourceValues
-    .map((value) => typeof value === 'string' ? parseImportLine(value) : normalizeIncomingEntry(value))
+    .map(normalizeImportEntry)
     .filter((entry) => entry.value)
     .map((entry) => {
       const key = importIdentity(entry.value)
@@ -247,7 +248,11 @@ export function importAcceptedCount(
   return sourceCounts.newCount
 }
 
-function importIdentity(value: unknown) {
+export function normalizeImportEntry(value: string | ImportIncomingEntry) {
+  return typeof value === 'string' ? parseImportLine(value) : normalizeIncomingEntry(value)
+}
+
+export function importIdentity(value: unknown) {
   return safeText(value)
     .replace(/(^|[\s，,;；])#([A-Za-z0-9_\-\u4e00-\u9fa5]{1,32})/g, '$1')
     .replace(/\s+/g, ' ')

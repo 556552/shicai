@@ -1,3 +1,4 @@
+import { decodeImportText } from '../decodeImportText'
 import { backendResourceUrl } from '../backend'
 import { yieldToMainThread } from './appRuntime'
 import {
@@ -1572,7 +1573,7 @@ export async function importedValuesFromBinary(imported: {
       .filter(Boolean)
   }
 
-  const content = new TextDecoder('utf-8').decode(imported.content)
+  const content = decodeImportText(imported.content)
   return parseMaterialLines(normalizeImportedText(content, imported.fileName))
 }
 

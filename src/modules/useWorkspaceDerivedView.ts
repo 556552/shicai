@@ -26,6 +26,7 @@ export type WorkspaceDerivedViewOptions = {
     includeIndex: boolean
     outputFormat: ExtendedOutputFormat
     resultText: string
+    resultCount: number
     scope: GenerationSourceScope | null
     smartViews: SmartView[]
   }
@@ -98,8 +99,9 @@ export function useWorkspaceDerivedView({
       generation.resultText,
       generation.outputFormat,
       generation.includeIndex,
+      generation.resultCount,
     ),
-    [generation.includeIndex, generation.outputFormat, generation.resultText],
+    [generation.includeIndex, generation.outputFormat, generation.resultCount, generation.resultText],
   )
   useEffect(() => {
     if (generation.resultText) void loadFullscreenPresentation().catch(() => undefined)

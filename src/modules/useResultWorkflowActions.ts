@@ -303,7 +303,8 @@ export function useResultWorkflowActions({
   }
 
   function createMaterialLibraryFromResult() {
-    const values = parseResultForFullscreen(resultText, resultDisplayFormat, resultDisplayIncludeIndex)
+    const legacyCount = resultSource?.historyId && !resultMediaPayload ? resultCount : null
+    const values = parseResultForFullscreen(resultText, resultDisplayFormat, resultDisplayIncludeIndex, legacyCount)
       .map((value) => value.trim())
       .filter(Boolean)
     if (!values.length) {

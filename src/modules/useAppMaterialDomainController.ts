@@ -149,7 +149,6 @@ export function useAppMaterialDomainController({
       setNotice: runtime.setNotice,
     },
     selection: {
-      currentItems: materialView.currentItems,
       quoteItemsForGroup: quotes.view.quoteItemsForGroup,
       selectedGroupId: core.selectedGroupId,
       selectedQuoteGroupId: quoteState.workspace.selectedQuoteGroupId,

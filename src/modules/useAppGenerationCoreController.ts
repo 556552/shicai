@@ -106,6 +106,7 @@ export function useAppGenerationCoreController({
       includeIndex: draft.resultDisplayIncludeIndex,
       outputFormat: draft.resultDisplayFormat,
       resultText: draft.resultText,
+      resultCount: draft.resultCount,
       scope: source.scope,
       smartViews: source.smartViews,
     },

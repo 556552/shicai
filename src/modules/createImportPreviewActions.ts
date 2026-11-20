@@ -1,4 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react'
+import { decodeImportText } from '../decodeImportText'
+import { loadMaterialImportMatches, materialImportUpdates } from './materialImportMatches'
 import { pickBinaryFileFromBrowser } from '../backend'
 import {
   buildImportPreviewRows,
@@ -19,7 +21,6 @@ import {
   parseMaterialLines,
   type AppData,
   type InvalidationMutationResult,
-  type MaterialItem,
   type MutationResult,
   type QuoteItem,
 } from './appSupport'
@@ -34,7 +35,7 @@ import { runBoundedTasks } from './runBoundedTasks'
 
 type ImportPreviewAppBackend = Pick<ReturnType<typeof useAppBackend>, 'loadAppData'>
 type ImportPreviewFileBackend = Pick<ReturnType<typeof useFileBackend>, 'importTextFile'>
-type ImportPreviewMaterialBackend = Pick<ReturnType<typeof useMaterialBackend>, 'addItems' | 'updateItem'>
+type ImportPreviewMaterialBackend = Pick<ReturnType<typeof useMaterialBackend>, 'addItems' | 'updateItem' | 'loadItemsForGroupsPage'>
 type ImportPreviewQuoteBackend = Pick<ReturnType<typeof useQuoteBackend>, 'addQuoteItems' | 'loadQuotePage' | 'updateQuote'>
 
 type CreateImportPreviewActionsOptions = {
@@ -57,7 +58,6 @@ type CreateImportPreviewActionsOptions = {
     setNotice: (message: string) => void
   }
   selection: {
-    currentItems: MaterialItem[]
     quoteItemsForGroup: QuoteItem[]
     selectedGroupId: number | null
     selectedQuoteGroupId: number | null
@@ -178,13 +178,12 @@ export function createImportPreviewActions({
         values: archiveEntries ?? parseMaterialLines(normalizeImportedText(textImport.content, textImport.fileName)),
       }
     }
-    const archiveEntries = target === 'quotes' && !/\.xlsx$/i.test(imported.fileName)
-      ? parseQuoteLibraryArchive(new TextDecoder('utf-8').decode(imported.content), imported.fileName, quoteImportLimits)
-      : null
-    return {
-      fileName: imported.fileName,
-      values: archiveEntries ?? await importedValuesFromBinary(imported),
+    if (target === 'quotes' && !/\.xlsx$/i.test(imported.fileName)) {
+      const content = decodeImportText(imported.content)
+      const entries = parseQuoteLibraryArchive(content, imported.fileName, quoteImportLimits)
+      return { fileName: imported.fileName, values: entries ?? parseMaterialLines(normalizeImportedText(content, imported.fileName)) }
     }
+    return { fileName: imported.fileName, values: await importedValuesFromBinary(imported) }
   }
 
   async function openImportPreview(target: ImportTarget) {
@@ -199,13 +198,13 @@ export function createImportPreviewActions({
     await runtime.runAction(async () => {
       const imported = await readImportFile(target)
       if (!imported) return
+      const groupId = target === 'materials' ? selection.selectedGroupId : selection.selectedQuoteGroupId
+      if (groupId === null) return
       const existingEntries = target === 'materials'
-        ? selection.currentItems
-            .filter((item) => item.itemType === 'text')
-            .map((item) => ({ id: item.id, value: item.value }))
+        ? await loadMaterialImportMatches(backend.material.loadItemsForGroupsPage, groupId, imported.values)
         : (await loadQuoteImportEntries(
             backend.quote.loadQuotePage,
-            selection.selectedQuoteGroupId as number,
+            groupId,
             quoteImportLimits,
           ))
             .map((item) => ({
@@ -225,6 +224,7 @@ export function createImportPreviewActions({
       setters.setPreview({
         target,
         fileName: imported.fileName,
+        groupId,
         rows,
         strategy: 'skip',
       })
@@ -253,42 +253,23 @@ export function createImportPreviewActions({
     await runtime.runAction(async () => {
       let result: MutationResult | InvalidationMutationResult | null = null
       let updatedCount = 0
-      if (preview.target === 'materials') {
-        if (materialGroupId === null) throw new Error('请先选择素材库')
-        const itemById = new Map(selection.currentItems.map((item) => [item.id, item]))
-        const changed = (await runBoundedTasks(updates, concurrency, async (row) => {
-          const item = row.existingId ? itemById.get(row.existingId) : null
-          if (!item) return null
-          const nextValue = preview.strategy === 'merge' ? mergeTaggedText(item.value, row.value) : row.value
-          const nextEnabled = row.enabled ?? item.enabled
-          const nextWeight = row.weight ?? item.weight
-          if (
-            nextValue.trim() === item.value.trim()
-            && nextEnabled === item.enabled
-            && nextWeight === item.weight
-          ) return null
-          return backend.material.updateItem(item.id, nextValue, nextEnabled, nextWeight)
-        })).filter((value) => value !== null)
-        updatedCount += changed.length
-        if (changed.length) result = changed[changed.length - 1]
-        if (values.length) {
-          result = await backend.material.addItems(
-            materialGroupId,
-            values.join('\n'),
-            preview.strategy !== 'keep',
-          )
-        }
-        if (!result) {
-          result = {
-            message: '没有内容需要更新',
-            data: await backend.app.loadAppData(materialGroupId),
-          }
-        }
-        runtime.applyData(result.data)
-        runtime.setNotice(importResultMessage(preview, values.length, updatedCount, result.message))
-      } else {
-        if (quoteGroupId === null) throw new Error('请先选择语录库')
-        try {
+      try {
+        if (preview.target === 'materials') {
+          if (materialGroupId === null) throw new Error('请先选择素材库')
+          if (preview.groupId !== undefined && preview.groupId !== materialGroupId) throw new Error('素材库已切换，请重新导入')
+          const changes = materialImportUpdates(updates, preview.strategy === 'merge')
+          await runBoundedTasks(changes, concurrency, (item) =>
+            backend.material.updateItem(item.id, item.value, item.enabled, item.weight, item.revision))
+          updatedCount = changes.length
+          const added = values.length
+            ? await backend.material.addItems(materialGroupId, values.join('\n'), preview.strategy !== 'keep', createOfflineEditRequestId())
+            : null
+          runtime.applyData(added?.data ?? await backend.app.loadAppData(materialGroupId))
+          runtime.setNotice(importResultMessage(preview, added?.insertedValues?.length ?? added?.insertedIds?.length ?? 0,
+            updatedCount, added?.message ?? (updatedCount ? `已更新 ${updatedCount} 条素材` : '没有内容需要更新')))
+        } else {
+          if (quoteGroupId === null) throw new Error('请先选择语录库')
+          if (preview.groupId !== undefined && preview.groupId !== quoteGroupId) throw new Error('语录库已切换，请重新导入')
           const quoteById = new Map(selection.quoteItemsForGroup.map((quote) => [quote.id, quote]))
           const changed = (await runBoundedTasks(updates, concurrency, async (row) => {
             const quote = row.existingId ? quoteById.get(row.existingId) : null
@@ -365,16 +346,16 @@ export function createImportPreviewActions({
             ? `已新增 ${insertedCount} 条语录`
             : result.message
           runtime.setNotice(importResultMessage(preview, insertedCount, updatedCount, fallbackMessage))
-        } catch (error) {
-          // 部分请求可能已经落库；关闭带旧 revision 的预览，并尽力恢复服务器最终状态。
-          try {
-            runtime.applyData(await backend.app.loadAppData(materialGroupId))
-          } catch {
-            // 保留原始写入错误给 runAction 展示，后续常规资源刷新仍会再次回源。
-          }
-          setters.setPreview(null)
-          throw error
         }
+      } catch (error) {
+        // 部分请求可能已经落库；关闭带旧 revision 的预览，并尽力恢复服务器最终状态。
+        try {
+          runtime.applyData(await backend.app.loadAppData(materialGroupId))
+        } catch {
+          // 保留原始写入错误给 runAction 展示，后续常规资源刷新仍会再次回源。
+        }
+        setters.setPreview(null)
+        throw error
       }
       setters.setPreview(null)
     })
