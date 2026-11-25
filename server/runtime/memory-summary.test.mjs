@@ -62,7 +62,7 @@ test('disabled plans retain their rating history without completing an active re
     assert.equal(summary.totalReviews, 1)
     assert.equal(summary.reviewedCount, 0)
     assert.equal(summary.completionRate, 0)
-    assert.equal(summary.recallRate, 100)
+    assert.equal(summary.recallRate, 0)
   } finally {
     invalidateMemoryDataCache()
     await conn.end()

@@ -100,6 +100,9 @@ test('moving items applies the source-group predicate before field remapping', a
       throw new Error(`unexpected execute: ${sql}`)
     },
     query: async (sql, params) => {
+      if (sql.includes('material_hierarchy_write_ancestors')) {
+        return [[{ id: 2, parent_group_id: null, content_mode: 'direct', archived: 0, deleted_at: null }], []]
+      }
       if (sql.includes('SELECT id, group_id')) {
         assert.match(sql, /AND group_id = \?/)
         assert.deepEqual(params, [10, 20, 1])

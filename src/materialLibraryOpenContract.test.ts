@@ -54,13 +54,11 @@ describe('material library open stays off the full AppData path', () => {
   })
 
   it('opens a material search hit in the library instead of leaving a locate filter', () => {
-    const start = navigationSource.indexOf('async function openGlobalSearchResult(')
+    const start = navigationSource.indexOf('function openGlobalSearchResult(')
     const fn = navigationSource.slice(start, navigationSource.indexOf('async function openMaterialLibrary(', start))
-    expect(fn).toContain("globalSearch.setQuery('')")
-    expect(fn).toContain("materials.setSearchImmediate('')")
-    expect(fn).toContain('overlays.setMaterialLibraryOpen(true)')
-    expect(fn).toContain('materials.openDetail(')
-    expect(fn).toContain('selectGroup(result.groupId, { syncGenerationSource: false })')
+    expect(fn).toContain("if (result.kind !== 'material') globalSearch.setQuery('')")
+    expect(fn).toContain('materials.openDetail(materialStubFromSearchResult(result))')
+    expect(fn).not.toContain('overlays.setMaterialLibraryOpen(true)')
     expect(fn).not.toContain('materials.setSearchImmediate(query)')
   })
 

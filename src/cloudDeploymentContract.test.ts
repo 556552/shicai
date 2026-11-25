@@ -189,7 +189,7 @@ describe('cloud deployment contract', () => {
     expect(deployScript).toContain('复用不可变 SHA 镜像')
     expect(dockerfile).toContain('org.opencontainers.image.revision=${APP_RELEASE_SHA}')
     expect(deployScript).toContain('APP_RELEASE_SHA=${GIT_SHA}')
-    expect(deployScript).toContain('h.release?.sha === \\"${GIT_SHA}\\"')
+    expect(deployScript).toContain('h.release?.sha ?? (process.env.APP_RELEASE_SHA === \\"${GIT_SHA}\\" && JSON.parse(require(\\"fs\\").readFileSync(\\"dist/build-info.json\\", \\"utf8\\")).revision)) === \\"${GIT_SHA}\\"')
     expect(composeFile).toContain('APP_RELEASE_SHA: ${APP_RELEASE_SHA:-}')
   })
 

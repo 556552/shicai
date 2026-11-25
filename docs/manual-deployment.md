@@ -295,7 +295,7 @@ curl -fsS http://<服务器IP或域名>/api/health
 
 ~~~bash
 CLOUD_HOST=<服务器IP或域名> \
-CLOUD_USER=<服务器用户，默认root> \
+CLOUD_USER=<服务器用户> \
 CLOUD_SSH_KEY=<私钥绝对路径> \
 ROLLBACK_IMAGE_KEEP=2 \
 npm run deploy:cloud
@@ -759,7 +759,7 @@ rg '<请求ID>' server-data/logs/access.log server-data/logs/error.log server-da
 
 ~~~bash
 CLOUD_HOST=<服务器IP或域名> \
-CLOUD_USER=<服务器用户，默认root> \
+CLOUD_USER=<服务器用户> \
 CLOUD_SSH_KEY=<私钥绝对路径> \
 LOCAL_DB_PORT=3307 \
 npm run cloud:db:tunnel

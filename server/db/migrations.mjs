@@ -240,6 +240,7 @@ export async function withMigratedConnection(migrations, handler, options = {}) 
   let conn
   let scope
   let transactionActive = false
+  let destroyed = false
   entry.leases += 1
   try {
     await entry.ready
@@ -268,12 +269,16 @@ export async function withMigratedConnection(migrations, handler, options = {}) 
         return result
       },
       release: () => leasedConn.release(),
+      destroy() {
+        destroyed = true
+        leasedConn.destroy?.()
+      },
     }
     scope = { active: true, conn, entry, readOnly: options.readOnly === true && conn.driver === 'sqlite' }
     return await connectionScope.run(scope, () => handler(conn))
   } finally {
     if (scope) scope.active = false
-    if (conn) {
+    if (conn && !destroyed) {
       if (transactionActive) await conn.rollback().catch(() => undefined)
       conn.release()
     }

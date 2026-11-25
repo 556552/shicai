@@ -997,8 +997,8 @@ async function loadMemoryDataUncached(conn, settings, summary = false) {
   const [[logTotals]] = await conn.query(`
     SELECT
       COUNT(CASE WHEN p.enabled = 1 THEN 1 END) AS reviewed_count,
-      COALESCE(ROUND(100 * AVG(l.rating <> 'again')), 0) AS recall_rate,
-      COALESCE(ROUND(100 * AVG(l.rating = 'again')), 0) AS forget_rate
+      COALESCE(ROUND(100 * AVG(CASE WHEN p.enabled = 1 THEN l.rating <> 'again' END)), 0) AS recall_rate,
+      COALESCE(ROUND(100 * AVG(CASE WHEN p.enabled = 1 THEN l.rating = 'again' END)), 0) AS forget_rate
     FROM memory_review_logs l
     LEFT JOIN memory_plans p ON p.id = l.plan_id
     INNER JOIN generation_history h ON h.id = l.history_id
