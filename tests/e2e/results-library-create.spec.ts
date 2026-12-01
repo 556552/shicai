@@ -2,13 +2,18 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { mockFeedbackApp } from './feedback-fixture'
 import { dismissGenerationNavigationScope } from './generation-navigation-scope'
 
-async function openResults(context: BrowserContext, page: Page) {
+async function openResults(context: BrowserContext, page: Page, values = ['春风', '晚霞'], format?: string) {
   await mockFeedbackApp(context)
   await context.addInitScript(() => localStorage.setItem('random-token-studio-workspace-module', 'generator'))
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const loaded = page.waitForResponse('**/api/load_app_data')
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   const data = await (await loaded).json()
+  await page.route('**/api/save_app_settings', async (route) => {
+    const payload = route.request().postDataJSON() as { settings: Record<string, unknown> }
+    Object.assign(data.settings, payload.settings)
+    await route.fulfill({ json: data })
+  })
   const creates: Array<Record<string, unknown>> = []
   const saves: Array<Record<string, unknown>> = []
   const failures = { create: false, save: false }
@@ -25,7 +30,7 @@ async function openResults(context: BrowserContext, page: Page) {
     data.activeGroupId = 100
     await route.fulfill({ json: { groupId: 100, message: '素材库已创建', data } })
   })
-  await page.route('**/api/add_items', async (route) => {
+  await page.route(/\/api\/(?:add_items|add_items_with_fields)$/, async (route) => {
     const payload = route.request().postDataJSON() as Record<string, unknown>
     saves.push(payload)
     if (failures.save) {
@@ -35,7 +40,7 @@ async function openResults(context: BrowserContext, page: Page) {
     await route.fulfill({ json: { insertedCount: 2, message: '结果已保存', data } })
   })
   await page.route('**/api/generate_random_selection', (route) => {
-    const selections = ['春风', '晚霞'].map((value, index) => {
+    const selections = values.map((value, index) => {
       const item = { ...data.items[0], id: index + 1, value }
       return { id: item.id, groupId: item.groupId, uniqueKey: `${index}`, value, weight: 1, item, baseWeight: 1, effectiveWeight: 1, fairnessMultiplier: 1 }
     })
@@ -47,10 +52,13 @@ async function openResults(context: BrowserContext, page: Page) {
         uniqueCandidateCount: 2, sourceGroupCount: 1, poolHash: 'result-library-fixture', poolSnapshot, selectionPoolSnapshot: poolSnapshot, diagnostics } } })
   })
   await expect(page.locator('.app-shell.app-ready')).toBeVisible()
+  if (format) {
+    await page.getByRole('combobox', { name: '输出格式', exact: true }).selectOption(format)
+    await page.getByRole('checkbox', { name: '带序号', exact: true }).uncheck()
+  }
   await page.getByTestId('generation-submit').click()
   const results = page.getByTestId('generation-results')
-  await expect(results).toContainText('春风')
-  await expect(results).toContainText('晚霞')
+  for (const value of values) await expect(results).toContainText(value)
   return { creates, saves, failures, results }
 }
 
@@ -128,3 +136,19 @@ test('result library retries creation failures and reuses a created library afte
     expect.objectContaining({ groupId: 100, rawText: '春风\n晚霞' }),
   ])
 })
+
+for (const [format, values] of [
+  ['space', ['New York', 'Los Angeles']],
+  ['comma', ['甲, 乙', '丙, 丁']],
+  ['lines', ['第一段\n第二段', '另一条内容']],
+] as const) {
+  test(`result library preserves original item boundaries for ${format} output`, async ({ context, page }) => {
+    const { saves } = await openResults(context, page, [...values], format)
+    const dialog = await openResultLibrary(page, 'menu')
+    await dialog.getByRole('button', { name: '创建并保存结果', exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(saves).toEqual([expect.objectContaining(format === 'lines'
+      ? { groupId: 100, entries: values.map(value => expect.objectContaining({ value })) }
+      : { groupId: 100, rawText: values.join('\n') })])
+  })
+}

@@ -11,6 +11,7 @@ import {
   type useResultDraftState,
 } from './appStateHelpers'
 import {
+  complexDraftBatches,
   dateStamp,
   SAMPLE_TEXT,
   type AppData,
@@ -70,7 +71,7 @@ export type ResultWorkflowActionsOptions = {
     file: Pick<ReturnType<typeof useFileBackend>, 'exportTextFile'>
     generation: Pick<ReturnType<typeof useGenerationBackend>, 'saveGenerationHistory'>
     history: Pick<ReturnType<typeof useHistoryBackend>, 'loadHistoryDetail'>
-    material: Pick<ReturnType<typeof useMaterialBackend>, 'addItems' | 'createGroup'>
+    material: Pick<ReturnType<typeof useMaterialBackend>, 'addItems' | 'addItemsWithFields' | 'createGroup'>
   }
   generation: {
     allowRepeat: boolean
@@ -302,9 +303,18 @@ export function useResultWorkflowActions({
     })
   }
 
+  function resultValues(expectedCount: number | null = resultCount) {
+    // 建库和 CSV 导出共用原始条目边界；手工修改过的文本仍走原有解析。
+    // 临时结果不可编辑，修改下次模板不能改变本次结果。
+    const draftMatchesText = resultRows.length && (resultSource?.temporary || formatGeneratedRows(resultRows, resultDisplayFormat, resultDisplayIncludeIndex, resultRuleSnapshot?.outputTemplate ?? generation.outputTemplate) === resultText)
+    return draftMatchesText
+      ? resultRows.map((row) => row.value)
+      : parseResultForFullscreen(resultText, resultDisplayFormat, resultDisplayIncludeIndex, expectedCount)
+  }
+
   function createMaterialLibraryFromResult() {
     const legacyCount = resultSource?.historyId && !resultMediaPayload ? resultCount : null
-    const values = parseResultForFullscreen(resultText, resultDisplayFormat, resultDisplayIncludeIndex, legacyCount)
+    const values = resultValues(legacyCount)
       .map((value) => value.trim())
       .filter(Boolean)
     if (!values.length) {
@@ -332,9 +342,20 @@ export function useResultWorkflowActions({
         setLibraryCreation(pendingLibraryCreation.current)
         runtime.applyData(created.data)
       }
-      const saved = await backend.material.addItems(groupId, libraryCreation.values.join('\n'), true)
+      const values = libraryCreation.values
+      if (values.some((value) => /[\r\n\u2028\u2029]/.test(value))) {
+        // 多行正文通过结构化接口保留边界；重试仍复用已建库并按正文去重。
+        const batches = complexDraftBatches(values.map((text) => ({ text, images: [] })))
+        for (const batch of batches) {
+          const entries = batch.map(({ text: value }) => ({ value }))
+          const saved = await backend.material.addItemsWithFields(groupId, entries, true)
+          runtime.applyData(saved.data)
+        }
+      } else {
+        const saved = await backend.material.addItems(groupId, values.join('\n'), true)
+        runtime.applyData(saved.data)
+      }
       pendingLibraryCreation.current = null
-      runtime.applyData(saved.data)
       runtime.setNotice(`已从结果创建素材库：${name}`)
     })
   }
@@ -391,12 +412,7 @@ export function useResultWorkflowActions({
   }
 
   function exportCsvResult(options?: ResultNotificationOptions) {
-    // 有草稿行时保留值内换行；旧文本历史沿用相同的逻辑条目解析。
-    // 临时结果不可编辑，抽中行就是本次结果；修改下次模板不能改变本次导出内容。
-    const draftMatchesText = resultRows.length && (resultSource?.temporary || formatGeneratedRows(resultRows, resultDisplayFormat, resultDisplayIncludeIndex, resultRuleSnapshot?.outputTemplate ?? generation.outputTemplate) === resultText)
-    const values = draftMatchesText
-      ? resultRows.map((row) => row.value)
-      : parseResultForFullscreen(resultText, resultDisplayFormat, resultDisplayIncludeIndex, resultCount)
+    const values = resultValues()
     if (!values.length) return Promise.resolve(false)
     const csv = ['结果', ...values].map((value) => `"${value.replace(/"/g, '""')}"`).join('\r\n')
     return exportResult(csv, 'csv', options)

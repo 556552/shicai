@@ -159,6 +159,43 @@ describe('quote import preview pagination', () => {
     expect(setPreview).toHaveBeenCalledWith(null)
   })
 
+  it.each(['merge', 'replace'] as const)('combines repeated quote updates in file order for %s before writing', async (strategy) => {
+    const existing = { ...quote(42), value: '甲 #旧', tags: ['旧'], revision: 9 }
+    const rows = buildImportPreviewRows([
+      { value: '甲 #新', tags: ['新'], enabled: false, weight: 3, pinned: true },
+      { value: '甲 #另', tags: ['另'], weight: 7 },
+      '乙',
+    ], [existing])
+    let revision = existing.revision
+    const updateQuote = vi.fn((...args: unknown[]) => {
+      // 模拟服务端 CAS；同一预览版本不能写两次，防止仅靠降低并发掩盖冲突。
+      if (args[6] !== revision) throw new Error('语录版本冲突')
+      revision += 1
+      return Promise.resolve({ message: '语录已更新' })
+    })
+    const addQuoteItems = vi.fn().mockResolvedValue({ message: '已新增 1 条语录', insertedValues: ['乙'] })
+    const setNotice = vi.fn()
+    const { actions } = createImportPreviewActions({
+      backend: {
+        app: { loadAppData: vi.fn().mockResolvedValue({}) },
+        quote: { updateQuote, addQuoteItems },
+      },
+      runtime: { applyData: vi.fn(), setNotice, runAction: (action: () => Promise<void>) => action() },
+      selection: { selectedGroupId: 3, selectedQuoteGroupId: 7, quoteItemsForGroup: [] },
+      setters: { setPreview: vi.fn() },
+      state: { preview: { target: 'quotes', groupId: 7, fileName: 'quotes.json', rows, strategy } },
+    } as never)
+
+    await actions.confirmImportPreview()
+
+    expect(updateQuote).toHaveBeenCalledExactlyOnceWith(
+      42, strategy === 'merge' ? '甲 #旧 #新 #另' : '甲 #另', false, 7, true, 3, 9,
+      expect.any(String), strategy === 'merge' ? ['旧', '新', '另'] : ['另'],
+    )
+    expect(addQuoteItems).toHaveBeenCalledExactlyOnceWith(7, [{ value: '乙', enabled: true, weight: 1, pinned: false }], true, 3, expect.any(String))
+    expect(setNotice).toHaveBeenCalledWith('导入完成：新增 1 条，更新 1 条')
+  })
+
   it('writes new quote rows through the structured contract without losing archive metadata', async () => {
     const data = { quoteGroups: [], quoteItems: [] }
     const addQuoteItems = vi.fn().mockResolvedValue({

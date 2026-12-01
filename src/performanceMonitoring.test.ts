@@ -81,7 +81,7 @@ describe('performance monitor lifecycle', () => {
     } finally { stop(); vi.unstubAllGlobals() }
   })
 
-  it('retains worst stalls after flush and excludes time in hidden tabs', () => {
+  it('retains worst stalls and display timings after flush and excludes time in hidden tabs', () => {
     const callbacks = new Map<string, (list: { getEntries: () => PerformanceEntry[] }) => void>()
     const events: { name: string; value: number }[] = []
     const visibility = new EventTarget() as EventTarget & { visibilityState: string; querySelector: () => null }
@@ -98,7 +98,7 @@ describe('performance monitor lifecycle', () => {
     vi.stubGlobal('document', visibility)
     vi.stubGlobal('navigator', { sendBeacon: () => true })
     vi.stubGlobal('PerformanceObserver', class {
-      static supportedEntryTypes = ['longtask', 'long-animation-frame']
+      static supportedEntryTypes = ['longtask', 'long-animation-frame', 'measure']
       callback: (list: { getEntries: () => PerformanceEntry[] }) => void
       constructor(callback: (list: { getEntries: () => PerformanceEntry[] }) => void) { this.callback = callback }
       observe({ type }: { type: string }) { callbacks.set(type, this.callback) }
@@ -106,7 +106,9 @@ describe('performance monitor lifecycle', () => {
     })
     const stop = startPerformanceMonitoring({ sampleRate: 1, endpoint: '/metrics' })
     try {
-      const emit = (name: string, duration: number) => callbacks.get(name)!({ getEntries: () => [{ duration } as PerformanceEntry] })
+      const emit = (type: string, duration: number, name = '') => callbacks.get(type)!({ getEntries: () => [{ name, duration } as PerformanceEntry] })
+      const displayTasks = ['markdown-render', 'code-highlight', 'mermaid-render']
+      for (const task of displayTasks) emit('measure', 1500, `shicai:display:${task}`)
       emit('longtask', 900)
       emit('long-animation-frame', 500)
       let timestamp = 1
@@ -124,6 +126,9 @@ describe('performance monitor lifecycle', () => {
       expect(events.filter((event) => event.name === 'FRAME_DROP').at(-1)?.value).toBeGreaterThan(0)
       emit('longtask', 60)
       emit('long-animation-frame', 60)
+      for (const task of displayTasks) emit('measure', 60, `shicai:display:${task}`)
+      expect(['MARKDOWN_RENDER', 'CODE_HIGHLIGHT', 'MERMAID_RENDER']
+        .map((name) => events.filter((event) => event.name === name).at(-1)?.value)).toEqual([1500, 1500, 1500])
       expect(events.filter((event) => event.name === 'LONG_TASK').at(-1)?.value).toBe(900)
       expect(events.filter((event) => event.name === 'LOAF').at(-1)?.value).toBe(500)
     } finally { stop(); vi.unstubAllGlobals() }

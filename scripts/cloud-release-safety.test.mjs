@@ -142,7 +142,7 @@ for (const failRecovery of [false, true]) test(`failed rollback health check ${f
   const dockerLog = path.join(root, 'docker.log')
   const knownHosts = path.join(root, 'known_hosts'); writeFileSync(knownHosts, 'fixture')
   const result = run('bash', [script('cloud-rollback.sh')], { env: {
-    ...process.env, PATH: `${bin}:${process.env.PATH}`, CLOUD_HOST: 'fixture', CLOUD_SSH_KEY: knownHosts,
+    ...process.env, PATH: `${bin}:${process.env.PATH}`, CLOUD_HOST: 'fixture', CLOUD_USER: 'fixture', CLOUD_SSH_KEY: knownHosts,
     CLOUD_KNOWN_HOSTS_FILE: knownHosts, REMOTE_ROOT: root, APP_DIR: app, OPS_LOCK_FILE: '',
     ROLLBACK_RELEASE: 'app.prev-fixture', HEALTH_RETRIES: '1', HEALTH_CHECK_MAX_SECONDS: '90',
     FIXTURE_DOCKER_LOG: dockerLog,

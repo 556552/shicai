@@ -1,6 +1,7 @@
 import { materialLeafGroupSql } from './material-hierarchy.mjs'
 import { parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
 import { MAX_RANDOM_CANDIDATE_ITEMS } from './config.mjs'
+import { loadBoundedRandomCandidates } from './material-collection.mjs'
 
 const SMART_VIEW_FIELDS = new Set([
   'created_at',
@@ -381,20 +382,13 @@ export async function loadSmartViewItems(conn, rule, options = {}) {
   const where = smartViewWhereClause(rule)
   const limit = Math.min(200_000, Math.max(1, Math.floor(Number(options.limit) || 50_000)))
   if (options.randomCandidate === true) {
-    const [rows] = await conn.query(
-      `SELECT ${SMART_VIEW_RANDOM_CANDIDATE_SELECT_SQL}
-       FROM material_items i
-       LEFT JOIN random_item_stats rs ON rs.item_id = i.id
-       LEFT JOIN random_group_stats rgs ON rgs.group_id = i.group_id
-       WHERE ${where.sql}
-       ORDER BY i.id ASC
-       LIMIT ${MAX_RANDOM_CANDIDATE_ITEMS + 1}`,
-      where.params,
+    // 智能集合保留原规则和 ID 顺序，并复用普通素材库的字节预算与分批正文复核。
+    return loadBoundedRandomCandidates(
+      conn, where.sql, where.params, SMART_VIEW_RANDOM_CANDIDATE_SELECT_SQL, mapSmartViewMaterial, MAX_RANDOM_CANDIDATE_ITEMS,
+      { from: `material_items i
+        LEFT JOIN random_item_stats rs ON rs.item_id = i.id
+        LEFT JOIN random_group_stats rgs ON rgs.group_id = i.group_id`, idColumn: 'i.id' },
     )
-    if (rows.length > MAX_RANDOM_CANDIDATE_ITEMS) {
-      throw new Error(`随机候选超过 ${MAX_RANDOM_CANDIDATE_ITEMS} 条，请缩小智能集合范围或调整 MAX_RANDOM_CANDIDATE_ITEMS`)
-    }
-    return rows.map(mapSmartViewMaterial)
   }
   const [rows] = await conn.query(
     `SELECT ${SMART_VIEW_MATERIAL_SELECT_SQL}

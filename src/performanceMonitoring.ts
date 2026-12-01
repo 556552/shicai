@@ -104,7 +104,9 @@ export function startPerformanceMonitoring(options: PerformanceMonitoringOptions
     : `${Date.now()}-${Math.random()}`
 
   const report = (name: PerformanceMetricName, value: number) => {
-    if (name === 'LONG_TASK' || name === 'LOAF' || name === 'FRAME_DROP') {
+    // 会话最差值独立保存，避免周期上报清空 latest 后被较短的展示耗时覆盖。
+    if (name === 'LONG_TASK' || name === 'LOAF' || name === 'FRAME_DROP'
+      || name === 'CODE_HIGHLIGHT' || name === 'MARKDOWN_RENDER' || name === 'MERMAID_RENDER') {
       value = Math.max(value, worst.get(name) ?? 0)
       worst.set(name, value)
     }

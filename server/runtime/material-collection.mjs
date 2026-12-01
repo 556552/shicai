@@ -59,12 +59,12 @@ export function materialCollectionRowBytes(row) {
 }
 
 /** 正式随机使用原有 ID 升序，不截断候选集；先读取长度，再水合有界的正文批次。 */
-export async function loadBoundedRandomCandidates(conn, where, params, select, mapRow, maxItems) {
+export async function loadBoundedRandomCandidates(conn, where, params, select, mapRow, maxItems, { from = 'material_items', idColumn = 'id' } = {}) {
   const items = []
   let afterId = 0, totalBytes = 0
   while (true) {
     const limit = Math.min(200, maxItems - items.length + 1)
-    const [narrow] = await conn.query(`SELECT id, ${MATERIAL_COLLECTION_ROW_BYTES} AS row_bytes FROM material_items WHERE ${where} AND id > ? ORDER BY id ASC LIMIT ${limit}`, [...params, afterId])
+    const [narrow] = await conn.query(`SELECT ${idColumn}, ${MATERIAL_COLLECTION_ROW_BYTES} AS row_bytes FROM ${from} WHERE ${where} AND ${idColumn} > ? ORDER BY ${idColumn} ASC LIMIT ${limit}`, [...params, afterId])
     if (!narrow.length) break
     if (items.length + narrow.length > maxItems) throw new Error(`随机候选超过 ${maxItems} 条，请缩小素材库范围或调整 MAX_RANDOM_CANDIDATE_ITEMS`)
     const selected = []
@@ -75,7 +75,7 @@ export async function loadBoundedRandomCandidates(conn, where, params, select, m
       if (selected.length && batchBytes + size > MATERIAL_COLLECTION_LIMITS.pageBytes) break
       selected.push(row); batchBytes += size
     }
-    const [rows] = await conn.query(`SELECT ${select} FROM material_items WHERE ${where} AND id IN (${selected.map(() => '?').join(',')}) AND ${MATERIAL_COLLECTION_ROW_BYTES} <= CASE id ${selected.map(() => 'WHEN ? THEN ?').join(' ')} ELSE 0 END ORDER BY id ASC`, [...params, ...selected.map((row) => row.id), ...selected.flatMap((row) => [row.id, row.row_bytes])])
+    const [rows] = await conn.query(`SELECT ${select} FROM ${from} WHERE ${where} AND ${idColumn} IN (${selected.map(() => '?').join(',')}) AND ${MATERIAL_COLLECTION_ROW_BYTES} <= CASE ${idColumn} ${selected.map(() => 'WHEN ? THEN ?').join(' ')} ELSE 0 END ORDER BY ${idColumn} ASC`, [...params, ...selected.map((row) => row.id), ...selected.flatMap((row) => [row.id, row.row_bytes])])
     if (rows.length !== selected.length) throw new Error('随机候选已变化，请重试生成')
     totalBytes += batchBytes
     items.push(...rows.map(mapRow))

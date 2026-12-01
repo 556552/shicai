@@ -9,6 +9,7 @@ import {
   parseQuoteLibraryArchive,
   resolveQuoteImportLimits,
   type ImportIncomingEntry,
+  type ImportPreviewRow,
   type ImportPreviewState,
   type ImportTarget,
   type QuoteImportLimits,
@@ -271,7 +272,16 @@ export function createImportPreviewActions({
           if (quoteGroupId === null) throw new Error('请先选择语录库')
           if (preview.groupId !== undefined && preview.groupId !== quoteGroupId) throw new Error('语录库已切换，请重新导入')
           const quoteById = new Map(selection.quoteItemsForGroup.map((quote) => [quote.id, quote]))
-          const changed = (await runBoundedTasks(updates, concurrency, async (row) => {
+          // 同一语录按文件顺序合并后只写一次，避免预览版本在多行之间自行冲突。
+          const updatesById = new Map<number, ImportPreviewRow[]>()
+          for (const row of updates) {
+            const id = row.existingId as number
+            const rows = updatesById.get(id) ?? []
+            rows.push(row)
+            updatesById.set(id, rows)
+          }
+          const changed = (await runBoundedTasks([...updatesById.values()], concurrency, async (rows) => {
+            const row = rows[0]
             const quote = row.existingId ? quoteById.get(row.existingId) : null
             const existingValue = quote?.value ?? row.existingValue
             if (!row.existingId || !existingValue) return null
@@ -280,15 +290,20 @@ export function createImportPreviewActions({
             const existingPinned = quote?.pinned ?? row.existingPinned ?? false
             const existingTags = quote?.tags ?? row.existingTags ?? []
             const expectedRevision = quote?.revision ?? row.existingRevision
-            const nextValue = preview.strategy === 'merge' ? mergeTaggedText(existingValue, row.value) : row.value
-            const nextEnabled = row.enabled ?? existingEnabled
-            const nextWeight = row.weight ?? existingWeight
-            const nextPinned = row.pinned ?? existingPinned
-            const nextTags = row.tags === undefined
-              ? undefined
-              : preview.strategy === 'merge'
-                ? uniqueStrings([...existingTags, ...row.tags])
-                : row.tags
+            let nextValue = existingValue
+            let nextEnabled = existingEnabled
+            let nextWeight = existingWeight
+            let nextPinned = existingPinned
+            let nextTags: string[] | undefined
+            for (const incoming of rows) {
+              nextValue = preview.strategy === 'merge' ? mergeTaggedText(nextValue, incoming.value) : incoming.value
+              nextEnabled = incoming.enabled ?? nextEnabled
+              nextWeight = incoming.weight ?? nextWeight
+              nextPinned = incoming.pinned ?? nextPinned
+              if (incoming.tags !== undefined) nextTags = preview.strategy === 'merge'
+                ? uniqueStrings([...(nextTags ?? existingTags), ...incoming.tags])
+                : incoming.tags
+            }
             if (
               nextValue.trim() === existingValue.trim()
               && nextEnabled === existingEnabled
