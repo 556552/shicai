@@ -51,6 +51,7 @@ export type InvalidationPayload = {
 }
 
 type SnapshotPayload = {
+  heartbeatMs?: number
   type?: string
   instanceId?: string
   eventId?: number
@@ -72,6 +73,8 @@ const resourceVersions = new Map<string, number>()
 let enabled = false
 let streamGeneration = 0
 let streamController: AbortController | null = null
+let retryMs = 1000
+let heartbeatMs = 20_000
 let serverInstanceId = ''
 let lastEventId = 0
 
@@ -170,6 +173,7 @@ function dispatch(event: ServerInvalidation) {
 function applySnapshot(payload: SnapshotPayload) {
   const nextInstanceId = `${payload.instanceId ?? ''}`
   if (!nextInstanceId || !payload.versions || typeof payload.versions !== 'object') return
+  if (payload.heartbeatMs && Number.isFinite(payload.heartbeatMs)) heartbeatMs = Math.max(1000, Math.min(600_000, payload.heartbeatMs))
   const firstSnapshot = !serverInstanceId
   const serverRestarted = Boolean(serverInstanceId && serverInstanceId !== nextInstanceId)
   const changedResources: ServerResourceChange[] = []
@@ -234,6 +238,7 @@ export function applyServerInvalidation(payload: InvalidationPayload, includeSou
 subscribeBackendInvalidations((payload) => applyServerInvalidation(payload, true))
 
 function handleParsedEvent(event: ParsedSseEvent) {
+  if (event.retry !== undefined) retryMs = Math.max(1000, Math.min(30_000, event.retry))
   if (event.id) {
     const parsedId = validVersion(event.id)
     if (parsedId !== null) lastEventId = Math.max(lastEventId, parsedId)
@@ -259,7 +264,7 @@ export function createSseParser(onEvent: (event: ParsedSseEvent) => void) {
   let dataChars = 0
 
   const dispatchEvent = () => {
-    if (dataLines.length) {
+    if (dataLines.length || retry !== undefined) {
       onEvent({
         data: dataLines.join('\n'),
         event: eventName || 'message',
@@ -323,9 +328,17 @@ export async function readEventStream(body: ReadableStream<Uint8Array>, signal: 
   const reader = body.getReader()
   const decoder = new TextDecoder()
   const parser = createSseParser(handleParsedEvent)
+  const cancel = () => { void reader.cancel().catch(() => undefined) }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  signal.addEventListener('abort', cancel, { once: true })
   try {
+    if (signal.aborted) { cancel(); return }
     while (!signal.aborted) {
+      // 心跳注释同样算作活动；连续错过三次才释放半开连接。
+      timer = setTimeout(cancel, Math.max(30_000, heartbeatMs * 3))
       const result = await reader.read()
+      clearTimeout(timer)
+      if (signal.aborted) return
       if (result.done) break
       parser.feed(decoder.decode(result.value, { stream: true }))
     }
@@ -336,25 +349,31 @@ export async function readEventStream(body: ReadableStream<Uint8Array>, signal: 
     await reader.cancel(error).catch(() => undefined)
     throw error
   } finally {
+    clearTimeout(timer)
+    signal.removeEventListener('abort', cancel)
     reader.releaseLock()
   }
 }
 
 function reconnectDelay(attempt: number) {
-  return Math.min(30_000, 1000 * (2 ** Math.min(5, Math.max(0, attempt))))
+  const delay = retryMs * (2 ** Math.min(5, Math.max(0, attempt - 1)))
+  return Math.round(Math.min(30_000, delay) * (0.9 + Math.random() * 0.1))
 }
 
 export function nextReconnectAttempt(attempt: number, connectedMs: number) {
   return connectedMs >= SSE_STABLE_CONNECTION_MS ? 1 : Math.max(0, attempt) + 1
 }
 
-function waitForReconnect(ms: number, generation: number) {
+function waitForReconnect(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve) => {
-    const timer = window.setTimeout(resolve, ms)
-    if (!enabled || generation !== streamGeneration) {
+    const finish = () => {
       window.clearTimeout(timer)
+      signal.removeEventListener('abort', finish)
       resolve()
     }
+    const timer = window.setTimeout(finish, ms)
+    if (signal.aborted) finish()
+    else signal.addEventListener('abort', finish, { once: true })
   })
 }
 
@@ -370,11 +389,9 @@ async function runEventStream(generation: number) {
       await readEventStream(body, controller.signal)
     } catch {
       if (controller.signal.aborted || !enabled || generation !== streamGeneration) return
-    } finally {
-      if (streamController === controller) streamController = null
     }
     attempt = nextReconnectAttempt(attempt, connectedAt ? Date.now() - connectedAt : 0)
-    await waitForReconnect(reconnectDelay(attempt), generation)
+    await waitForReconnect(reconnectDelay(attempt), controller.signal)
   }
 }
 
@@ -386,6 +403,8 @@ export function setServerEventsEnabled(nextEnabled: boolean) {
   streamController?.abort()
   streamController = null
   if (!enabled) {
+    retryMs = 1000
+    heartbeatMs = 20_000
     serverInstanceId = ''
     lastEventId = 0
     resourceVersions.clear()

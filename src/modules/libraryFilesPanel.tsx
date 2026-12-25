@@ -11,7 +11,7 @@ import moreAsset from '../assets/common/more-horizontal.svg'
 import { NativeTextField } from '../ui/NativeTextField'
 import { NativeSelectField } from '../ui/NativeSelectField'
 import { NativeMenu } from '../ui/NativeMenu'
-import { formatFileSize } from './appSupport'
+import { formatFileSize, randomId } from './appSupport'
 import { droppedLibraryFiles, emptyLibraryDirectoryArchive, libraryFileDirectories, pickLibraryDirectory } from './libraryFileDirectories'
 import { IMPORT_SESSION_POLL_MS } from './appRuntimeConstants'
 import '../styles/apple-library-files.css'
@@ -168,7 +168,7 @@ export function LibraryFilesPanel({ groupId, groups = [], disabled = false, show
     return failed ? message : undefined
   }
 
-  const entriesFor = (files: File[], parentFileId?: number, role?: 'resource' | 'snapshot'): UploadEntry[] => files.map((file) => ({ id: crypto.randomUUID(), file, relativePath: filePath(file), parentFileId, role, progress: 0, status: 'waiting' }))
+  const entriesFor = (files: File[], parentFileId?: number, role?: 'resource' | 'snapshot'): UploadEntry[] => files.map((file) => ({ id: randomId(), file, relativePath: filePath(file), parentFileId, role, progress: 0, status: 'waiting' }))
   function stageBundle(files: File[], directories = libraryFileDirectories(files)) {
     if (!files.length) { if (directories.length) void emptyLibraryDirectoryArchive(directories).then((file) => transfer(entriesFor([file]))).catch((reason) => notify(messageOf(reason))); return }
     const candidates = [...files].sort((left, right) => /(?:^|\/)(?:readme|index)\.(?:md|markdown|html?)$/i.test(filePath(left)) ? -1 : /(?:^|\/)(?:readme|index)\.(?:md|markdown|html?)$/i.test(filePath(right)) ? 1 : 0)

@@ -29,11 +29,11 @@
 
 .document-import-overlay {
   backdrop-filter: var(--apple-material-flat);
-  z-index: 1190;
+  z-index: var(--apple-z-document-import);
 }
 
 .import-report-overlay {
-  z-index: 1195;
+  z-index: var(--apple-z-import-report);
 }
 
 .confirm-overlay {
@@ -41,21 +41,21 @@
 }
 
 .material-editor-overlay {
-  z-index: 1180;
+  z-index: var(--apple-z-material-editor);
 }
 
 .material-detail-overlay {
-  z-index: 1175;
+  z-index: var(--apple-z-material-detail);
 }
 
 .import-tasks-sheet-overlay {
-  z-index: 1160;
+  z-index: var(--apple-z-import-tasks);
 }
 
 
 
 .memory-study-overlay {
-  z-index: 1210;
+  z-index: var(--apple-z-memory-study);
 }
 
 .image-viewer-overlay {
@@ -1077,7 +1077,7 @@
 
 
 /* 素材列表沿用同一滚动容器；桌面尺寸按设计，手机继续使用现有触控布局。 */
-@media (min-width: 1025px) {
+@media (min-width: 1024px) {
   .material-library-dialog {
     height: min(860px, calc(100dvh - 36px));
     border: 0;
@@ -1602,7 +1602,7 @@
 }
 
 
-@media (min-width: 1025px) {
+@media (min-width: 1024px) {
   .material-library-dialog .material-list {
     padding: 0;
     scrollbar-gutter: auto;
@@ -1791,7 +1791,7 @@
   min-width: 120px;
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 1023px) {
   .material-library-dialog .material-batch-workspace {
     max-height: 48dvh;
     overflow: auto;
@@ -1876,7 +1876,7 @@
   width: 100%;
 }
 
-.apple-widget-preview-overlay{z-index:1550}.apple-widget-preview-dialog{width:min(880px,94vw)}.apple-widget-preview-body{display:grid}.apple-widget-preview-toolbar{align-items:center;justify-content:space-between;gap:var(--apple-space-3);flex-wrap:wrap}.apple-widget-display-canvas{display:grid;align-items:start}.apple-widget-stage{display:flex;justify-content:center;align-items:center}
+.apple-widget-preview-overlay{z-index:var(--apple-z-widget-preview)}.apple-widget-preview-dialog{width:min(880px,94vw)}.apple-widget-preview-body{display:grid}.apple-widget-preview-toolbar{align-items:center;justify-content:space-between;gap:var(--apple-space-3);flex-wrap:wrap}.apple-widget-display-canvas{display:grid;align-items:start}.apple-widget-stage{display:flex;justify-content:center;align-items:center}
 
 @media (max-width: 780px) {
   /* 窄屏按正文、图片的自然高度滚动，不压缩字段和图片说明。 */
@@ -1972,7 +1972,7 @@
   height: 14px;
 }
 
-@media (min-width: 1025px) {
+@media (min-width: 1024px) {
   .native-dialog.workspace-form-dialog {
     width: min(var(--workspace-dialog-width, 720px), 100%);
     height: var(--workspace-dialog-height, auto);
@@ -2058,7 +2058,7 @@
 }
 
 /* 业务只区分表单宽度，字段间距和内容高度沿用共享规则。 */
-@media (min-width: 1025px) {
+@media (min-width: 1024px) {
   .workspace-form-dialog.material-library-create-dialog {
     --workspace-dialog-width: 560px;
   }
@@ -2083,7 +2083,7 @@
   }
 }
 
-@media (min-width: 1025px) {
+@media (min-width: 1024px) {
   .workspace-form-dialog .native-dialog-footer > .native-button-primary {
     border: 0;
     box-shadow: var(--apple-shadow-action-inset);
@@ -2415,6 +2415,7 @@
 .material-move-receipt-table th,
 .material-move-receipt-table td {
   width: 20%;
+  overflow-wrap: anywhere;
   padding: var(--apple-space-3);
   text-align: start;
   font-size: var(--apple-type-body);
@@ -2431,6 +2432,7 @@
 }
 .material-move-receipt-table tbody tr:first-child { background: var(--apple-selection-soft); }
 
+.material-move-receipt .workspace-dialog-note { overflow-wrap: anywhere; }
 .material-move-receipt .workspace-dialog-note > svg { color: var(--apple-success); }
 
 

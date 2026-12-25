@@ -32,7 +32,7 @@ describe('browser access session', () => {
     expect(session.values.get('random-token-studio-access-token')).toBe('session-token')
     expect(local.values.has('random-token-studio-access-token')).toBe(false)
 
-    window.__RTS_ACCESS_TOKEN__ = ''
+    expect(window.__RTS_ACCESS_TOKEN__).toBeUndefined()
     vi.resetModules()
     backend = await import('./backend')
     expect(backend.savedAccessToken()).toBe('session-token')

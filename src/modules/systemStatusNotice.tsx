@@ -50,7 +50,7 @@ export function TechnicalNoticeContent({ message }: { message: string }) {
 }
 
 export function SystemStatusNotice({
-  autoDismissMs = 3000,
+  autoDismissMs,
   notice,
   noticeTone,
   noticeId,
@@ -58,19 +58,6 @@ export function SystemStatusNotice({
   statusMessage,
   statusOk,
 }: SystemStatusNoticeProps) {
-  const onCloseRef = useRef(onClose)
-  const noticeRole = liveRegionRole(notice, noticeTone)
-
-  useEffect(() => {
-    onCloseRef.current = onClose
-  }, [onClose])
-
-  useEffect(() => {
-    if (!shouldAutoDismissNotice(notice, noticeTone) || !Number.isFinite(autoDismissMs) || autoDismissMs <= 0) return
-    const timer = window.setTimeout(() => onCloseRef.current(), autoDismissMs)
-    return () => window.clearTimeout(timer)
-  }, [autoDismissMs, notice, noticeTone, noticeId])
-
   return (
     <div className="system-status-slot">
       {statusOk ? (
@@ -87,19 +74,43 @@ export function SystemStatusNotice({
         </div>
       )}
       {notice ? (
-        <DialogPortal>
-          <div className="native-toast-host">
-            <NativeToast
-              key={noticeId}
-              className="notice system-status-notice"
-              onClose={onClose}
-              tone={noticeRole === 'alert' ? 'alert' : 'status'}
-            >
-              <TechnicalNoticeContent key={notice} message={notice} />
-            </NativeToast>
-          </div>
-        </DialogPortal>
+        <StatusToast key={noticeId ?? notice} {...{ autoDismissMs, notice, noticeTone, noticeId, onClose }} />
       ) : null}
     </div>
+  )
+}
+
+// 计时和交互状态随通知一起卸载，关闭时的悬停不会让下一条通知常驻。
+function StatusToast({ autoDismissMs = 3000, notice, noticeTone, noticeId, onClose }: Omit<SystemStatusNoticeProps, 'statusMessage' | 'statusOk'>) {
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const onCloseRef = useRef(onClose)
+  const noticeRole = liveRegionRole(notice, noticeTone)
+
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
+
+  useEffect(() => {
+    if (hovered || focused || !shouldAutoDismissNotice(notice, noticeTone) || !Number.isFinite(autoDismissMs) || autoDismissMs <= 0) return
+    const timer = window.setTimeout(() => onCloseRef.current(), autoDismissMs)
+    return () => window.clearTimeout(timer)
+  }, [autoDismissMs, focused, hovered, notice, noticeTone, noticeId])
+
+  return (
+    <DialogPortal>
+      <div className="native-toast-host"
+        onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
+        onFocus={() => setFocused(true)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false) }}
+      >
+        <NativeToast
+          className="notice system-status-notice"
+          onClose={onClose}
+          tone={noticeRole === 'alert' ? 'alert' : 'status'}
+        >
+          <TechnicalNoticeContent key={notice} message={notice} />
+        </NativeToast>
+      </div>
+    </DialogPortal>
   )
 }

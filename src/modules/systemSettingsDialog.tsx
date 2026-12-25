@@ -604,6 +604,7 @@ export function SystemSettingsDialog({
                   <span>密码</span>
                   <NativeTextField
                     type="password"
+                    autoComplete="new-password"
                     value={databaseConfigLocked ? '' : dbConfig.password}
                     placeholder={databaseConfigLocked ? '由服务端保管' : undefined}
                     readOnly={databaseConfigLocked || dbTesting}

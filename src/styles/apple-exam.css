@@ -1182,7 +1182,7 @@
   }
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 1023px) {
   .ambient-workbench.workspace-module-exam .content-pane {
     display: block;
     min-height: calc(100dvh - 196px);

@@ -34,6 +34,7 @@ function dispose() { harness.cleanups.splice(0).forEach((cleanup) => cleanup()) 
 
 beforeEach(() => {
   vi.useFakeTimers()
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }))
   vi.stubGlobal('window', { setTimeout, clearTimeout, setInterval, clearInterval })
 })
 afterEach(() => { dispose(); vi.useRealTimers(); vi.unstubAllGlobals() })
@@ -69,6 +70,18 @@ describe('server event refresh backpressure', () => {
     pending.resolve()
     await vi.advanceTimersByTimeAsync(1000)
     expect(seen).toEqual([0, 20])
+  })
+
+  it('pauses background polling and refreshes once on return', async () => {
+    const refresh = vi.fn()
+    Object.assign(document, { hidden: true })
+    RefreshHarness(refresh, 1000)
+    await vi.advanceTimersByTimeAsync(3500)
+    expect(refresh).not.toHaveBeenCalled()
+    Object.assign(document, { hidden: false })
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(100)
+    expect(refresh).toHaveBeenCalledOnce()
   })
 
   it('coalesces fallback ticks with events while a refresh is pending', async () => {

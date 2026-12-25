@@ -4,8 +4,12 @@ let audioContext: AudioContext | null = null
 
 function getAudioContext() {
   if (typeof window === 'undefined' || typeof window.AudioContext !== 'function') return null
-  audioContext ??= new window.AudioContext()
-  return audioContext
+  try {
+    if (!audioContext || audioContext.state === 'closed') audioContext = new window.AudioContext()
+    return audioContext
+  } catch {
+    return null
+  }
 }
 
 /** 在用户点击开关时解锁浏览器音频，确保稍后归零时能够播放。 */

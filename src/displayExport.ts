@@ -1,3 +1,4 @@
+import { downloadBlob } from './downloadBlob'
 /*
  * 展示内容的导出。
  *
@@ -25,14 +26,7 @@ export function displayExportFileName(baseName: string, format: DisplayExportFor
 /** 触发下载。与 downloadTextFileFromBrowser 的区别只在于要带上正确的 MIME，浏览器才会给对扩展名。 */
 export function downloadDisplayFile(fileName: string, content: string, format: DisplayExportFormat) {
   const blob = new Blob([content], { type: EXPORT_MIME[format] })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = fileName
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  URL.revokeObjectURL(url)
+  downloadBlob(blob, fileName)
   return fileName
 }
 

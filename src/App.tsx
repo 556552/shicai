@@ -1,5 +1,8 @@
 import {
+  useCallback,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react'
 import './styles/apple-system.css'
@@ -122,12 +125,16 @@ function App() {
   const useMixedGroups = generationSourceScope !== null && generationSourceScope.kind !== 'group'
   const { notice, noticeTone, noticeId, setNotice } = useNoticeState()
   const feedback = useFeedbackSystem()
+  // 背景库只在用户操作时调用确认，稳定引用避免每次渲染重新绑定。
+  const confirmRef = useRef<((action: ConfirmAction) => Promise<boolean>) | null>(null)
+  const requestBackgroundConfirm = useCallback((action: ConfirmAction) =>
+    confirmRef.current?.(action) ?? Promise.resolve(false), [])
   const background = useBackgroundLibrary({
     personalizationActive: mysqlSettingsOpen && settingsPanelLevel === 'personalization',
     groupName: data?.groups.find((group) => group.id === selectedGroupId)?.name,
     isResultFullscreen,
     onNotice: setNotice,
-    requestConfirm,
+    requestConfirm: requestBackgroundConfirm,
     resultCount,
     resultHistoryId: resultSource?.historyId ?? undefined,
     resultMediaAssets,
@@ -234,12 +241,14 @@ function App() {
     closeMaterialLibraryDialog,
     confirmRequestedAction,
     openImageViewer,
+    requestConfirm,
   } = appDialogController.actions
+  useLayoutEffect(() => {
+    confirmRef.current = requestConfirm
+    return () => { confirmRef.current = null }
+  }, [requestConfirm])
   const { refreshDialogContentKey } = appDialogController.a11y
   const themeMode = resolveBootThemeMode(data?.settings.theme, Boolean(data))
-  function requestConfirm(action: ConfirmAction) {
-    return foundation.controllers.dialog.actions.requestConfirm(action)
-  }
   const systemFacade = useAppSystemFacade({
     accessUnlocked,
     automation: {

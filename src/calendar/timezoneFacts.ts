@@ -23,7 +23,7 @@ function formatter(zoneId: string) {
       timeZone: zoneId,
       year: 'numeric',
     })
-    formatterCache.set(zoneId, value)
+    cacheBounded(formatterCache, zoneId, value)
   }
   return value
 }
@@ -50,7 +50,7 @@ export function intlTimeZoneExists(zoneId: string) {
   } catch {
     formatterCache.delete(normalized)
   }
-  zoneValidityCache.set(normalized, valid)
+  cacheBounded(zoneValidityCache, normalized, valid)
   return valid
 }
 

@@ -28,8 +28,6 @@ test('action counter keeps failed writes visible after refreshing its snapshot',
     counter = { ...counter, clickCount: 0, counterEpoch: counter.counterEpoch + 1 }
     return route.fulfill({ json: counter })
   })
-  // 清零暂沿用原有原生确认；用例只响应这条确认，不更改产品交互。
-  page.on('dialog', (dialog) => dialog.accept())
   const panel = page.locator('.action-counter-panel')
   const openPanel = async () => {
     if (isMobile) await page.locator('.action-counter-trigger').click()
@@ -70,12 +68,16 @@ test('action counter keeps failed writes visible after refreshing its snapshot',
   expect(counter.name).toBe('待保存名称')
   expect(counter.note).toBe('第一行草稿\n第二行草稿')
 
-  await refreshSnapshot(() => panel.getByRole('button', { name: '清零', exact: true }).click())
+  const resetCounter = async () => {
+    await panel.getByRole('button', { name: '清零', exact: true }).click()
+    await page.getByRole('button', { name: '确认清零' }).click()
+  }
+  await refreshSnapshot(resetCounter)
   await expect(panel.getByRole('alert')).toContainText('清零失败验证')
   await refreshSnapshot(() => panel.getByRole('button', { name: '重新加载', exact: true }).click())
   await expect(panel.getByRole('alert')).toContainText('清零失败验证')
   resetFails = false
-  await panel.getByRole('button', { name: '清零', exact: true }).click()
+  await resetCounter()
   await expect(panel).toHaveCount(0)
   await openPanel()
   await expect(panel.getByRole('alert')).toHaveCount(0)

@@ -1,3 +1,4 @@
+import { downloadBlob } from './downloadBlob'
 import { invoke } from '@tauri-apps/api/core'
 import { ACCESS_TOKEN_STORAGE_KEY as ACCESS_TOKEN_KEY, readAccessToken } from './accessTokenStorage'
 import {
@@ -473,8 +474,10 @@ export function saveAccessToken(token: string) {
   const previousToken = savedAccessToken()
   if (token !== previousToken) resetOfflineSnapshotScope()
   accessToken = token
-  window.__RTS_ACCESS_TOKEN__ = token
-  if (isBrowserRuntime()) writeSessionStorageItem(ACCESS_TOKEN_KEY, token)
+  if (isBrowserRuntime()) {
+    delete window.__RTS_ACCESS_TOKEN__
+    writeSessionStorageItem(ACCESS_TOKEN_KEY, token)
+  } else window.__RTS_ACCESS_TOKEN__ = token
   removeLocalStorageItem(ACCESS_TOKEN_KEY)
   configureOfflineQueueIdentity(runtimeApiBase(), token)
 }
@@ -482,7 +485,7 @@ export function saveAccessToken(token: string) {
 export function clearAccessToken() {
   configureOfflineQueueIdentity(runtimeApiBase(), '')
   accessToken = ''
-  window.__RTS_ACCESS_TOKEN__ = ''
+  delete window.__RTS_ACCESS_TOKEN__
   writeSessionStorageItem(ACCESS_TOKEN_KEY, '')
   removeLocalStorageItem(ACCESS_TOKEN_KEY)
 }
@@ -785,14 +788,7 @@ export async function downloadBackupZipFromBrowser() {
   }
   if (!blob) throw new Error('服务器未返回备份文件')
   const fileName = parseDownloadFileName(response.headers.get('content-disposition'), 'random-token-backup.zip')
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = fileName
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  URL.revokeObjectURL(url)
+  downloadBlob(blob, fileName)
   return {
     fileName,
     assetBytes: Number(response.headers.get('x-backup-asset-bytes') ?? 0),
@@ -1201,13 +1197,6 @@ function formatBrowserFileSize(size: number) {
 
 export function downloadTextFileFromBrowser(fileName: string, content: string, mimeType = 'text/plain;charset=utf-8') {
   const blob = new Blob([content], { type: mimeType })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = fileName
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  URL.revokeObjectURL(url)
+  downloadBlob(blob, fileName)
   return fileName
 }

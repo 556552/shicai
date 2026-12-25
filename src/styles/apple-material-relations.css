@@ -59,7 +59,7 @@
 .material-graph-workbench-dialog{
   display:grid
 }
-.material-graph-workbench{position:fixed;inset: 0;z-index:1200;place-items:center;padding:var(--apple-space-6);background:var(--apple-overlay)}
+.material-graph-workbench{position:fixed;inset: 0;z-index:var(--apple-z-workbench);place-items:center;padding:var(--apple-space-6);background:var(--apple-overlay)}
 /* 标题和页脚按文字增长，正文独立滚动；默认字号仍保留既有最小槽位。 */
 /* 中文注释：dvh 跟随软键盘与地址栏收缩，vh 后备供不支持 dvh 的旧浏览器。 */
 .material-graph-workbench-dialog{grid-template-rows:minmax(83px,auto) minmax(0,1fr) minmax(68px,auto);width:min(1100px,100%);height:min(820px,calc(100vh - 48px));height:min(820px,calc(100dvh - 48px));max-height:calc(100vh - 48px);max-height:calc(100dvh - 48px);overflow:hidden;border:0;border-radius:var(--apple-radius-dialog);background:var(--apple-surface-solid);box-shadow:var(--apple-shadow-dialog)}

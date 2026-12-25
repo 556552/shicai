@@ -60,7 +60,7 @@ export function NativeContextMenu({ children, label, onClose, open, x, y }: Nati
       const initialFocus = nativeMenuItems(rootRef.current)[0] ?? rootRef.current
       initialFocus?.focus({ preventScroll: true })
     }
-  }, [open, position.x, position.y])
+  }, [open])
 
   useEffect(() => {
     if (!open) return

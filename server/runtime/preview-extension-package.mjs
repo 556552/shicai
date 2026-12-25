@@ -3,7 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { zipSync } from 'fflate'
 
-export const PREVIEW_EXTENSION_FILES = ['manifest.json', 'service-worker.js', 'controller.mjs', 'content-script.js', 'popup.html', 'popup.js', 'popup.css']
+export const PREVIEW_EXTENSION_FILES = ['manifest.json', 'service-worker.js', 'controller.mjs', 'content-script.js', 'popup.html', 'popup.js', 'popup.css', 'icon-32.png', 'icon-128.png']
 const sourceDirectory = fileURLToPath(new URL('../../browser-extension/preview-control/', import.meta.url))
 
 /** 下载与本地打包共用固定白名单；不递归收集测试、文档或本地配置。 */

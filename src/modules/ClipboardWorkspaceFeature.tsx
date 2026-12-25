@@ -440,8 +440,8 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
     void readClipboardCache(runtime.current.cacheKey).then((cached) => {
       if (cached?.dirty && runtime.current.epoch === initialEpoch) void ensureLoaded().catch(() => undefined)
     }).catch(() => undefined)
-    const timer = window.setInterval(() => { void synchronize() }, CLIPBOARD_SYNC_THROTTLE_MS)
-    const poll = window.setInterval(() => { void refresh() }, CLIPBOARD_REFRESH_MS)
+    const timer = window.setInterval(() => { if (!document.hidden) void synchronize() }, CLIPBOARD_SYNC_THROTTLE_MS)
+    const poll = window.setInterval(() => { if (!document.hidden) void refresh() }, CLIPBOARD_REFRESH_MS)
     const unsubscribe = subscribeServerChanges(['clipboard'], () => { void refresh() })
     const onVisible = () => { if (document.visibilityState === 'visible') void refresh(); else void cacheLocal() }
     const onPageHide = () => { void cacheLocal() }

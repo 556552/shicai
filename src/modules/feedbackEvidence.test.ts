@@ -1,7 +1,18 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createFeedbackEvidenceRequestGate, feedbackArtifactEvidenceReference } from './feedbackEvidence'
 
 describe('feedback artifact evidence', () => {
+  it('keeps SHA-256 references identical on LAN pages without SubtleCrypto', async () => {
+    const file = new File(['本地证据'], 'sample.txt', { type: 'text/plain' })
+    const expected = await feedbackArtifactEvidenceReference(file)
+    vi.stubGlobal('crypto', {})
+    try {
+      expect(await feedbackArtifactEvidenceReference(file)).toEqual(expected)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('invalidates a slower evidence hash when a newer selection starts', () => {
     const gate = createFeedbackEvidenceRequestGate()
     const first = gate.begin()

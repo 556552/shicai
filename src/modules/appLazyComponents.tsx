@@ -1,6 +1,10 @@
-import { lazy, Suspense, type ComponentProps } from 'react'
+import { lazy as reactLazy, Suspense, type ComponentProps } from 'react'
 import { loadFullscreenPresentation, loadResultView, loadSystemSettingsDialog } from './appLazyLoaders'
 import { preloadWorkspaceModule } from './workspaceRegistry'
+import { loadDeferredModule } from '../ui/deferredModule'
+
+// 交给局部错误边界处理分包失败，不触发全页自动刷新。
+const lazy: typeof reactLazy = (load) => reactLazy(() => loadDeferredModule(load))
 
 export const DocumentImportDialog = lazy(() =>
   import('../DocumentImportDialog').then((module) => ({ default: module.DocumentImportDialog })),

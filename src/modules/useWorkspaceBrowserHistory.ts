@@ -18,11 +18,14 @@ export function useWorkspaceBrowserHistory({ activeModule, permissions, onRestor
   const restoring = useRef<{ source: HistoryLocation; ready: () => void } | null>(null)
   const approved = useRef<string | null>(null)
   const restore = useEffectEvent(() => {
-    if (restoring.current && window.location.href === restoring.current.source.url) {
-      const pending = restoring.current
-      restoring.current = null
-      pending.ready()
-      return
+    const pending = restoring.current
+    restoring.current = null
+    if (pending && pending.source.index === workspaceHistoryIndex()) {
+      // 同一历史项允许锚点变化，连续后退则由最新的目标重新走离开确认。
+      if (window.location.href.split('#')[0] === pending.source.url.split('#')[0]) {
+        pending.ready()
+        return
+      }
     }
     const requested = new URL(window.location.href).searchParams.get('workspace')
     // 历史地址可能已失效或失去访问权限；留在当前工作区，不制造新的前进记录。

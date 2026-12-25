@@ -530,7 +530,7 @@
 .background-library-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 1200;
+  z-index: var(--apple-z-workbench);
   display: grid;
   place-items: center;
   padding: var(--apple-space-4-5);

@@ -22,7 +22,7 @@ button {
   opacity: var(--apple-disabled-opacity);
 }
 
-input,
+input:where(:not([type='radio'], [type='range'], [type='color'])),
 textarea,
 select {
   width: 100%;
@@ -39,8 +39,10 @@ select {
     box-shadow var(--apple-motion-fast) var(--apple-ease);
 }
 
-/* 复选框保留自身尺寸，不继承文本输入的横向内边距。 */
-input:where(:not([type='checkbox'])),
+/* 非文本控件保留原生外观与可点击区域。 */
+input[type='color'] { width: var(--apple-touch-height); height: var(--apple-control-height); padding: 0; }
+input[type='range'] { width: 100%; min-width: 0; }
+input:where(:not([type='checkbox'], [type='radio'], [type='color'], [type='range'])),
 select {
   height: var(--apple-control-height);
   padding: 0 var(--apple-space-2);
@@ -57,7 +59,7 @@ select {
 
 textarea {
   padding: var(--apple-space-2-5);
-  resize: none;
+  resize: vertical;
 }
 
 :is(input, textarea)::placeholder {

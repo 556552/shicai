@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { displayModeLabel, type ResultDisplayMode } from '../displayEngine'
 import { RESULT_DENSITY_OPTIONS, type ResultDensity } from '../resultTypes'
 import { NativeSegmentedControl, NativeSelectField } from '../ui/native'
@@ -94,19 +94,21 @@ export function LoadMoreButton({
 }
 
 export function LocalImagePreview({ file, onOpen }: { file: File; onOpen?: (source: string) => void }) {
-  const source = useMemo(() => URL.createObjectURL(file), [file])
-
-  useEffect(() => {
+  // React 19 在 ref 解绑时清理这次挂载创建的 URL，丢弃的渲染不会分配资源。
+  const attach = useCallback((image: HTMLImageElement | null) => {
+    if (!image) return
+    const source = URL.createObjectURL(file)
+    image.src = source
     return () => URL.revokeObjectURL(source)
-  }, [source])
+  }, [file])
 
   return (
     <img
-      src={source}
+      ref={attach}
       alt={file.name}
       loading="lazy"
       decoding="async"
-      onClick={() => onOpen?.(source)}
+      onClick={(event) => onOpen?.(event.currentTarget.src)}
     />
   )
 }

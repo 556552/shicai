@@ -43,6 +43,7 @@ export function useGlobalSearch(
     normalizeGlobalSearchModePreference(readStorageJson(GLOBAL_SEARCH_MODE_KEY)))
   const [indexOverview, setIndexOverview] = useState<SearchIndexOverview | null>(null)
   const [rebuildingIndex, setRebuildingIndex] = useState(false)
+  const [indexRevision, setIndexRevision] = useState(0)
   const [searchRevision, setSearchRevision] = useState(0)
   const indexStatusRef = useRef('')
   const [recentSearches, setRecentSearches] = useState<string[]>(() => readStringList(RECENT_GLOBAL_SEARCHES_KEY))
@@ -65,14 +66,20 @@ export function useGlobalSearch(
   useEffect(() => {
     if (!enabled) return
     let cancelled = false
+    let retryDelay = 5_000
     let timer: number | undefined
     const schedule = (delay: number) => {
       if (!cancelled) timer = window.setTimeout(refresh, delay)
     }
     const refresh = () => {
+      if (document.hidden) {
+        document.addEventListener('visibilitychange', refresh, { once: true })
+        return
+      }
       backend.loadSearchIndexStatus()
         .then((payload) => {
           if (cancelled) return
+          retryDelay = 5_000
           const next = normalizeIndexOverview(payload)
           const becameReady = Boolean(indexStatusRef.current) && indexStatusRef.current !== 'ready' && next.status === 'ready'
           indexStatusRef.current = next.status
@@ -84,14 +91,18 @@ export function useGlobalSearch(
           }
         })
         // 中文注释：索引状态是最终一致投影，短暂失败后继续低频探测，避免界面永久停在旧状态。
-        .catch(() => schedule(5_000))
+        .catch(() => {
+          schedule(retryDelay)
+          retryDelay = Math.min(60_000, retryDelay * 2)
+        })
     }
     refresh()
     return () => {
       cancelled = true
+      document.removeEventListener('visibilitychange', refresh)
       if (timer !== undefined) window.clearTimeout(timer)
     }
-  }, [backend, enabled, searchRevision])
+  }, [backend, enabled, indexRevision])
 
   useEffect(() => {
     if (!keyword) return
@@ -124,7 +135,7 @@ export function useGlobalSearch(
       // 输入变化和关闭搜索都撤回请求，避免废弃查询继续占用服务端推理。
       controller.abort()
     }
-  }, [backend, keyword, mode, searchRevision])
+  }, [backend, keyword, mode, indexRevision, searchRevision])
 
   const setMode = (next: GlobalSearchMode) => {
     const normalized = normalizeGlobalSearchModePreference(next)
@@ -139,7 +150,7 @@ export function useGlobalSearch(
       const result = await backend.rebuildSearchIndex()
       indexStatusRef.current = result.index.status
       setIndexOverview(normalizeIndexOverview(result.index))
-      if (result.started) setSearchRevision((current) => current + 1)
+      if (result.started) setIndexRevision((current) => current + 1)
       return result.started
     } catch (error) {
       onErrorRef.current(error)

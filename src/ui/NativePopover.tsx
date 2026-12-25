@@ -18,6 +18,18 @@ export type NativePopoverProps = HTMLAttributes<HTMLDivElement> & {
   placement?: 'bottom-start' | 'bottom-end' | 'top-start' | 'top-end'
 }
 
+function setPopoverOpen(element: HTMLElement, open: boolean) {
+  if (!element.isConnected || typeof element.showPopover !== 'function') return
+  try {
+    if (element.matches(':popover-open') === open) return
+    if (open) element.showPopover()
+    else element.hidePopover()
+  } catch (error) {
+    // 切换文档或卸载时原生浮层可能已经失效。
+    if (!(error instanceof DOMException && error.name === 'InvalidStateError')) throw error
+  }
+}
+
 /**
  * 非模态浮层：不用 dialog 语义。模态弹层请走 NativeDialog。
  * 父级把 open 立刻设成 false 时，这里会先挂 .closing 播完退场再卸节点。
@@ -47,7 +59,7 @@ export function NativePopover({
     const popover = popoverRef.current
     if (!rendered || !anchor || !popover) return
     // 顶层保留原 DOM 祖先，既避开列表 overflow 裁剪，也保留调用方的 blur / contains 判断。
-    popover.showPopover?.()
+    setPopoverOpen(popover, true)
     // React autoFocus 早于浮层进入顶层；打开时补上显式焦点，菜单则回退到首个可用操作。
     if (open && !popover.contains(document.activeElement) && !popover.closest('[inert]')) {
       const autofocus = '[autofocus], [data-dialog-autofocus]'
@@ -99,7 +111,7 @@ export function NativePopover({
       window.removeEventListener('scroll', schedule, true)
       window.visualViewport?.removeEventListener('resize', schedule)
       window.visualViewport?.removeEventListener('scroll', schedule)
-      popover.hidePopover?.()
+      setPopoverOpen(popover, false)
     }
   }, [alignmentOffset, alignmentRef, offset, open, placement, rendered, role, viewportPadding])
 

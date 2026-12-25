@@ -1130,10 +1130,7 @@ function renderMermaidSvg(id: string, source: string, theme: MermaidTheme) {
 }
 
 async function renderMermaidSvgSource(id: string, source: string, theme: MermaidTheme) {
-  const [{ default: mermaid }, { default: DOMPurify }] = await Promise.all([
-    import('mermaid'),
-    import('dompurify'),
-  ])
+  const { default: mermaid } = await import('mermaid')
   const themeVariables = mermaidThemeVariables(theme)
   if (initializedMermaidTheme !== theme) {
     mermaid.initialize({

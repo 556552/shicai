@@ -399,8 +399,8 @@ function SpiderVerseShowcaseContent({ config, onClose, onApplyPreferences, open 
 
   useEffect(() => {
     const activeShot = shotRailItemsRef.current?.querySelector<HTMLElement>(`[data-shot-index="${shotIndex}"]`)
-    activeShot?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' })
-  }, [shotIndex])
+    activeShot?.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'nearest', inline: 'center' })
+  }, [reducedMotion, shotIndex])
 
   useEffect(() => {
     if (!open) return

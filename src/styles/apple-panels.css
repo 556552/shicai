@@ -314,9 +314,14 @@
 
 .quote-group-row.active,
 :is(.material-row, .history-row, .quote-item-row, .memory-review-row, .document-preview-item, .import-report-item):focus-within,
-.history-row:focus-visible,
-:is(.material-row, .history-row, .quote-item-row, .memory-review-row, .document-preview-item, .import-report-item, .import-task-item):hover {
+.history-row:focus-visible {
   background: var(--apple-control);
+}
+
+@media (hover: hover) {
+  :is(.material-row, .history-row, .quote-item-row, .memory-review-row, .document-preview-item, .import-report-item, .import-task-item):hover {
+    background: var(--apple-control);
+  }
 }
 
 :is(.material-row, .quote-item-row, .history-row, .memory-review-row, .document-preview-item, .import-report-item, .import-task-item):focus-within,

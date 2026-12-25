@@ -1,3 +1,4 @@
+import { NativePasswordField } from './NativeBoundaryControls'
 import { forwardRef, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react'
 import { nativeClassNames } from './nativeClassNames'
 
@@ -20,14 +21,19 @@ export const NativeTextField = forwardRef<HTMLInputElement, NativeTextFieldProps
   const isTextLike = !NON_TEXT_INPUT_TYPES.has(type)
   const inputClassName = nativeClassNames(isTextLike && !className ? 'native-text-field' : 'native-input', className)
 
+  // 负数输入保留系统键盘，部分手机的数字键盘没有负号。
+  const inputMode = type === 'number' && Number(props.min) >= 0
+    ? props.step === 'any' || !Number.isInteger(Number(props.step ?? 1)) ? 'decimal' : 'numeric'
+    : undefined
+  if (type === 'password' && !leadingIcon && !trailing) return <NativePasswordField className={inputClassName} ref={ref} {...props} />
   if (!leadingIcon && !trailing) {
-    return <input className={inputClassName} ref={ref} type={type} {...props} />
+    return <input className={inputClassName} ref={ref} type={type} inputMode={inputMode} {...props} />
   }
 
   return (
     <span className={nativeClassNames('native-field-shell', fieldClassName)}>
       {leadingIcon ? <span className="native-field-icon">{leadingIcon}</span> : null}
-      <input className={inputClassName} ref={ref} type={type} {...props} />
+      <input className={inputClassName} ref={ref} type={type} inputMode={inputMode} {...props} />
       {trailing ? <span className="native-field-trailing">{trailing}</span> : null}
     </span>
   )

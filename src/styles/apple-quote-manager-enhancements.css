@@ -1,6 +1,6 @@
 /* 语录管理按需加载，保留共享对话框骨架，局部几何和编辑状态集中维护。 */
 .quote-manager-overlay {
-  z-index: 1150;
+  z-index: var(--apple-z-quote-manager);
   background: color-mix(in srgb, var(--semantic-contrast-ink) 36%, transparent);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -487,7 +487,7 @@
 }
 
 /* 窄屏由外层承接整页滚动，展开批量录入后列表和底部操作仍可触达。 */
-@media (max-width: 1024px) {
+@media (max-width: 1023px) {
   .quote-manager > .quote-manager-body {
     display: flex;
     overflow: auto;

@@ -9,7 +9,7 @@
   --gate-story-offset: clamp(64px, calc((100dvh - 704px) / 2), 148px);
   --gate-serif: "Noto Serif SC", "Songti SC", "Source Han Serif SC", "Iowan Old Style", serif;
   --gate-text: light-dark(#1d1d1f, #f5f5f7);
-  --gate-text-secondary: light-dark(#66666c, #a4a4a9);
+  --gate-text-secondary: light-dark(#525257, #aaaab0);
   --gate-text-tertiary: light-dark(#66666c, #a4a4a9);
   --gate-separator: light-dark(#dcdcdd, #424245);
   --gate-separator-strong: light-dark(rgba(60, 60, 67, 0.64), rgba(235, 235, 245, 0.42));
@@ -62,6 +62,9 @@ button, input { font: inherit; }
 .access-gate-card p { margin: 0; color: var(--apple-text-secondary, var(--gate-text-secondary, GrayText)); font-size: var(--apple-type-headline, 0.875rem); line-height: var(--apple-leading-body, 1.5); }
 .access-gate-field { display: grid; gap: var(--apple-space-1-5, 6px); min-width: 0; }
 .access-gate-field label { font-size: var(--apple-type-caption, 0.75rem); line-height: var(--apple-leading-caption, 1.125rem); }
+/* 登录壳和工作台复用同一密码控件，操作按钮不遮挡输入内容。 */
+.native-password-field { display: flex; align-items: center; gap: var(--apple-space-2, 8px); min-width: 0; }
+.native-password-field > button { flex: none; min-height: var(--apple-control-height, 2rem); border: 0; background: transparent; color: var(--apple-link, var(--gate-accent, LinkText)); }
 .access-gate-input { width: 100%; min-width: 0; min-height: var(--apple-touch-height, 2.75rem); padding: var(--apple-space-2, 8px) var(--apple-space-2-5, 10px); border: 1px solid var(--apple-separator, var(--gate-separator, GrayText)); border-radius: var(--apple-radius-field, 6px); background: var(--apple-input, var(--gate-surface, Canvas)); color: var(--apple-text, var(--gate-text, CanvasText)); font-size: var(--apple-type-form-mobile, 1rem); line-height: var(--apple-leading-body, 1.5); }
 .access-gate-input:focus { border-color: var(--apple-accent, var(--gate-accent, Highlight)); }
 .access-gate-submit { width: 100%; min-height: var(--apple-touch-height, 2.75rem); padding: var(--apple-space-2-5, 10px) var(--apple-space-3, 12px); border: 0; border-radius: var(--apple-radius-control, 8px); color: var(--semantic-text-on-action, white); background: var(--apple-accent, var(--gate-accent, Highlight)); font-size: var(--apple-type-headline, 0.875rem); line-height: var(--apple-leading-form, 1.375rem); font-weight: var(--apple-weight-medium, 500); cursor: pointer; }

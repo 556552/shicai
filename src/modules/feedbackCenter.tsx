@@ -1,3 +1,5 @@
+import { ConfirmDialog } from './appLazyComponents'
+import { downloadBlob } from '../downloadBlob'
 import {
   Activity,
   ArrowRight,
@@ -358,6 +360,7 @@ export function FeedbackCenter({
       ? 'review'
       : 'focus',
   )
+  const [pendingDelete, setPendingDelete] = useState<FeedbackTrainingRecord | null>(null)
   const [activeTrainingId, setActiveTrainingId] = useState<string | null>(null)
   // 切换独立分区从顶部开始，输入草稿仍由原状态保存。
   useLayoutEffect(() => { document.querySelector('.feedback-center-sheet > .native-sheet-body')?.scrollTo({ top: 0 }) }, [view])
@@ -820,7 +823,7 @@ export function FeedbackCenter({
   }
 
   function deleteTraining(record: FeedbackTrainingRecord) {
-    if (!window.confirm(`确认删除“${record.title}”的完整反馈训练记录？此操作会同步到其他设备。`)) return
+    setPendingDelete(null)
     onDeleteTraining(record.id)
     if (activeTrainingId === record.id) resetTraining()
   }
@@ -843,12 +846,7 @@ export function FeedbackCenter({
 
   function exportResearchData() {
     const blob = new Blob([JSON.stringify(feedbackResearchExport(events), null, 2)], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const anchor = document.createElement('a')
-    anchor.download = `feedback-research-${new Date().toISOString().slice(0, 10)}.json`
-    anchor.href = url
-    anchor.click()
-    URL.revokeObjectURL(url)
+    downloadBlob(blob, `feedback-research-${new Date().toISOString().slice(0, 10)}.json`)
   }
 
 
@@ -881,6 +879,10 @@ export function FeedbackCenter({
 
   return (
     <>
+    {pendingDelete ? <Suspense fallback={null}>
+      <ConfirmDialog eyebrow="确认操作" title="删除反馈训练记录" description={`将删除“${pendingDelete.title}”的完整训练记录，此操作会同步到其他设备。`} confirmText="确认删除" danger
+        onCancel={() => setPendingDelete(null)} onConfirm={() => deleteTraining(pendingDelete)} />
+    </Suspense> : null}
     <DialogPortal>
       <NativeSheet
         className="feedback-center-sheet feedback-training-center-sheet"
@@ -1157,7 +1159,7 @@ export function FeedbackCenter({
                       {selectedRecord.skippedStages.length ? <p>主动跳过或不适用：{selectedRecord.skippedStages.join('、')}</p> : null}
                       <p>原始预测：{privateAwareText(selectedRecord.predictionEvent, selectedRecord.prediction, '等待记录行动前预测')}</p>
                       <p>真实结果：{trainingResultLabel(selectedRecord)}{selectedRecord.durationMinutes === undefined ? '' : ` · ${selectedRecord.durationMinutes} 分钟`}</p>
-                      <NativeButton className="native-action-button danger-text" type="button" onClick={() => deleteTraining(selectedRecord)}>删除记录</NativeButton>
+                      <NativeButton className="native-action-button danger-text" type="button" onClick={() => setPendingDelete(selectedRecord)}>删除记录</NativeButton>
                     </details>
                   </article>
                 ) : null}

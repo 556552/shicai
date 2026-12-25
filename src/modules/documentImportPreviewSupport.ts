@@ -1,3 +1,4 @@
+import { downloadBlob } from '../downloadBlob'
 import { useEffect, useRef, useState } from 'react'
 import type { DocumentSplitOptions, SmartSeparatorResult } from '../documentImport'
 import type { DocumentImportPreset } from '../documentImportPresets'
@@ -518,12 +519,7 @@ export function writeImportReport(report: ImportReport) {
 
 export function downloadJson(value: unknown, fileName: string) {
   const blob = new Blob([JSON.stringify(value, null, 2)], { type: 'application/json;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = withImageExtension(fileName, 'application/json').replace(/\.webp$/, '.json')
-  anchor.click()
-  URL.revokeObjectURL(url)
+  downloadBlob(blob, withImageExtension(fileName, 'application/json').replace(/\.webp$/, '.json'))
 }
 
 export function padNumber(value: number) {

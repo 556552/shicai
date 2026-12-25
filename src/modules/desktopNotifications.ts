@@ -40,8 +40,21 @@ export async function showSystemNotification(title: string, body: string) {
     }
   }
   if (!('Notification' in window) || Notification.permission !== 'granted') return false
-  new Notification(title, { body })
-  return true
+  try {
+    const registration = await navigator.serviceWorker?.getRegistration()
+    if (registration?.active) {
+      await registration.showNotification(title, { body, data: { url: window.location.href } })
+      return true
+    }
+  } catch {
+    // 未注册或受限环境继续尝试页面通知。
+  }
+  try {
+    new Notification(title, { body })
+    return true
+  } catch {
+    return false
+  }
 }
 
 function feedbackQuietAdjustedDate(date: Date, quietHoursStart: number, quietHoursEnd: number) {

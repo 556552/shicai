@@ -184,7 +184,11 @@ const registrations = [
 export const WORKSPACE_MODULE_REGISTRY: readonly WorkspaceModuleRegistration[] = Object.freeze(registrations)
 const REGISTRATION_BY_ID = new Map(WORKSPACE_MODULE_REGISTRY.map((registration) => [registration.id, registration]))
 const LOAD_PROMISES = new Map<WorkspaceModule, Promise<unknown>>()
-const FAILED_LOADS = new Set<WorkspaceModule>()
+const FAILED_LOADS = new Map<WorkspaceModule, number>()
+
+export function workspaceRetryExhausted(module: WorkspaceModule) {
+  return (FAILED_LOADS.get(module) ?? 0) >= 2
+}
 
 export const DEFAULT_WORKSPACE_MODULE_ORDER = WORKSPACE_MODULE_REGISTRY
   .filter((registration) => registration.primary)
@@ -247,6 +251,9 @@ export function preloadWorkspaceModule(module: WorkspaceModule) {
   // 浏览器会缓存失败的模块身份，备用入口沿用 DeferredComponent 的固定 ?retry 契约。
   const pending = loadDeferredModule(() => workspaceRegistration(module).load(FAILED_LOADS.has(module)))
   LOAD_PROMISES.set(module, pending)
-  pending.catch(() => { FAILED_LOADS.add(module); LOAD_PROMISES.delete(module) })
+  pending.then(() => FAILED_LOADS.delete(module), () => {
+    FAILED_LOADS.set(module, (FAILED_LOADS.get(module) ?? 0) + 1)
+    LOAD_PROMISES.delete(module)
+  })
   return pending
 }

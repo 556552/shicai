@@ -1528,7 +1528,7 @@
 }
 .feedback-more-empty p { max-width: none; font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }
 
-@media (min-width: 1025px) {
+@media (min-width: 1024px) {
   .feedback-center-sheet > .native-sheet-header > .native-icon-button,
   .feedback-archive-choice-sheet > .native-sheet-header > .native-icon-button {
     width: var(--apple-space-8);

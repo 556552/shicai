@@ -145,7 +145,12 @@ export function WorkflowLauncherProvider({ children }: { children: ReactNode }) 
     }
     function observeDialogs() {
       if (observer || cancelled) return
-      observer = new MutationObserver(attemptAutoPrompt)
+      observer = new MutationObserver(() => {
+        if (!frame) frame = window.requestAnimationFrame(() => {
+          frame = 0
+          attemptAutoPrompt()
+        })
+      })
       observer.observe(document.body, { childList: true, subtree: true })
     }
     const timer = window.setTimeout(() => {

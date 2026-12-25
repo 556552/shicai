@@ -53,7 +53,7 @@
             Object.entries(appearance.tokens).forEach(function (entry) {
               if (entry[0].endsWith('-' + theme)) luma[entry[0].slice(18, -theme.length - 1)] = appearanceLuminance(entry[1])
             })
-            var text = (theme === 'dark' ? ['#f5f5f7', '#a4a4a9', '#a4a4a9'] : ['#1d1d1f', '#66666c', '#66666c']).map(appearanceLuminance)
+            var text = (theme === 'dark' ? ['#f5f5f7', '#aaaab0', '#a4a4a9'] : ['#1d1d1f', '#525257', '#66666c']).map(appearanceLuminance)
             return ['action-primary', 'action-hover', 'action-pressed'].every(function (role) { return appearanceRatio(1, luma[role]) >= 4.5 })
               && ['action-on-soft', 'selected', 'brand', 'focus-ring'].every(function (role) { return appearanceBackgrounds.every(function (background) { return appearanceRatio(luma[role], luma[background]) >= 7 }) })
               && luma['canvas-raised'] > luma.canvas && luma.surface > luma['canvas-raised']

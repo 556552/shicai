@@ -1,5 +1,5 @@
 import {
-  Bell, BookOpen, Command as CommandIcon, Download, MessageCircleHeart, Moon, PanelRight, Quote, RefreshCw, Settings, Sun,
+  Clipboard, BookOpen, Command as CommandIcon, Download, MessageCircleHeart, Moon, PanelRight, Quote, RefreshCw, Settings, Sun,
   Search,
   X,
 } from 'lucide-react'
@@ -17,8 +17,6 @@ import {
 import { AppToolbar, DialogPortal, NativeButton, NativeDialog, NativeSheet } from '../ui/native'
 import { EntryBrand } from '../ui/EntryBrand'
 import { NativeAssetIcon, NativeCloseIcon } from '../ui/NativeAssetIcon'
-import bellAsset from '../assets/common/header-bell.svg'
-import tagAsset from '../assets/common/header-tag.svg'
 import layersAsset from '../assets/common/header-layers.svg'
 import moreAsset from '../assets/common/more-horizontal.svg'
 import type { QuoteSpotlightProps } from './QuoteSpotlight'
@@ -181,7 +179,7 @@ export function WorkspaceTopbar({
           </NativeButton>
           {clipboard ? (
             <NativeButton onClick={() => { setMoreOpen(false); clipboard.onOpen() }}>
-              <Bell size={17} /><span>读取并保存剪贴板内容</span>
+              <Clipboard size={17} /><span>读取并保存剪贴板内容</span>
               {clipboard.pendingCount ? <small className="topbar-menu-badge">{clipboard.pendingCount > 99 ? '99+' : clipboard.pendingCount}</small> : null}
             </NativeButton>
           ) : null}
@@ -261,12 +259,14 @@ export function WorkspaceTopbar({
       {compactEntry ? null : activityRail}
       <div className="topbar-actions" role="toolbar" aria-label="全局操作">
         {!compactEntry ? <>
-        {/* 剪贴板读取须留在用户点击链路；反馈使用独立入口，不能借用铃铛的行为。 */}
-        {clipboard ? <NativeButton className="native-icon-action" data-topbar-primary-action title={clipboard.pendingCount ? `剪贴板待保存 ${clipboard.pendingCount} 条` : '读取并保存剪贴板内容'} aria-label="读取并保存剪贴板内容" disabled={busy} onClick={clipboard.onOpen}>
-          <NativeAssetIcon asset={bellAsset} size={18} />
+        {/* 剪贴板读取须留在用户点击链路。 */}
+        {clipboard ? <NativeButton className="native-icon-action" data-topbar-primary-action title={clipboard.pendingCount ? `剪贴板待保存 ${clipboard.pendingCount} 条` : '读取并保存剪贴板内容'} aria-label="读取并保存剪贴板内容" aria-description={clipboard.pendingCount ? `待保存 ${clipboard.pendingCount} 条` : undefined} disabled={busy} onClick={clipboard.onOpen}>
+          <Clipboard size={18} />
+          {clipboard.pendingCount > 0 ? <span className="topbar-pending-dot" aria-hidden="true" /> : null}
         </NativeButton> : null}
-        <NativeButton className="native-icon-action" data-topbar-primary-action data-mobile-secondary-action title={feedback.pendingCount ? `反馈中心，${feedback.pendingCount} 条待处理` : '反馈中心'} aria-label="反馈中心" disabled={busy} onClick={feedback.onOpen}>
+        <NativeButton className="native-icon-action" data-topbar-primary-action data-mobile-secondary-action title={feedback.pendingCount ? `反馈中心，${feedback.pendingCount} 条待处理` : '反馈中心'} aria-label="反馈中心" aria-description={feedback.pendingCount ? `待处理 ${feedback.pendingCount} 条` : undefined} disabled={busy} onClick={feedback.onOpen}>
           <MessageCircleHeart size={18} />
+          {feedback.pendingCount > 0 ? <span className="topbar-pending-dot" aria-hidden="true" /> : null}
         </NativeButton>
         <NativeButton
           className={`native-icon-action topbar-search-action${globalSearchOpen ? ' active' : ''}`}
@@ -279,7 +279,7 @@ export function WorkspaceTopbar({
           {globalSearchOpen ? <X size={18} /> : <Search size={18} />}
         </NativeButton>
         <NativeButton className="native-icon-action" data-topbar-primary-action data-mobile-secondary-action title="命令面板" aria-label="命令面板" onClick={onOpenCommandPalette}>
-          <NativeAssetIcon asset={tagAsset} size={18} />
+          <CommandIcon size={18} />
         </NativeButton>
         {module !== 'exam' ? (
           <NativeButton
@@ -287,7 +287,7 @@ export function WorkspaceTopbar({
             data-topbar-primary-action
             data-mobile-secondary-action
             ref={mobile ? undefined : inspectorTriggerRef}
-            title="打开或关闭检查器（⌘⌥I）"
+            title={typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? '打开或关闭检查器（⌘⌥I）' : '打开或关闭检查器（Ctrl+Alt+I）'}
             aria-label={inspectorVisible ? '关闭检查器' : '打开检查器'}
             aria-expanded={inspectorVisible}
             aria-controls="workspace-inspector"

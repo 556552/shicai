@@ -34,6 +34,7 @@ let snapshot: ReadingTtsSnapshot = {
 let activeText = ''
 let activeTitle = ''
 let activeToken = 0
+let pendingSeek = false
 let segmentStart = 0
 let activeScope = ''
 let lastPosition: { itemId: number; offset: number } | null = null
@@ -136,6 +137,7 @@ export function resumeReadingText() {
   if (!snapshot.supported || snapshot.status !== 'paused' || !validReadingScope()) return
   window.speechSynthesis.resume()
   updateSnapshot({ status: 'playing' })
+  if (pendingSeek) speakNextSegment(activeToken)
   updateMediaSession()
 }
 
@@ -143,6 +145,7 @@ export function stopReadingText() {
   if (activeText) progressSession?.finish(snapshot.currentOffset)
   activeToken += 1
   if (snapshot.supported) window.speechSynthesis.cancel()
+  pendingSeek = false
   activeText = ''
   updateSnapshot({ status: 'idle', itemId: null, currentOffset: 0 })
   updateMediaSession()
@@ -153,9 +156,11 @@ export function seekReadingText(offset: number) {
   const wasPaused = snapshot.status === 'paused'
   activeToken += 1
   window.speechSynthesis.cancel()
-  updateSnapshot({ currentOffset: boundedOffset(offset, activeText.length), status: 'playing' })
-  speakNextSegment(activeToken)
-  if (wasPaused) window.setTimeout(pauseReadingText, 0)
+  // 暂停期间只记住新位置，等用户继续时再创建语音，避免短暂出声。
+  pendingSeek = wasPaused
+  updateSnapshot({ currentOffset: boundedOffset(offset, activeText.length) })
+  if (wasPaused) progressSession?.update(snapshot.currentOffset, true)
+  else speakNextSegment(activeToken)
 }
 
 export function configureReadingVoice(rate: number, voiceUri: string) {
@@ -169,6 +174,7 @@ function speakNextSegment(token: number) {
     stopReadingText()
     return
   }
+  pendingSeek = false
   const range = nextSpeechRange(activeText, snapshot.currentOffset)
   segmentStart = range.start
   const utterance = new SpeechSynthesisUtterance(activeText.slice(range.start, range.end))

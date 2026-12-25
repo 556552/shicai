@@ -27,7 +27,7 @@
   --semantic-border-strong: light-dark(rgba(60, 60, 67, 0.64), rgba(235, 235, 245, 0.42));
   --semantic-text-primary: light-dark(#1d1d1f, #f5f5f7);
   /* 辅助文字也用于 muted 底板，两档均保留普通文字 4.5:1 对比度。 */
-  --semantic-text-secondary: light-dark(#66666c, #a4a4a9);
+  --semantic-text-secondary: light-dark(#525257, #aaaab0);
   --semantic-text-tertiary: light-dark(#66666c, #a4a4a9);
   /* inverse 压的是明暗随主题翻转的状态色底，所以它自己也翻转。 */
   --semantic-text-inverse: light-dark(#ffffff, #1d1d1f);
@@ -60,9 +60,9 @@
   --semantic-reading-accent: light-dark(#5d4a8c, #c2a6e0);
   --semantic-destructive: light-dark(#d70015, #ffb4ad);
   /* 危险文字深色时提亮，填充危险按钮则维持深红，保证白字对比度。 */
-  --semantic-destructive-fill: #d70015;
-  --semantic-destructive-fill-hover: #c00013;
-  --semantic-destructive-fill-pressed: #aa0011;
+  --semantic-destructive-fill: #a31522;
+  --semantic-destructive-fill-hover: #90101c;
+  --semantic-destructive-fill-pressed: #800e18;
   --semantic-status-info: light-dark(#1a4d7f, #8cbdea);
   --semantic-status-info-visual: light-dark(#2c6ba3, #5c9ed6);
   --semantic-status-info-bg: light-dark(#ecf2f8, rgba(92, 158, 214, 0.16));
@@ -78,7 +78,7 @@
   --semantic-status-danger: var(--semantic-destructive);
   --semantic-status-danger-bg: light-dark(#fbeeec, rgba(255, 107, 99, 0.16));
   --semantic-status-danger-border: light-dark(#e3aca6, rgba(255, 139, 132, 0.46));
-  /* 模块色收进同一族矿物颜料：彩度都压在中低档、明度对齐，六个模块因此像一套色卡而不是一道彩虹。 */
+  /* 工作区默认跟随用户品牌色，保留分模块的覆盖入口。 */
   --semantic-module-generator: var(--semantic-brand);
   --semantic-module-generator-soft: var(--semantic-brand-soft);
   --semantic-module-materials: var(--semantic-brand);
@@ -114,7 +114,6 @@
   --semantic-immersive-text-quaternary: #bcbcc4;
   /* 面的四档：soft 是压在照片上的标题条，surface 是常规面板，strong 是高对比档，solid 给菜单——
      菜单必须几乎不透光，否则照片纹理会穿过菜单项干扰阅读。 */
-  --semantic-immersive-surface-soft: rgba(18, 18, 22, 0.78);
   --semantic-immersive-surface: rgba(18, 18, 22, 0.86);
   --semantic-immersive-surface-strong: rgba(18, 18, 22, 0.92);
   --semantic-immersive-surface-solid: rgba(28, 28, 30, 0.98);
@@ -128,17 +127,12 @@
   --semantic-immersive-fill: rgba(255, 255, 255, 0.06);
   --semantic-immersive-fill-strong: rgba(255, 255, 255, 0.1);
   --semantic-immersive-fill-vivid: rgba(255, 255, 255, 0.14);
-  --semantic-immersive-fill-bright: rgba(255, 255, 255, 0.24);
   --semantic-immersive-hairline: rgba(255, 255, 255, 0.08);
   --semantic-immersive-separator: rgba(255, 255, 255, 0.12);
   --semantic-immersive-border: rgba(255, 255, 255, 0.22);
   --semantic-immersive-border-strong: rgba(255, 255, 255, 0.38);
   --semantic-immersive-scrim: rgba(0, 0, 0, 0.28);
-  /* 看图要把周围全部压掉，只留一点环境感知；这一档只给全屏图片查看器。 */
-  --semantic-immersive-scrim-strong: rgba(0, 0, 0, 0.82);
-  /* 沉浸层的投影比常规界面重得多：浮层压在照片上，只有把身下的照片压暗一圈才看得出它浮起来。
-     stage 给整块舞台与大图，card 给舞台内的卡片与工具条。 */
-  --semantic-immersive-shadow-stage: 0 30px 110px rgba(0, 0, 0, 0.46);
+  /* 沉浸层的工具条在照片上保留分隔投影。 */
   --semantic-immersive-shadow-card: 0 12px 36px rgba(0, 0, 0, 0.16);
   /* 焦点环压在深色功能面上，用不透明白环保持 3:1；低透明度白光晕无法清楚指出键盘焦点。 */
   --semantic-immersive-focus-ring: 0 0 0 3px #f5f5f7;
@@ -150,7 +144,6 @@
   --apple-immersive-text-secondary: var(--semantic-immersive-text-secondary);
   --apple-immersive-text-tertiary: var(--semantic-immersive-text-tertiary);
   --apple-immersive-text-quaternary: var(--semantic-immersive-text-quaternary);
-  --apple-immersive-surface-soft: var(--semantic-immersive-surface-soft);
   --apple-immersive-surface: var(--semantic-immersive-surface);
   --apple-immersive-surface-strong: var(--semantic-immersive-surface-strong);
   --apple-immersive-surface-solid: var(--semantic-immersive-surface-solid);
@@ -161,14 +154,11 @@
   --apple-immersive-fill: var(--semantic-immersive-fill);
   --apple-immersive-fill-strong: var(--semantic-immersive-fill-strong);
   --apple-immersive-fill-vivid: var(--semantic-immersive-fill-vivid);
-  --apple-immersive-fill-bright: var(--semantic-immersive-fill-bright);
   --apple-immersive-hairline: var(--semantic-immersive-hairline);
   --apple-immersive-separator: var(--semantic-immersive-separator);
   --apple-immersive-border: var(--semantic-immersive-border);
   --apple-immersive-border-strong: var(--semantic-immersive-border-strong);
   --apple-immersive-scrim: var(--semantic-immersive-scrim);
-  --apple-immersive-scrim-strong: var(--semantic-immersive-scrim-strong);
-  --apple-immersive-shadow-stage: var(--semantic-immersive-shadow-stage);
   --apple-immersive-shadow-card: var(--semantic-immersive-shadow-card);
   --apple-immersive-focus-ring: var(--semantic-immersive-focus-ring);
   --apple-surface: var(--semantic-surface);
@@ -191,7 +181,6 @@
   --apple-paper: var(--semantic-paper);
   --apple-contrast-ink: var(--semantic-contrast-ink);
   --apple-shadow-hairline: var(--semantic-shadow-hairline);
-  --apple-shadow-bottom-bar: var(--semantic-shadow-bottom-bar);
   --apple-control: var(--semantic-control);
   --apple-control-hover: var(--semantic-control-hover);
   --apple-control-active: var(--semantic-control-active);
@@ -202,7 +191,6 @@
   /* 正文动作色与按钮底色独立；柔和表面上的链接按普通文字的 4.5:1 对比度下限校验。 */
   --apple-link: var(--semantic-action-on-soft);
   --apple-brand: var(--semantic-brand);
-  --apple-brand-soft: var(--semantic-brand-soft);
   --apple-selected: var(--semantic-selected);
   --apple-selected-soft: var(--semantic-selected-bg);
   --apple-reading-accent: var(--semantic-reading-accent);
@@ -243,7 +231,6 @@
   --apple-destructive-soft: var(--semantic-status-danger-bg);
   --apple-action-soft: var(--semantic-action-soft);
   --apple-blue-soft: var(--semantic-status-info-bg);
-  --apple-green-soft: var(--semantic-status-success-bg);
   --apple-yellow-soft: var(--semantic-status-warning-bg);
   --apple-success: var(--semantic-status-success-visual);
   --apple-danger: var(--semantic-destructive);
@@ -284,7 +271,7 @@
   --apple-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace;
   --apple-type-adjustment: 0rem;
   --apple-type-large-title: clamp(1.75rem, calc(1.5rem + 0.8vw + var(--apple-type-adjustment)), 2.25rem);
-  /* 页面标题这一档要承担衬线体，字号比无衬线时再抬一级——宋体族的字面比黑体小，同字号下视觉更轻。 */
+  /* 页面一级标题随视口和用户字号设置调整。 */
   --apple-type-title-1: clamp(1.375rem, calc(1.1875rem + 0.7vw + var(--apple-type-adjustment)), 1.75rem);
   --apple-type-title-2: calc(1.25rem + var(--apple-type-adjustment));
   --apple-type-title-3: clamp(0.9375rem, calc(0.9375rem + var(--apple-type-adjustment)), 1.125rem);
@@ -301,14 +288,11 @@
   --apple-type-statistic: calc(2rem + var(--apple-type-adjustment));
   --apple-type-score: calc(2.125rem + var(--apple-type-adjustment));
   --apple-type-statistic-small: calc(1.625rem + var(--apple-type-adjustment));
-  --apple-type-body-large: clamp(1.0625rem, calc(1.0625rem + var(--apple-type-adjustment)), 1.1875rem);
   --apple-type-callout: clamp(0.8125rem, calc(0.8125rem + var(--apple-type-adjustment)), 1rem);
   --apple-type-subheadline: clamp(0.8125rem, calc(0.8125rem + var(--apple-type-adjustment)), 0.9375rem);
   --apple-type-caption: clamp(0.75rem, calc(0.75rem + var(--apple-type-adjustment)), 0.8125rem);
-  /* caption 以下原先没有档位，于是 11px、10px、9px 三种字号在各模块里手写了 165 处。补两档收口：
-     caption-2 对应 Apple 的 11pt 说明文字；micro 只给等宽或全大写的计量标签（编号、角标、轴标），
-     正文永远不该走到这一档——10px 的中文正文已经低于可读下限。 */
-  --apple-type-caption-2: clamp(0.75rem, calc(0.75rem + var(--apple-type-adjustment)), 0.8125rem);
+  /* 两档中文说明共用可读字号，micro 只用于短计量标签。 */
+  --apple-type-caption-2: var(--apple-type-caption);
   --apple-type-micro: clamp(0.625rem, calc(0.625rem + var(--apple-type-adjustment)), 0.6875rem);
   /* 大号数字（计时器、抽取结果、考试倒计时）比 large-title 还要大一档，而且必须跟着视口连续变化，
      否则窄屏上会撑破一行。原先各模块自己写 clamp，7 处 7 种区间。 */
@@ -326,7 +310,6 @@
   --apple-leading-section: 1.75rem;
   --apple-leading-page-title: 2.25rem;
   --apple-leading-score: 2.5rem;
-  --apple-leading-metric: 2.75rem;
   --apple-leading-display: 1.12;
   --apple-leading-title: 1.24;
   --apple-leading-ui: 1.35;
@@ -357,7 +340,6 @@
   /* 全屏氛围层的照片交叉淡入。它铺满视口、又在文字后面，按 UI 档位切换会显得突兀，所以单列最慢一档。 */
   --apple-motion-ambient: 520ms;
   --apple-spring: cubic-bezier(0.25, 1, 0.5, 1);
-  --apple-spring-smooth: cubic-bezier(0.25, 1, 0.5, 1);
   --apple-spring-bounce: cubic-bezier(0.175, 0.885, 0.32, 1.275);
   /* True underdamped spring mapped to CSS linear() — more physically accurate than cubic-bezier for sheet/dialog enter and segmented thumb slide. */
   --apple-spring-real: linear(0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.085 33.3%, 1.03 37.5%, 1.01, 0.997, 0.991, 0.992 48%, 1 52.4%, 1.003, 1.004 58%, 1.001 64.4%, 1);
@@ -409,6 +391,7 @@
   /* Z-index ladder — mirrors the live stacking order. The content-dialog band (1150–1210) stays as
      literals in apple-dialogs / apple-shell because those overlays can stack together and need a
      fine-grained sub-order; every other layer references these named tokens. */
+  --apple-z-loading: 810;
   --apple-z-nav: 820;
   --apple-z-scrim: 900;
   --apple-z-fullscreen: 1000;
@@ -416,8 +399,20 @@
      the background library overlay (1200), background detail (1300), and context menu (1500),
      so it was lowered from 1650 to just before the content-dialog band. */
   --apple-z-settings: 1120;
+  --apple-z-quote-manager: 1150;
+  --apple-z-import-tasks: 1160;
+  --apple-z-material-library: 1165;
+  --apple-z-material-detail: 1175;
+  --apple-z-material-editor: 1180;
+  --apple-z-document-import: 1190;
+  --apple-z-import-report: 1195;
+  --apple-z-workbench: 1200;
+  --apple-z-memory-study: 1210;
   --apple-z-sheet: 1300;
+  --apple-z-library-viewer: 1400;
   --apple-z-popover: 1500;
+  --apple-z-widget-preview: 1550;
+  --apple-z-quote-detail: 1600;
   --apple-z-confirm: 1700;
   --apple-z-viewer: 1800;
   --apple-z-command: 1900;
@@ -444,8 +439,6 @@
   --apple-scrollbar-track: rgba(118, 118, 128, 0.12);
   /* 贴着下一块内容的分隔投影：只有 1px 高度，作用是在两块同色面之间压出一条界线。 */
   --semantic-shadow-hairline: 0 1px 0 rgba(0, 0, 0, 0.03);
-  /* 固定底栏向上的投影：内容从它下面滚过去，需要一点向上的暗色让底栏浮住。 */
-  --semantic-shadow-bottom-bar: 0 -14px 38px rgba(0, 0, 0, 0.16);
   /* Segmented controls — macOS thumb-on-track recipe: neutral track, raised thumb, hairline + soft shadow. */
   --semantic-segment-thumb: light-dark(#ffffff, #48484d);
   --semantic-segment-thumb-shadow: 0 1px 2.5px light-dark(rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0.42)), 0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.06));
@@ -515,14 +508,12 @@
     /* 沉浸层同理，而且更要紧：它身后是用户的照片，模糊缺席时半透明面会把照片纹理直接透到文字下面。
        面取合成到照片上后的等效深色，白色填充取合成到面色 #16161a 之后的等效值（6% / 10% / 14% /
        24% 白依次落到下面四个值），层级顺序和有模糊时一致。 */
-    --semantic-immersive-surface-soft: #1a1a1f;
     --semantic-immersive-surface: #16161a;
     --semantic-immersive-surface-strong: #121216;
     --semantic-immersive-surface-solid: #1c1c1e;
     --semantic-immersive-fill: #242427;
     --semantic-immersive-fill-strong: #2d2d30;
     --semantic-immersive-fill-vivid: #363639;
-    --semantic-immersive-fill-bright: #4e4e51;
     --semantic-immersive-scrim: rgba(0, 0, 0, 0.58);
   }
 }

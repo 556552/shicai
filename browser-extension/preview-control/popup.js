@@ -18,7 +18,7 @@ function render(state) {
   elements.actions.hidden = !target
   for (const id of ['connect', 'toggle', 'disconnect']) elements[id].disabled = busy
   elements.next.disabled = busy || paused || target?.state.markedCount >= target?.state.totalCount
-  elements.undo.disabled = busy || paused
+  elements.undo.disabled = busy || paused || !(target?.state.markedCount > 0)
   if (state.shortcuts) {
     const names = { next: '推进', undo: '撤销', 'toggle-pause': '暂停 / 继续' }
     elements['shortcut-list'].replaceChildren()

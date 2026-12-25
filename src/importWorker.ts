@@ -1,3 +1,4 @@
+import { sha256Hex } from './sha256Hex'
 import { drawCroppedImage } from './importImageCanvas'
 import { analyzeImagePixels } from './importImageAnalysis'
 
@@ -78,12 +79,6 @@ type BatchSliceImageRequest = {
 }
 
 type ImportWorkerRequest = AnalyzeRequest | OptimizeImageRequest | CropImageRequest | AnalyzeImageRectRequest | BatchAnalyzeImageRectsRequest | BatchSliceImageRequest
-
-async function sha256Hex(value: string | ArrayBuffer) {
-  const input = typeof value === 'string' ? new TextEncoder().encode(value) : value
-  const digest = await crypto.subtle.digest('SHA-256', input)
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
-}
 
 async function imageSignature(file: File) {
   const buffer = await file.arrayBuffer()

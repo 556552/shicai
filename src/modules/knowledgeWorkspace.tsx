@@ -1,3 +1,4 @@
+import { httpLink } from '../httpLink'
 import {
   BookOpenText,
   ChevronRight,
@@ -242,6 +243,7 @@ function KnowledgeEntryArticle({ entry, entries, onBack, onDelete, onEdit, onOpe
     ? builtInRelatedTopics(entry.topic).map((topic) => entries.find((candidate) => candidate.id === topic.id)).filter((candidate): candidate is KnowledgeEntry => Boolean(candidate))
     : entries.filter((candidate) => candidate.id !== entry.id && candidate.category === entry.category).slice(0, 6)
   const references = entry.kind === 'built-in' ? knowledgeTopicReferences(entry.topic) : []
+  const sourceHref = entry.kind === 'custom' ? httpLink(entry.entry.sourceUrl) : ''
   const customHasSource = entry.kind === 'custom' && Boolean(entry.entry.sourceLabel || entry.entry.sourceUrl)
   const relatedSectionNumber = entry.kind === 'built-in'
     ? '04'
@@ -259,7 +261,7 @@ function KnowledgeEntryArticle({ entry, entries, onBack, onDelete, onEdit, onOpe
         <>
           <section><span className="knowledge-section-number">01</span><div><h3>知识正文</h3><div className="knowledge-custom-body">{entry.entry.body}</div></div></section>
           {entry.tags.length ? <section><span className="knowledge-section-number">02</span><div><h3>标签</h3><p className="knowledge-tag-list">{entry.tags.join('、')}</p></div></section> : null}
-          {customHasSource ? <section><span className="knowledge-section-number">{entry.tags.length ? '03' : '02'}</span><div><h3>来源</h3>{entry.entry.sourceUrl ? <a className="knowledge-custom-source" href={entry.entry.sourceUrl} target="_blank" rel="noreferrer">{entry.entry.sourceLabel ? `${entry.entry.sourceLabel} · ` : ''}{entry.entry.sourceUrl}</a> : <p>{entry.entry.sourceLabel}</p>}</div></section> : null}
+          {customHasSource ? <section><span className="knowledge-section-number">{entry.tags.length ? '03' : '02'}</span><div><h3>来源</h3>{sourceHref ? <a className="knowledge-custom-source" href={sourceHref} target="_blank" rel="noreferrer">{entry.entry.sourceLabel ? `${entry.entry.sourceLabel} · ` : ''}{entry.entry.sourceUrl}</a> : <p>{entry.entry.sourceLabel || entry.entry.sourceUrl}</p>}</div></section> : null}
         </>
       ) : (
         <>

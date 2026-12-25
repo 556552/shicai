@@ -76,6 +76,7 @@ async function firstVisit(options: WorkerOptions = {}) {
   const events: Record<string, EventHandler> = {}
   const skipWaiting = vi.fn()
   const claim = vi.fn()
+  const openWindow = vi.fn()
   const marker = "const SHELL_BUILD = { assets: [], indexSha256: '' }"
   // 旧实现没有构建清单；仍执行原源码，确保回归确实在修复前失败。
   const source = workerSource.includes(marker) ? injectServiceWorkerShell(workerSource, files, indexSha256) : workerSource
@@ -86,6 +87,7 @@ async function firstVisit(options: WorkerOptions = {}) {
       addEventListener: (name: string, handler: EventHandler) => { events[name] = handler },
       skipWaiting, clients: { claim },
     },
+    clients: { matchAll: () => Promise.resolve([]), openWindow },
     caches, fetch: network, crypto, URL, Response, Request, AbortController, setTimeout, clearTimeout,
   })
   const lifecycle = async (name: string) => {
@@ -104,10 +106,25 @@ async function firstVisit(options: WorkerOptions = {}) {
     const [result] = await Promise.all([response, ...pending])
     return result as Response
   }
-  return { lifecycle, request, offline: () => { online = false }, changeHtml: (value: string) => { currentHtml = value }, skipWaiting, claim, entries, indexSha256, scope }
+  const click = async (url: string) => {
+    let task: Promise<unknown> | undefined
+    events.notificationclick({ notification: { data: { url }, close: vi.fn() }, waitUntil: (work: Promise<unknown>) => { task = work } })
+    await task
+  }
+  return { lifecycle, request, click, openWindow, offline: () => { online = false }, changeHtml: (value: string) => { currentHtml = value }, skipWaiting, claim, entries, indexSha256, scope }
 }
 
 describe('Service Worker first-install startup resources', () => {
+  it('keeps invalid and external notification destinations on the current site', async () => {
+    const worker = await firstVisit({ scope: '/studio/' })
+    for (const url of ['https://other.example/', 'http://[']) {
+      await worker.click(url)
+      expect(worker.openWindow).toHaveBeenLastCalledWith(worker.scope + '?workspace=memory')
+    }
+    await worker.click('./?feedback=1')
+    expect(worker.openWindow).toHaveBeenLastCalledWith(worker.scope + '?feedback=1')
+  })
+
   it.each(['/', '/nested/app/'])('keeps the installed shell and its dependencies readable offline under %s', async (scope) => {
     const worker = await firstVisit({ scope })
     await worker.lifecycle('install')

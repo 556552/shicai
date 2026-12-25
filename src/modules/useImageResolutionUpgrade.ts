@@ -14,12 +14,15 @@ export function useImageResolutionUpgrade({
     const image = imageRef.current
     if (!image || !enabled || !fullSrc || fullSrc === src) return
     let visible = false
+    let upgraded = false
     // 缩略图先快速显示；只给可见且不足以覆盖物理像素的预览请求原图，兼容 Retina、缩放和窄栏详情。
     const checkResolution = () => {
-      if (!visible || !image.complete || !image.naturalWidth) return
+      if (upgraded || !visible || !image.complete || !image.naturalWidth) return
       const rect = image.getBoundingClientRect()
       const pixelRatio = window.devicePixelRatio || 1
       if (rect.width * pixelRatio > image.naturalWidth + 1 || rect.height * pixelRatio > image.naturalHeight + 1) {
+        upgraded = true
+        disconnect()
         onUpgrade(fullSrc)
       }
     }
@@ -38,13 +41,15 @@ export function useImageResolutionUpgrade({
     image.addEventListener('load', checkResolution)
     window.addEventListener('resize', checkResolution)
     if (!intersection) {
-      checkVisibility()
       window.addEventListener('scroll', checkVisibility, true)
+      checkVisibility()
     }
-    return () => {
+    return disconnect
+
+    function disconnect() {
       intersection?.disconnect()
       resize?.disconnect()
-      image.removeEventListener('load', checkResolution)
+      image?.removeEventListener('load', checkResolution)
       window.removeEventListener('resize', checkResolution)
       if (!intersection) window.removeEventListener('scroll', checkVisibility, true)
     }

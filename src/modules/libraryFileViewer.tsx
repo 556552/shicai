@@ -317,6 +317,7 @@ export function LibraryFileViewer({ fileId, onClose, onNotice, onChanged, onExtr
                 {['markdown', 'text'].includes(kind) && !canReadText && !processing && !detail.preview.error ? <p className="library-file-preview-warning">{LIBRARY_TEXT_BUDGET_ERROR}</p> : null}
                 {kind === 'pdf' && previewUrl ? <Suspense fallback={<p role="status">正在加载 PDF 查看器…</p>}><LibraryPdfPreview key={`${contentKey}:${readRetry}`} url={previewUrl} initialFit="page" showControls={pdfControls} targetPage={pdfTargetPage} onOutline={(entries) => setOutline(entries.length ? entries : detail.outline?.length ? detail.outline : detail.metadata?.documentOutline ?? [])} onPageChange={setPdfTargetPage} /></Suspense> : null}
                 {(kind === 'image' || kind === 'audio' || kind === 'video') && previewUrl ? <LibraryMediaPreview key={`${contentKey}:${readRetry}`} kind={kind} nativeControls={mediaControls} url={previewUrl} name={detail.file.fileName} onOpenImage={kind === 'image' ? () => setZoomImage(true) : undefined} /> : null}
+                {/* 版式快照保留同源资源读取，服务端 CSP 与 iframe 双重禁止脚本。 */}
                 {kind === 'html' && previewUrl ? <iframe key={`${contentKey}:${readRetry}`} className="library-file-html" title={`${detail.file.fileName} 隔离预览`} src={previewUrl} sandbox="allow-same-origin" referrerPolicy="no-referrer" /> : null}
                 {['archive', 'download'].includes(kind) && !processing ? <div className="library-file-fallback"><div className="library-file-fallback-message"><NativeAssetIcon asset={fileTextAsset} size={24} /><h3>原文件已完整保存</h3><p>添加 PDF 或 HTML 快照即可在线阅读。</p></div><div className="library-file-button-row"><NativeButton data-file-action="download" onClick={() => downloadFresh()}>下载原文件</NativeButton>{onAttach ? <NativeButton data-file-action="attach-snapshot" onClick={() => snapshotInput.current?.click()}>添加查看快照</NativeButton> : null}</div></div> : null}
               </> : null}
@@ -432,7 +433,7 @@ function LibraryResourcePreview({ resource, resources, resourceLinks, documentOu
   if (kind === 'markdown') return sourceView ? <pre className="library-file-source">{source}</pre> : <MarkdownDisplay guardComplexity source={source} resourceResolver={resolve} headingAnchorPrefix={anchorPrefix} headingTargetLine={targetLine} sourceLineMapping={libraryMarkdownSourceLines} onResourceLink={onResourceLink} />
   if (kind === 'text') return <pre className="library-file-source">{source}</pre>
   if (kind === 'image' || kind === 'audio' || kind === 'video') return <LibraryMediaPreview key={`${resourceKey}:${readRetry}`} kind={kind} nativeControls={mediaControls} url={url} name={resource.fileName} />
-  if (kind === 'html') return <iframe key={`${resourceKey}:${readRetry}`} className="library-file-html" title={resource.fileName} src={url} sandbox="allow-same-origin" />
+  if (kind === 'html') return <iframe key={`${resourceKey}:${readRetry}`} className="library-file-html" title={resource.fileName} src={url} sandbox="allow-same-origin" referrerPolicy="no-referrer" />
   if (kind === 'pdf') return <Suspense fallback={<p role="status">正在加载 PDF…</p>}><LibraryPdfPreview key={`${resourceKey}:${readRetry}`} url={url} initialFit="page" showControls={pdfControls} targetPage={targetPage} onPageChange={onPageChange} onOutline={onOutline} /></Suspense>
   return <p>资源已完整保存，可在更多文件操作中下载资源。</p>
 }

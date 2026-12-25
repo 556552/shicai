@@ -75,12 +75,15 @@ export function useServerChangeRefresh({
       }
     }
     const unsubscribe = subscribeServerChanges(resources, refresh)
-    const fallbackTimer = fallbackMs > 0 ? window.setInterval(refresh, fallbackMs) : 0
+    const refreshVisible = () => { if (!document.hidden) refresh() }
+    const fallbackTimer = fallbackMs > 0 ? window.setInterval(refreshVisible, fallbackMs) : 0
+    if (fallbackTimer) document.addEventListener('visibilitychange', refreshVisible)
     return () => {
       disposed = true
       pending = false
       unsubscribe()
       window.clearTimeout(refreshTimer)
+      if (fallbackTimer) document.removeEventListener('visibilitychange', refreshVisible)
       window.clearInterval(fallbackTimer)
     }
   }, [debounceMs, enabled, fallbackMs, resources])

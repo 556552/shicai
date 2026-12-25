@@ -76,6 +76,12 @@ export function ImportReportDialog({
         <div className="import-report-identity">
           <strong>{session.sourceFileName || `导入任务 ${session.id}`}</strong>
           <small>{importTaskStatusLabel(session.status)} · 成功 {session.savedCount} · 跳过 {session.skippedCount} · 失败 {session.failedCount}</small>
+          <small>{[
+            ocrQualityText,
+            session.startedAt ? `开始 ${session.startedAt}` : '',
+            session.completedAt ? `完成 ${session.completedAt}` : '',
+            session.nextRetryAt ? `下次重试 ${session.nextRetryAt}` : '',
+          ].filter(Boolean).join(' · ')}</small>
         </div>
         <div className="button-row import-report-actions">
           {session.failedCount && retryAvailable ? (
@@ -85,15 +91,7 @@ export function ImportReportDialog({
           <NativeButton className="native-action-button" disabled={partial} onClick={() => onExportCsv(session, items)}>CSV</NativeButton>
         </div>
         {partial ? <p className="notice compact" role="status">当前显示 {session.items.length}/{session.totalCount} 条预览。完整明细加载后可导出报告；未加载成功时请刷新任务。</p> : null}
-        {/* 汇总表保留真实任务值，时间与锁信息仍可从表格说明中查看。 */}
-        <table className="import-report-summary" aria-label="导入汇总"
-          title={[
-            ocrQualityText,
-            session.startedAt ? `开始 ${session.startedAt}` : '',
-            session.completedAt ? `完成 ${session.completedAt}` : '',
-            session.nextRetryAt ? `下次重试 ${session.nextRetryAt}` : '',
-          ].filter(Boolean).join(' · ')}
-        >
+        <table className="import-report-summary" aria-label="导入汇总">
           <thead><tr>{['总数', '已暂存', '优先级', '重试', '预计', '素材库'].map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
           <tbody><tr>
             <td>{session.totalCount}</td><td>{session.uploadedCount}</td>

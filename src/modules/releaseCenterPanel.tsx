@@ -1,3 +1,4 @@
+import { httpLink } from '../httpLink'
 import '../styles/apple-release-center.css'
 import { AlertTriangle, CheckCircle2, Clock3 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
@@ -156,6 +157,8 @@ export function ReleaseCenterPanel({ busy, currentVersion }: { busy: boolean; cu
 
   const disabled = busy || loading
   const release = center?.release
+  const notesUrl = httpLink(release?.notesUrl)
+  const downloadUrl = httpLink(release?.downloadUrl)
 
   return (
     <section className="system-settings-card release-center-card" aria-busy={loading}>
@@ -314,13 +317,13 @@ export function ReleaseCenterPanel({ busy, currentVersion }: { busy: boolean; cu
               {release.notes.map((note, index) => <li key={`${index}-${note}`}>{note}</li>)}
             </ul>
           ) : <span>发布清单未内嵌更新说明。</span>}
-          {release.notesUrl || (release.downloadUrl && center?.update.available) ? (
+          {notesUrl || (downloadUrl && center?.update.available) ? (
             <div className="release-note-links">
-              {release.notesUrl ? (
-                <a href={release.notesUrl} target="_blank" rel="noreferrer">查看完整更新说明</a>
+              {notesUrl ? (
+                <a href={notesUrl} target="_blank" rel="noreferrer">查看完整更新说明</a>
               ) : null}
-              {release.downloadUrl && center?.update.available ? (
-                <a href={release.downloadUrl} target="_blank" rel="noreferrer">下载更新包</a>
+              {downloadUrl && center?.update.available ? (
+                <a href={downloadUrl} target="_blank" rel="noreferrer">下载更新包</a>
               ) : null}
             </div>
           ) : null}

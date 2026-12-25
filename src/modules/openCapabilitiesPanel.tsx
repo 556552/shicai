@@ -128,6 +128,7 @@ export function OpenCapabilitiesPanel({
               <span>签名密钥</span>
               <NativeTextField
                 type="password"
+                autoComplete="new-password"
                 disabled={!serverReady || busy}
                 placeholder={normalized.webhook.secretConfigured ? '已设置，输入新密钥可替换' : '可选，使用 HMAC SHA-256'}
                 value={normalized.webhook.secret}

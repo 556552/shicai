@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
   "name": "本系统预览控制",
-  "version": "1.1.0",
+  "version": "1.1.1",
+  "icons": { "32": "icon-32.png", "128": "icon-128.png" },
   "description": "用全局组合快捷键控制当前明确连接的全屏预览，不切换窗口焦点。",
   "minimum_chrome_version": "110",
   "permissions": ["activeTab", "scripting", "storage"],
   "background": { "service_worker": "service-worker.js", "type": "module" },
-  "action": { "default_popup": "popup.html", "default_title": "本系统预览控制" },
+  "action": { "default_icon": "icon-32.png", "default_popup": "popup.html", "default_title": "本系统预览控制" },
   "commands": {
     "next": { "suggested_key": { "default": "Ctrl+Shift+1" }, "description": "推进已连接的预览", "global": true },
     "undo": { "suggested_key": { "default": "Ctrl+Shift+2" }, "description": "撤销上一条标记", "global": true },

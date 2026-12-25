@@ -1,4 +1,4 @@
-import { strFromU8, unzip, type Unzipped, type UnzipFileInfo } from 'fflate'
+import { strFromU8, Unzip, UnzipInflate, unzip, type Unzipped } from 'fflate'
 import { configuredReaderLimit } from './configuredReaderLimit'
 
 export type ParsedDocxDocument = {
@@ -50,7 +50,7 @@ export async function parseDocxArchive(data: Uint8Array, fileName: string): Prom
   }
 }
 
-export function unzipTextArchive(
+export async function unzipTextArchive(
   data: Uint8Array,
   maxExpandedBytes = MAX_EXPANDED_BYTES,
   maxArchiveBytes = DOCUMENT_ARCHIVE_MAX_BYTES,
@@ -59,38 +59,54 @@ export function unzipTextArchive(
   if (data.byteLength > maxArchiveBytes) {
     return Promise.reject(new Error(`文档压缩文件超过 ${formatBytes(maxArchiveBytes)}，请拆分后导入`))
   }
-  let expandedBytes = 0
+  const tooMany = () => new Error(`文档压缩包条目超过 ${maxEntries} 个，请拆分后导入`)
+  const tooLarge = () => new Error(`文档解压后的文本内容超过 ${formatBytes(maxExpandedBytes)}，请拆分后导入`)
+  let declared = 0
   let entries = 0
-  let exceeded = false
-  let tooManyEntries = false
-  return new Promise<Unzipped>((resolve, reject) => {
-    unzip(data, {
-      filter: (file: UnzipFileInfo) => {
-        entries += 1
-        if (entries > maxEntries) {
-          tooManyEntries = true
-          return false
-        }
-        if (!ARCHIVE_TEXT_FILE_PATTERN.test(file.name)) return false
-        expandedBytes += Math.max(0, file.originalSize)
-        if (expandedBytes > maxExpandedBytes) {
-          exceeded = true
-          return false
-        }
-        return true
-      },
-    }, (error, archive) => {
-      if (tooManyEntries) {
-        reject(new Error(`文档压缩包条目超过 ${maxEntries} 个，请拆分后导入`))
-      } else if (exceeded) {
-        reject(new Error(`文档解压后的文本内容超过 ${formatBytes(maxExpandedBytes)}，请拆分后导入`))
-      } else if (error) {
-        reject(new Error('文档压缩包无法读取', { cause: error }))
-      } else {
-        resolve(archive)
-      }
-    })
+  // 先只读目录做快速拒绝，不让解压器按不可信的声明长度预分配。
+  await new Promise<void>((resolve, reject) => {
+    unzip(data, { filter(file) {
+      if (++entries > maxEntries) throw tooMany()
+      if (ARCHIVE_TEXT_FILE_PATTERN.test(file.name)) declared += file.originalSize
+      return false
+    } }, (error) => error ? reject(new Error('文档压缩包无法读取', { cause: error })) : resolve())
   })
+  if (declared > maxExpandedBytes) throw tooLarge()
+
+  const archive = Object.create(null) as Unzipped
+  let expanded = 0
+  let pending = 0
+  let seen = 0
+  const stream = new Unzip((file) => {
+    if (++seen > maxEntries) throw tooMany()
+    if (!ARCHIVE_TEXT_FILE_PATTERN.test(file.name)) return
+    pending += 1
+    const chunks: Uint8Array[] = []
+    let size = 0
+    file.ondata = (error, chunk, final) => {
+      // UnzipInflate 会把回调抛出的超限错误再交回 ondata，保留明确的超限提示。
+      if (error) throw expanded > maxExpandedBytes ? tooLarge() : new Error('文档压缩包无法读取', { cause: error })
+      expanded += chunk.byteLength
+      if (expanded > maxExpandedBytes) throw tooLarge()
+      chunks.push(chunk)
+      size += chunk.byteLength
+      if (!final) return
+      const bytes = new Uint8Array(size)
+      let offset = 0
+      for (const part of chunks) { bytes.set(part, offset); offset += part.byteLength }
+      archive[file.name] = bytes
+      pending -= 1
+    }
+    file.start()
+  })
+  stream.register(UnzipInflate)
+  // 小块同步解压，超出实际字节预算时立即停止，不再投喂后续数据。
+  const step = 4096
+  for (let offset = 0; offset < data.length; offset += step) {
+    stream.push(data.subarray(offset, offset + step), offset + step >= data.length)
+  }
+  if (pending || seen !== entries) throw new Error('文档压缩包无法读取')
+  return archive
 }
 
 export function archiveText(archive: Unzipped, path: string) {

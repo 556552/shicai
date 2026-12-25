@@ -121,13 +121,15 @@ export function KnowledgeUniverse3D({
         const y1 = node.y * cosX - z1 * sinX
         z1 = z1 * cosX + node.y * sinX
 
-        const scale = fov / (fov + z1 + 300)
+        const depth = fov + z1 + 300
+        if (depth <= 1) return null
+        const scale = fov / depth
         const px = cx + x1 * scale
         const py = cy + y1 * scale
         const pr = (node.radius || 5) * scale
 
         return { ...node, px, py, pr, z1 }
-      })
+      }).filter((node) => node !== null)
       projectedNodesRef.current = projected
       const projectedById = new Map(projected.map((node) => [node.id, node]))
 
@@ -239,7 +241,7 @@ export function KnowledgeUniverse3D({
     const rect = canvas.getBoundingClientRect()
     const x = clientX - rect.left
     const y = clientY - rect.top
-    const hit = projectedNodesRef.current.find((node) => Math.hypot(node.px - x, node.py - y) <= Math.max(12, node.pr + 6))
+    const hit = projectedNodesRef.current.findLast((node) => Math.hypot(node.px - x, node.py - y) <= Math.max(12, node.pr + 6))
     if (!hit) return
     const selectedNode = nodes.find((node) => node.id === hit.id)
     if (selectedNode) onSelectNode(selectedNode)

@@ -10,21 +10,28 @@ export function BrowserExtensionDownload({ showInstructions = false }: { showIns
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const request = useRef<AbortController | null>(null)
-  useEffect(() => () => request.current?.abort(), [])
+  useEffect(() => () => {
+    request.current?.abort()
+    request.current = null
+  }, [])
   const download = async () => {
     request.current?.abort()
     const controller = new AbortController()
     request.current = controller
     setBusy(true); setError(''); setNotice('')
+    const timeout = window.setTimeout(() => controller.abort(), 30_000)
     try {
-      const blob = await downloadPreviewExtension(AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]))
+      const blob = await downloadPreviewExtension(controller.signal)
       if (!controller.signal.aborted) {
         downloadClipboardBlob(blob, 'ShicaiPreviewExtension.zip')
         setNotice('已下载，请解压后在浏览器扩展管理页加载文件夹。')
       }
     } catch (failure) {
-      if (!controller.signal.aborted) setError(failure instanceof Error ? failure.name === 'TimeoutError' ? '下载超时，请检查网络后重试' : failure.message : '下载失败，请重试')
-    } finally { if (!controller.signal.aborted) setBusy(false) }
+      if (request.current === controller) setError(controller.signal.aborted ? '下载超时，请检查网络后重试' : failure instanceof Error ? failure.message : '下载失败，请重试')
+    } finally {
+      window.clearTimeout(timeout)
+      if (request.current === controller) { request.current = null; setBusy(false) }
+    }
   }
   return <div className="browser-extension-install">
     <NativeButton variant="primary" busy={busy} onClick={download}>下载浏览器扩展</NativeButton>

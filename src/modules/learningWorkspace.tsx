@@ -338,6 +338,7 @@ export function LearningWorkspace({
   })), [customTemplates])
   const selectedMethod = availableMethods.find((method) => method.id === selectedMethodId)
     ?? learningMethodById(selectedMethodId)
+  const consumedSource = useRef<LearningStartSource | null>(null)
   const [goal, setGoal] = useState<LearningGoal>(selectedMethod.defaultGoal)
   const [duration, setDuration] = useState(`${selectedMethod.defaultMinutes}`)
   // 自定义方法可配置任意合法时长，当前值需要在控件中可见并保持选中。
@@ -400,6 +401,8 @@ export function LearningWorkspace({
   }, [backend, loadRequest, templateBackend])
 
   useEffect(() => {
+    if (consumedSource.current === pendingSource) return
+    consumedSource.current = pendingSource
     if (!pendingSource) return
     const pendingRecommendation = recommendLearningMethod({
       goal,

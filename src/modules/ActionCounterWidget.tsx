@@ -1,3 +1,5 @@
+import { ConfirmDialog } from './appLazyComponents'
+import { randomId } from './appSupport'
 import { MousePointerClick, RotateCcw, Sparkles } from 'lucide-react'
 import { lazy, Suspense, type MouseEvent as ReactMouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -64,7 +66,7 @@ type ActionCounterWidgetProps = {
 }
 
 function requestId(prefix: string) {
-  return `${prefix}:${crypto.randomUUID()}`
+  return `${prefix}:${randomId()}`
 }
 
 function pendingStorageKey(scopeType: string, scopeKey: string) {
@@ -147,6 +149,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
   const mountedRef = useRef(true)
   const [state, setState] = useState<ActionCounterState | null>(null)
   const [displayCount, setDisplayCount] = useState(0)
+  const [confirmReset, setConfirmReset] = useState(false)
   const [open, setOpen] = useState(false)
   const [showcaseOpen, setShowcaseOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -322,7 +325,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
   }), [applyState, load, scopeKey, scopeType])
 
   useEffect(() => {
-    if (!open || mobile) return
+    if (!open || mobile || confirmReset) return
     const handlePointer = (event: PointerEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
     }
@@ -333,7 +336,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
       document.removeEventListener('pointerdown', handlePointer)
       document.removeEventListener('keydown', handleKey)
     }
-  }, [mobile, open])
+  }, [confirmReset, mobile, open])
 
   const flush = useCallback(async (keepalive = false) => {
     const current = stateRef.current
@@ -470,7 +473,6 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
     const current = stateRef.current
     if (!current || inFlightRef.current) return
     if (displayCountRef.current <= 0) return
-    if (!window.confirm('确定将这个动作计数器清零并开始新一轮吗？')) return
     if (flushTimerRef.current) {
       window.clearTimeout(flushTimerRef.current)
       flushTimerRef.current = null
@@ -600,7 +602,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
             <NativeButton variant="secondary" title="预览并设置点击动画" onClick={openShowcase}>动画主题与展台</NativeButton>
             <NativeButton variant="primary" busy={busy} disabled={loading} onClick={() => void saveSettings()}>保存</NativeButton>
             {/* 零次时没有可清除内容；已有计数仍保留原来的清零和并发保护。 */}
-            {displayCount > 0 ? <NativeButton className="native-button native-button-danger action-counter-reset" disabled={busy || syncing || loading} onClick={() => void resetCounter()}><RotateCcw size={15} />清零</NativeButton> : null}
+            {displayCount > 0 ? <NativeButton className="native-button native-button-danger action-counter-reset" disabled={busy || syncing || loading} onClick={() => setConfirmReset(true)}><RotateCcw size={15} />清零</NativeButton> : null}
           </footer>
         </>}
       </div>
@@ -610,6 +612,10 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
   return (
     <span className="action-counter-widget" ref={rootRef}>
       {trigger}
+      {confirmReset ? <Suspense fallback={null}>
+        <ConfirmDialog eyebrow="确认操作" title="清零动作计数器" description="将当前计数清零并开始新一轮。" confirmText="确认清零" danger
+          busy={busy || syncing || loading} onCancel={() => setConfirmReset(false)} onConfirm={() => { setConfirmReset(false); void resetCounter() }} />
+      </Suspense> : null}
       <NativeButton
         className="native-icon-action action-counter-showcase-launch"
         title="打开 Spider-Verse 展台"

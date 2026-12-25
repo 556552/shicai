@@ -71,7 +71,7 @@ body,
 .topbar {
   position: sticky;
   top: 0;
-  z-index: 820;
+  z-index: var(--apple-z-nav);
   min-height: var(--apple-toolbar-height);
   height: auto;
   display: flex;
@@ -212,7 +212,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   box-shadow: var(--apple-focus-ring);
 }
 
-/* 语录图标改用品牌朱砂：它是产品的"印"，出现在这里刚好，也让顶栏唯一的色点不再是一枚蓝。 */
+/* 语录图标沿用顶栏次级文字色。 */
 .quote-widget-icon {
   color: var(--apple-text-secondary);
 }
@@ -312,14 +312,18 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .topbar-actions > .native-icon-action,
 .topbar-actions > .topbar-more-anchor > .native-icon-action {
+  position: relative;
   background: transparent;
 }
 
 .image-drop-zone > svg,
-.display-card-tools button,
-.material-display-button:hover .material-title,
-.material-display-button:hover .material-value {
+.display-card-tools button {
   color: var(--apple-link);
+}
+
+@media (hover: hover) {
+  .material-display-button:hover :is(.material-title, .material-value) { color: var(--apple-link); }
+  .material-category-button:hover { border-color: transparent; background: var(--apple-control); }
 }
 
 /* 每张结果卡底部都挂一个蓝色"查看原文"，整列扫下来是一道蓝竖纹，比正文还抢眼。它是次级动作，
@@ -550,6 +554,14 @@ html[data-desktop-platform='macos'] .app-toolbar {
   .topbar-actions { width: max-content; height: 44px; flex: 0 0 auto; justify-content: center; padding: var(--apple-space-1-5) var(--apple-space-2); border-radius: var(--apple-radius-control); background: var(--apple-surface-secondary); }
   .topbar-actions > .native-icon-action,
   .topbar-actions > .topbar-more-anchor > .native-icon-action { width: 32px; height: 32px; min-height: 32px; flex-basis: 32px; color: var(--apple-text-secondary); }
+}
+
+.topbar-pending-dot {
+  position: absolute;
+  top: var(--apple-space-1);
+  right: var(--apple-space-1);
+  border: var(--apple-space-1) solid var(--apple-destructive);
+  border-radius: 50%;
 }
 
 .topbar-menu-badge {
@@ -2615,11 +2627,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
   white-space: nowrap;
 }
 
-.material-category-button:hover {
-  border-color: transparent;
-  background: var(--apple-control);
-}
-
 .material-category-button.active {
   color: var(--apple-selected);
   font-weight: var(--apple-weight-semibold);
@@ -2957,7 +2964,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .material-library-dialog-overlay {
   position: fixed;
   inset: 0;
-  z-index: 1165;
+  z-index: var(--apple-z-material-library);
   display: grid;
   place-items: center;
   padding: var(--apple-space-4-5);

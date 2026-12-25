@@ -43,7 +43,7 @@
 
   .ambient-workbench .workspace.inspector-sheet > .inspector-pane {
     position: fixed;
-    z-index: 1200;
+    z-index: var(--apple-z-workbench);
     top: 0;
     right: 0;
     bottom: 0;
@@ -287,7 +287,13 @@
     overflow-x: hidden;
   }
 
-  .generator-workspace-page .result-source,
+  .generator-workspace-page .result-source {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
   .generator-workspace-page .workspace-page-header-copy > small {
     width: 100%;
     max-width: 100%;
@@ -1711,7 +1717,7 @@
   }
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 1023px) {
   .history-list {
     flex: 1 1 auto;
     min-height: 0;

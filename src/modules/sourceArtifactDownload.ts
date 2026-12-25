@@ -18,10 +18,4 @@ export function sourceArtifactDownloadName(part: SourceArtifactPart, index: numb
   return `clipboard-${index + 1}${part.itemIndex === undefined ? '' : `-item-${part.itemIndex + 1}`}-${part.role}${part.encoding === 'utf-16le-code-units' ? '.utf16le' : ''}.${extension[part.mimeType] ?? 'bin'}`
 }
 
-export function downloadClipboardBlob(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob)
-  const anchor = document.createElement('a')
-  anchor.href = url; anchor.download = name
-  document.body.append(anchor); anchor.click(); anchor.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
+export { downloadBlob as downloadClipboardBlob } from '../downloadBlob'

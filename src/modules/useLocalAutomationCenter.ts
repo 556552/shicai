@@ -1,3 +1,4 @@
+import { writeCodeBlockClipboardText } from '../codeBlockUtils'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { subscribeServerChanges, CHANGE_EVENTS_FALLBACK_POLL_MS } from '../serverEvents'
 import { errorMessage } from './appSupport'
@@ -89,19 +90,11 @@ function pairingLooksClaimed(pairing: PendingLocalAutomationPairing, state: Loca
 
 async function copyText(value: string) {
   if (!value) return
-  if (navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(value)
-    return
+  try {
+    await writeCodeBlockClipboardText(value)
+  } catch {
+    throw new Error('浏览器未授予剪贴板权限')
   }
-  const textarea = document.createElement('textarea')
-  textarea.value = value
-  textarea.style.position = 'fixed'
-  textarea.style.opacity = '0'
-  document.body.append(textarea)
-  textarea.select()
-  const copied = document.execCommand('copy')
-  textarea.remove()
-  if (!copied) throw new Error('浏览器未授予剪贴板权限')
 }
 
 export type LocalAutomationCenterOptions = {

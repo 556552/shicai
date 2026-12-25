@@ -1,3 +1,4 @@
+import { SectionBoundary } from '../ui/SectionBoundary'
 import { ArrowRight, RefreshCw, X } from 'lucide-react'
 import { scrollableKeyDown } from '../ui/scrollableKeyboard'
 import { Suspense, type ComponentProps, type Ref, useEffect, useRef, useState } from 'react'
@@ -33,7 +34,7 @@ import {
   AppInitialLoading,
   WorkspaceModuleLoading,
 } from './workspaceIdentity'
-import { preloadWorkspaceModule, workspaceModuleLabel, type WorkspaceModule } from './workspaceRegistry'
+import { preloadWorkspaceModule, workspaceModuleLabel, workspaceRetryExhausted, type WorkspaceModule } from './workspaceRegistry'
 import type { ClipboardWorkspaceFeatureProps } from './ClipboardWorkspaceFeature'
 import { primeClipboardRead, type ClipboardReader } from './clipboardReadRequest'
 import { OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, offlineQueueScope } from './offlineQueueScope'
@@ -293,15 +294,19 @@ export function AppWorkspaceView({
         <ContentPane aria-busy={navigation.pendingKey !== null}>
           {navigation.pendingKey || navigation.failedKey ? <div className="workspace-navigation-status" role={navigation.failedKey ? 'alert' : 'status'}>
             <span>{navigation.failedKey ? `打开${workspaceModuleLabel(navigation.failedKey)}失败，当前页面已保留` : `正在打开${workspaceModuleLabel(navigation.pendingKey!)}…`}</span>
-            {navigation.failedKey ? <NativeButton className="native-action-button compact" onClick={navigation.retry}>重试打开{workspaceModuleLabel(navigation.failedKey)}</NativeButton> : null}
+            {navigation.failedKey && workspaceRetryExhausted(navigation.failedKey) ? <>
+              <span>请先保存草稿，联网后刷新页面。</span>
+              <NativeButton className="native-action-button compact" onClick={() => window.location.reload()}>刷新页面</NativeButton>
+            </> : navigation.failedKey ? <NativeButton className="native-action-button compact" onClick={navigation.retry}>重试打开{workspaceModuleLabel(navigation.failedKey)}</NativeButton> : null}
             <NativeButton className="native-action-button quiet compact" aria-label={navigation.failedKey ? '关闭切换提示' : '取消页面切换'} onClick={navigation.cancel}>{navigation.failedKey ? '关闭' : '取消'}</NativeButton>
           </div> : null}
-          <AppMaterialsRoute {...routes.materials} />
+          <SectionBoundary><AppMaterialsRoute {...routes.materials} /></SectionBoundary>
 
-          {activeModule === 'bazi' ? <AuxiliaryWorkspaceSurface surface="bazi" /> : null}
+          {activeModule === 'bazi' ? <SectionBoundary><AuxiliaryWorkspaceSurface surface="bazi" /></SectionBoundary> : null}
 
-          <AppGeneratorRoute {...routes.generator} generatorLoad={generatorLoad} onCloseScopePicker={categoryPickerOpen ? () => setCategoryPickerOpen(false) : undefined} />
+          <SectionBoundary><AppGeneratorRoute {...routes.generator} generatorLoad={generatorLoad} onCloseScopePicker={categoryPickerOpen ? () => setCategoryPickerOpen(false) : undefined} /></SectionBoundary>
 
+          <SectionBoundary key={activeModule}>
           {activeModule === 'history' ? (
             <Suspense fallback={<WorkspaceModuleLoading module="history" />}>
               <HistoryPanel {...routes.history} />
@@ -316,19 +321,20 @@ export function AppWorkspaceView({
           {activeModule === 'exam' ? <Suspense fallback={<WorkspaceModuleLoading module="exam" />}><ExamWorkspace /></Suspense> : null}
           {activeModule === 'knowledge' ? <AuxiliaryWorkspaceSurface surface="knowledge" /> : null}
           {activeModule === 'competition' ? <AuxiliaryWorkspaceSurface surface="competition" /> : null}
+          </SectionBoundary>
         </ContentPane>
 
-        <AppWorkspaceInspector {...workspace.inspector} GeneratorInspector={generatorLoad.workspace?.GeneratorInspector} generatorFailed={generatorLoad.failed} />
+        <SectionBoundary><AppWorkspaceInspector {...workspace.inspector} GeneratorInspector={generatorLoad.workspace?.GeneratorInspector} generatorFailed={generatorLoad.failed} /></SectionBoundary>
       </Workspace>
 
       <Suspense fallback={<DeferredDialogLoading label="工具" onReady={dialogs.onDeferredReady} />}>
-        <AppSystemDialogs {...dialogs.system} />
-        <AppLibraryDialogs {...dialogs.library} materialDetail={dialogs.library.materialDetail ? {
+        <SectionBoundary><AppSystemDialogs {...dialogs.system} /></SectionBoundary>
+        <SectionBoundary><AppLibraryDialogs {...dialogs.library} materialDetail={dialogs.library.materialDetail ? {
           ...dialogs.library.materialDetail,
           onReturnToSearch: searchReturn.available ? dialogs.library.materialDetail.onClose : undefined,
-        } : null} />
-        <AppImportDialogs {...dialogs.import} />
-        <AppMemoryDialogs {...dialogs.memory} />
+        } : null} /></SectionBoundary>
+        <SectionBoundary><AppImportDialogs {...dialogs.import} /></SectionBoundary>
+        <SectionBoundary><AppMemoryDialogs {...dialogs.memory} /></SectionBoundary>
       </Suspense>
     </AppShell>
   )

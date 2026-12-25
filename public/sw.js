@@ -21,6 +21,7 @@ const CORE_ASSETS = [
   'pwa-192.png',
   'manifest.webmanifest',
   'pwa-256.png',
+  'pwa-maskable.png',
 ].map(scopePath)
 const INDEX_CACHE_PATH = scopePath('index.html')
 const SHELL_ASSET_PATHS = new Set(SHELL_BUILD.assets.map(scopePath))
@@ -75,9 +76,8 @@ self.addEventListener('activate', (event) => {
           .filter((key) => key.startsWith('random-token-studio-'))
           .filter((key) => key !== ASSET_CACHE_NAME && key !== RUNTIME_CACHE_NAME && !retainedShells.has(key))
           .map((key) => caches.delete(key)))
-      }),
+      }).then(() => self.clients.claim()),
   )
-  self.clients.claim()
 })
 
 self.addEventListener('push', (event) => {
@@ -124,7 +124,14 @@ self.addEventListener('notificationclick', (event) => {
     }).catch(() => undefined))
     return
   }
-  const targetUrl = new URL(data.url || (data.kind === 'feedback-verification' ? './?feedback=1' : './?workspace=memory'), SCOPE_URL).toString()
+  const fallback = new URL(data.kind === 'feedback-verification' ? './?feedback=1' : './?workspace=memory', SCOPE_URL)
+  let targetUrl = fallback.href
+  try {
+    const target = new URL(data.url || fallback.href, SCOPE_URL)
+    if (target.origin === SCOPE_URL.origin && target.protocol === SCOPE_URL.protocol) targetUrl = target.href
+  } catch {
+    // 无效推送地址只打开本站对应的工作区。
+  }
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (windows) => {
       const current = windows[0]
@@ -201,6 +208,7 @@ function networkFirstShell(request) {
     const timeout = setTimeout(() => controller.abort(), 3000)
     try {
       const response = await fetch(request, { cache: 'no-store', signal: controller.signal })
+      clearTimeout(timeout)
       // 浏览器可立即解析首批 HTML，离线副本交给当前导航事件在后台写完。
       const copy = response.ok ? response.clone() : null
       if (copy) {
@@ -209,10 +217,8 @@ function networkFirstShell(request) {
             // 发布切换期间的在线新入口照常返回，但不能覆盖旧 worker 的完整离线壳。
             await validateShellEntry(copy)
             await cache.put(INDEX_CACHE_PATH, copy)
-          })
-          .finally(() => clearTimeout(timeout)))
+          }))
       } else {
-        clearTimeout(timeout)
         runInBackground()
       }
       return response

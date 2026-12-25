@@ -85,7 +85,7 @@ export function SpiderVerseMediaScene({ fallback, media, sceneId, sustained = fa
                   onError={fail}
                   onLoad={(event) => {
                     const { naturalWidth, naturalHeight } = event.currentTarget
-                    setLoaded({ source, ready: true, failed: false, ratio: naturalWidth / naturalHeight })
+                    setLoaded({ source, ready: true, failed: false, ratio: naturalWidth > 0 && naturalHeight > 0 ? naturalWidth / naturalHeight : 1 })
                   }}
                   src={imageSource}
                   style={atlasStyle}

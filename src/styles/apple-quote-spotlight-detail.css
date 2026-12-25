@@ -112,7 +112,7 @@
 
 @media (max-width: 1023px) {
   .quote-detail-overlay {
-    z-index: 1600;
+    z-index: var(--apple-z-quote-detail);
     padding: var(--apple-space-3);
     padding-bottom: calc(var(--apple-space-3) + env(safe-area-inset-bottom));
   }

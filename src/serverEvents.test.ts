@@ -34,6 +34,20 @@ describe('createSseParser', () => {
     }])
   })
 
+  it('honors standalone retry frames and cancels a blocked reader on abort', async () => {
+    const events: ParsedSseEvent[] = []
+    createSseParser((event) => events.push(event)).feed('retry: 2500\n\n')
+    expect(events[0]?.retry).toBe(2500)
+    const cancel = vi.fn()
+    const controller = new AbortController()
+    const body = new ReadableStream<Uint8Array>({ cancel })
+    const read = readEventStream(body, controller.signal)
+    controller.abort()
+    await read
+    expect(cancel).toHaveBeenCalledOnce()
+    expect(body.locked).toBe(false)
+  })
+
   it('ignores heartbeat comments and keeps the last event id', () => {
     const events: ParsedSseEvent[] = []
     const parser = createSseParser((event) => events.push(event))

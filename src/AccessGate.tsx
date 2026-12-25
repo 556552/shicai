@@ -49,6 +49,7 @@ async function accessRequest<T>(command: 'access_status' | 'verify_access', payl
     return body as T
   } catch (error) {
     if (timedOut) throw new Error('访问验证超时，请检查网络后重试', { cause: error })
+    if (error instanceof TypeError) throw new Error('无法连接服务器，请检查网络后重试', { cause: error })
     throw error
   } finally {
     window.clearTimeout(timeoutId)

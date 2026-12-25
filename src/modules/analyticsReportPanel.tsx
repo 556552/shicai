@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ConfirmDialog } from './appLazyComponents'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { NativeButton, NativeSegmentedControl, NativeCheckbox } from '../ui/native'
 import { runUiAction } from '../ui/asyncAction'
 import { useAnalyticsBackend } from './backendHooks'
@@ -91,6 +92,7 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
   const [rangeDays, setRangeDays] = useState<AnalyticsRange>('90')
   const [report, setReport] = useState<AnalyticsReport | null>(null)
   const [loading, setLoading] = useState(false)
+  const [confirmClear, setConfirmClear] = useState(false)
   const [privacyBusy, setPrivacyBusy] = useState(false)
   const [error, setError] = useState('')
   const requestIdRef = useRef(0)
@@ -165,7 +167,7 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
   }, [analyticsBackend, loadReport, privacyBusy, report])
 
   const clearBehaviorData = useCallback(async () => {
-    if (privacyBusy || !window.confirm('确认清空本机保存的产品行为统计？此操作不可撤销。')) return
+    if (privacyBusy) return
     setPrivacyBusy(true)
     setError('')
     try {
@@ -210,6 +212,10 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
 
   return (
     <section className="system-settings-card analytics-report-panel">
+      {confirmClear ? <Suspense fallback={null}>
+        <ConfirmDialog eyebrow="确认操作" title="清空产品行为统计" description="将清空本机保存的产品行为统计，此操作不可撤销。" confirmText="确认清空" danger
+          busy={privacyBusy} onCancel={() => setConfirmClear(false)} onConfirm={() => { setConfirmClear(false); void clearBehaviorData() }} />
+      </Suspense> : null}
       <div className="system-settings-card-head analytics-report-head">
         <span className="eyebrow">统计报表</span>
         <strong>增长、命中与复习表现</strong>
@@ -280,7 +286,7 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
                 className="native-action-button danger-text"
                 type="button"
                 disabled={privacyBusy || report.productAnalytics.eventCount === 0}
-                onClick={() => void clearBehaviorData()}
+                onClick={() => setConfirmClear(true)}
               >
                 清空行为数据
               </NativeButton>

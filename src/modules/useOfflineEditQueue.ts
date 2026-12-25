@@ -200,8 +200,12 @@ export function useOfflineEditQueue({
     let cancelled = false
     let delay = 5_000
     let timer = 0
+    let probing = false
     const probe = async () => {
-      const loaded = await loadDataForGroup(selectedGroupId)
+      if (probing || cancelled || document.hidden) return
+      probing = true
+      const loaded = await loadDataForGroup(selectedGroupId).catch(() => false)
+      probing = false
       if (cancelled) return
       if (loaded !== false) {
         setIsOnline(true)
@@ -211,8 +215,14 @@ export function useOfflineEditQueue({
       delay = Math.min(30_000, delay * 2)
       timer = window.setTimeout(() => void probe(), delay)
     }
-    timer = window.setTimeout(() => void probe(), delay)
+    const resume = () => {
+      window.clearTimeout(timer)
+      if (!document.hidden) void probe()
+    }
+    if (!document.hidden) timer = window.setTimeout(() => void probe(), delay)
+    document.addEventListener('visibilitychange', resume)
     return () => {
+      document.removeEventListener('visibilitychange', resume)
       cancelled = true
       window.clearTimeout(timer)
     }

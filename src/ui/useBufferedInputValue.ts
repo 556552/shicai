@@ -60,7 +60,14 @@ export function useBufferedInputValue({
   }, [value])
 
   useEffect(() => () => {
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+    if (timerRef.current === null) return
+    window.clearTimeout(timerRef.current)
+    timerRef.current = null
+    // 只提交确实在等待防抖的输入，避免覆盖外部重置或提交未完成的拼音。
+    if (!composingRef.current && draftRef.current !== committedRef.current) {
+      committedRef.current = draftRef.current
+      onCommitRef.current(draftRef.current)
+    }
   }, [])
 
   return {
