@@ -119,6 +119,41 @@ function normalizeFontLoading(): Plugin {
   }
 }
 
+function shareRetryChunks(): Plugin {
+  return {
+    name: 'share-retry-chunks',
+    apply: 'build',
+    // 重试仍用不同的模块 URL，绕开浏览器缓存的首次加载失败；仅复用完全相同的产物。
+    augmentChunkHash(chunk) {
+      if (chunk.dynamicImports.length) return 'share-retry-chunks-v1'
+    },
+    generateBundle: {
+      order: 'post',
+      handler(options, bundle) {
+        if (options.sourcemap) return
+        const chunks = Object.values(bundle).filter((output) => output.type === 'chunk')
+        const byId = new Map(chunks.map((chunk) => [chunk.facadeModuleId, chunk]))
+        for (const retry of chunks) {
+          if (!retry.facadeModuleId?.endsWith('?retry')) continue
+          const original = byId.get(retry.facadeModuleId.slice(0, -'?retry'.length))
+          if (!original || original.code !== retry.code || original.fileName === retry.fileName) continue
+          const file = retry.fileName.split('/').pop()!
+          const target = original.fileName.split('/').pop()!
+          if (retry.fileName.slice(0, -file.length) !== original.fileName.slice(0, -target.length)) continue
+          // 同步替换动态导入和 Vite 预载映射。路径或引用方式不符合预期时保留独立文件。
+          const owners = chunks.filter((chunk) => chunk.code.includes(file))
+          if (!owners.length || owners.some((chunk) => !chunk.dynamicImports.includes(retry.fileName) || chunk.imports.includes(retry.fileName))) continue
+          for (const owner of owners) {
+            owner.code = owner.code.replaceAll(file, target + '?retry')
+            owner.dynamicImports = owner.dynamicImports.map((id) => id === retry.fileName ? original.fileName : id)
+          }
+          delete bundle[retry.fileName]
+        }
+      },
+    },
+  }
+}
+
 function minifyPublicServiceWorker(): Plugin {
   let outDir = ''
   let shellAssets: string[] = []
@@ -166,8 +201,11 @@ export default defineConfig(({ mode, isPreview }) => ({
         // HTTP/2 下并行请求无额外 RTT，首屏请求数预算同步 3→5（performance-budget.json）。
         codeSplitting: {
           groups: [
-            // 登录凭据读取器与预加载助手归入已必需的运行时，避免共享业务块反向成为登录壳依赖。
-            { name: 'react-vendor', test: /(?:node_modules\/(?:react|react-dom|scheduler)\/|vite\/preload-helper|src\/accessTokenStorage\.ts$)/, tags: ['$initial'] },
+            // 密码框也被业务表单复用；保持在登录壳运行时，避免反向加载整个业务共享包。
+            { name: 'react-vendor', test: /(?:node_modules\/(?:react|react-dom|scheduler)\/|vite\/preload-helper|src\/(?:accessTokenStorage\.ts|ui\/NativeBoundaryControls\.tsx)$)/, tags: ['$initial'] },
+            // 正常入口和重试入口共享同一份按需样式，避免分包名随其他共享依赖变化。
+            { name: 'DocumentImportDialog', test: /src\/styles\/apple-document-import\.css$/ },
+            { name: 'feedbackCenter', test: /src\/styles\/apple-feedback\.css$/ },
             // 中文注释：跨首屏和懒加载模块统一聚合 Lucide，避免共享图标被拆成数十个微型请求。
             { name: 'icon-vendor', test: /node_modules\/lucide-react\// },
             // 中文注释：Markdown 与语法高亮仅在结果渲染时加载，独立缓存可避免编辑器升级扩大通用业务 chunk。
@@ -180,7 +218,7 @@ export default defineConfig(({ mode, isPreview }) => ({
               name: 'app-shared',
               // 中文注释：已在首屏加载的后端调用、反馈及导入工具复用共享包；实际写入、序列组件和背景引擎仍按需加载。
               // 首屏已有的轻量弹窗、层级类型和朗读事件共用本包，不预载实际语音或阅读工作区。
-              test: /src\/(?:ui\/(?:DeferredComponent|scrollableKeyboard)|modules\/(?:a11yStatus|AmbientSurface|deferredDialogLoading|MaterialLibraryCreateDialog|materialLibraryModes|readingPlaybackEvents|appRuntimeConstants|appearanceRuntime|backendHooks|clipboardReadRequest|backgroundColorPipeline|backgrounds|codeBlockUtils|customFieldImport|desktopNotifications|feedbackDecisionPolicy|feedbackSystem|feedbackTraining|fullscreenBackgroundDefaults|generationSource|iconPreferences|materialGroupOrdering|materialRichPaste|materialSaveResult|materialSectionRandomPreferences|materialTextWriterLoader|moduleInspectors|offlineEditQueue|quoteSpotlightPreferences|sceneTemplatePackages|sensoryFeedback|siteCompliance|textHighlightSupport|useDisplayAreaTools|useDocumentImportFocus|userExperience|useServerChangeRefresh|VirtualFixedList|workspaceIdentity|workspaceRegistry)|(?:VirtualFixedList|colorScheme|clipboardMarkdownImages|clipboardTextNormalize|customFieldImport|customFields|documentImportPresets|imageViewerNavigation|pdfRuntimeCompat|resultTypes|serverEvents|sourceArtifact|userExperience))\.(?:ts|tsx)$/,
+              test: /src\/(?:ui\/(?:DeferredComponent|scrollableKeyboard)|modules\/(?:a11yStatus|appStateHelpers|displayDateTime|useAppResourceRefresh|useResourceActionPending|useUnsavedChangesGuard|AmbientSurface|deferredDialogLoading|MaterialLibraryCreateDialog|materialLibraryModes|readingPlaybackEvents|appRuntimeConstants|appearanceRuntime|backendHooks|clipboardReadRequest|backgroundColorPipeline|backgrounds|codeBlockUtils|customFieldImport|desktopNotifications|feedbackDecisionPolicy|feedbackSystem|feedbackTraining|fullscreenBackgroundDefaults|generationSource|iconPreferences|materialGroupOrdering|materialRichPaste|materialSaveResult|materialSectionRandomPreferences|materialTextWriterLoader|moduleInspectors|offlineEditQueue|quoteSpotlightPreferences|sceneTemplatePackages|sensoryFeedback|siteCompliance|textHighlightSupport|useDisplayAreaTools|useDocumentImportFocus|userExperience|useServerChangeRefresh|VirtualFixedList|workspaceIdentity|workspaceRegistry)|(?:VirtualFixedList|colorScheme|clipboardMarkdownImages|clipboardTextNormalize|customFieldImport|customFields|documentImportPresets|imageViewerNavigation|pdfRuntimeCompat|resultTypes|serverEvents|sourceArtifact|userExperience))\.(?:ts|tsx)$/,
             },
             { name: 'schemas', test: /shared\/commandSchemas/, tags: ['$initial'] },
             { name: 'initial-deps', tags: ['$initial'] },
@@ -198,5 +236,5 @@ export default defineConfig(({ mode, isPreview }) => ({
     // 三个 Worker 本来就以 { type: 'module' } 创建，产物换成 ES 不改变调用方式。
     format: 'es',
   },
-  plugins: [react(), normalizeFontLoading(), copyPdfJsAssets(), emitBuildIdentity(), minifyPublicServiceWorker(), precompressStaticAssets()],
+  plugins: [react(), normalizeFontLoading(), copyPdfJsAssets(), emitBuildIdentity(), shareRetryChunks(), minifyPublicServiceWorker(), precompressStaticAssets()],
 }))

@@ -12,7 +12,6 @@
   --gate-text-secondary: light-dark(#525257, #aaaab0);
   --gate-text-tertiary: light-dark(#66666c, #a4a4a9);
   --gate-separator: light-dark(#dcdcdd, #424245);
-  --gate-separator-strong: light-dark(rgba(60, 60, 67, 0.64), rgba(235, 235, 245, 0.42));
   /* 印章承载白字，不能使用深色模式为正文提亮的品牌前景。 */
   --gate-brand: var(--user-appearance-action-primary, #d60017);
   --gate-accent: var(--user-appearance-action-primary, light-dark(#d60017, #d60017));
@@ -132,7 +131,6 @@ button, input { font: inherit; }
     --gate-text-secondary: light-dark(#333336, #e5e5ea);
     --gate-text-tertiary: light-dark(#48484d, #d1d1d6);
     --gate-separator: light-dark(#8a8a90, #85858c);
-    --gate-separator-strong: light-dark(#66666c, #a4a4ac);
     --gate-focus: light-dark(#123c65, #bedcff);
     --gate-danger: light-dark(#801510, #ffd1cc);
   }
