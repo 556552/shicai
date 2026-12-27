@@ -107,6 +107,9 @@
   overflow: auto;
 }
 
+/* 长记录由面板滚动承载，避免分段栏收缩后裁掉按钮和文字。 */
+.timer-panel-body > .native-segmented { flex-shrink: 0; }
+
 .timer-panel.has-session .timer-panel-body {
   padding: var(--apple-space-3);
 }

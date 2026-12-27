@@ -39,6 +39,41 @@ async function mockTimer(context: BrowserContext, page: Page, options: { delayed
   return { state, release: () => release(), stats: () => ({ loads, lists, notificationWrites }) }
 }
 
+test('timer view switch keeps both labels and click targets intact with a long history', async ({ context, page, isMobile }, info) => {
+  await page.setViewportSize(isMobile ? { width: 393, height: 852 } : { width: 1440, height: 900 })
+  await mockFeedbackApp(context)
+  const now = Date.now()
+  const items = Array.from({ length: 11 }, (_, index) => ({
+    id: index + 1, name: `专注 ${index + 1}`, note: '阅读记录', status: 'completed', mode: 'countup',
+    clientSessionId: `timer-history-${index}`, revision: 1, completionPolicy: 'manual',
+    startedAtMs: now - 60_000, endedAtMs: now, accumulatedMs: 60_000, targetDurationMs: 60_000,
+    runningSinceMs: null, pausedSinceMs: null,
+  }))
+  await page.route('**/api/list_timer_records', route => route.fulfill({ json: {
+    items, hasMore: false, limit: 50, offset: 0, total: items.length,
+    summary: { completedCount: items.length, countupCount: items.length, cancelledCount: 0, countdownCount: 0, openEndedCount: 0, totalDurationMs: items.length * 60_000 },
+  } }))
+  await page.goto('/')
+  await page.locator('.timer-trigger').click()
+  const panel = page.locator('.timer-panel')
+  const tabs = panel.getByRole('radiogroup', { name: '计时器视图' })
+  await tabs.getByRole('radio', { name: '记录', exact: true }).click()
+  const records = panel.locator('.timer-record')
+  await expect(records).toHaveCount(items.length)
+  // 子按钮本身可能仍有正常高度，但超出分段轨道的部分会被裁掉。
+  const track = await tabs.boundingBox()
+  for (const button of await tabs.getByRole('radio').all()) {
+    const box = await button.boundingBox()
+    expect(box!.y).toBeGreaterThanOrEqual(track!.y)
+    expect(box!.y + box!.height).toBeLessThanOrEqual(track!.y + track!.height)
+  }
+  await page.screenshot({ path: info.outputPath('timer-history.png'), scale: 'css' })
+  await records.last().scrollIntoViewIfNeeded()
+  await expect(records.last()).toBeInViewport()
+  await tabs.getByRole('radio', { name: '计时', exact: true }).click()
+  await expect(panel.getByRole('button', { name: '开始计时', exact: true })).toBeEnabled()
+})
+
 test('timer record retry reloads the failed list independently of the timer snapshot', async ({ context, page }) => {
   const backend = await mockTimer(context, page)
   await page.goto('/')
