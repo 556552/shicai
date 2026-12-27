@@ -1,6 +1,6 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import { isBackendAbortError } from '../backend'
-import { historyQueryKey, materialQueryKey } from './appStateHelpers'
+import { defaultMaterialQueryKey, historyQueryKey, materialQueryKey } from './appStateHelpers'
 import {
   applyDeferredAppResourcePatches,
   errorMessage,
@@ -194,6 +194,7 @@ export function useWorkspaceResourceController(options: WorkspaceResourceControl
       bulkInputReloadGroup: bulkInputRefs.reloadGroup,
       bulkInputSnapshot: bulkInputRefs.snapshot,
       dataLoadRequest: dataLoadRequestRef,
+      loadedMaterialQueryKey: loadedMaterialQueryKeyRef,
       setBulkInputGroup: (value) => setMutableValue(bulkInputRefs.group, value),
       setBulkInputReloadGroup: (value) => setMutableValue(bulkInputRefs.reloadGroup, value),
       setBulkInputSnapshot: (value) => setMutableValue(bulkInputRefs.snapshot, value),
@@ -233,7 +234,7 @@ export function useWorkspaceResourceController(options: WorkspaceResourceControl
           // 中文注释：语录/历史不跟素材库切换走。切库会抬 dataLoadRequest，不能因此把已到达的延迟资源丢掉。
           const next = applyDeferredAppResourcePatches(current, { history, memory, quotes, tags })
           if (!next || next === current) return current
-          if (browserMode) scheduleOfflineAppDataSnapshot(next)
+          if (browserMode && loadedMaterialQueryKeyRef.current === defaultMaterialQueryKey(next.activeGroupId)) scheduleOfflineAppDataSnapshot(next)
           return next
         })
         if (history) setMutableValue(loadedHistoryQueryKeyRef, historyQueryKey(historyQueryPayload))
@@ -262,6 +263,7 @@ export function useWorkspaceResourceController(options: WorkspaceResourceControl
     isOnline,
     loadAppResources,
     loadedHistoryQueryKeyRef,
+    loadedMaterialQueryKeyRef,
     setData,
     setNotice,
     setSelectedQuoteGroupId,
@@ -292,7 +294,7 @@ export function useWorkspaceResourceController(options: WorkspaceResourceControl
           loadedMaterialReloadKeyRef.current = materialReloadKey
           setData((current) => {
             if (!current || current.activeGroupId !== selectedGroupId) return current
-            return {
+            const next = {
               ...current,
               items: [
                 ...current.items.filter((item) => item.groupId !== selectedGroupId),
@@ -306,6 +308,9 @@ export function useWorkspaceResourceController(options: WorkspaceResourceControl
                 nextCursor: page.nextCursor,
               },
             }
+            // 切库后只保存真实返回的默认页，搜索和筛选结果仍按各自请求缓存。
+            if (browserMode && queryKey === defaultMaterialQueryKey(selectedGroupId)) scheduleOfflineAppDataSnapshot(next)
+            return next
           })
           setSelectedItemIds(new Set())
         })
@@ -322,6 +327,7 @@ export function useWorkspaceResourceController(options: WorkspaceResourceControl
       window.clearTimeout(timer)
     }
   }, [
+    browserMode,
     data?.activeGroupId,
     data?.materialPage,
     loadMaterialPage,

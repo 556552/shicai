@@ -1,0 +1,77 @@
+import { build } from 'esbuild'
+import { expect, test } from '@playwright/test'
+import { mockFeedbackApp } from './feedback-fixture'
+
+test('断网时默认请求选择最近的完整快照，服务探测和筛选请求不借用缓存', async ({ page, context }) => {
+  // 隔离页面使用真实 IndexedDB 和请求校验，避免依赖生产构建或已有登录状态。
+  await page.route('**/offline-test', (route) => route.fulfill({ contentType: 'text/html', body: '<main></main>' }))
+  await page.route('**/api/load_app_data', (route) => route.abort())
+  await page.goto('/offline-test')
+  const bundle = await build({
+    stdin: { resolveDir: process.cwd(), contents: `
+      import { callBackend } from './src/backend'
+      import { validateCommandPayload } from './shared/commandSchemas.mjs'
+      import { cacheOfflineAppDataSnapshot, cacheOfflineSnapshot, resetOfflineSnapshotScope } from './src/modules/offlineDatabase'
+      window.checkSnapshots = async (prepare) => {
+        const body = { dbConfig: { driver: 'mysql' }, status: { ok: true, message: '' }, settings: {},
+          groups: [{ id: 1, name: '测试' }], activeGroupId: 1, items: [{ id: 10, groupId: 1, value: '旧' }],
+          history: [], presets: [], quoteGroups: [], quoteItems: [], memory: { summary: null, dueReviews: [], upcomingReviews: [] } }
+        const load = (groupId, extra = {}, networkOnly = false) => callBackend('load_app_data',
+          { groupId, memorySummary: true, ...extra }, { networkOnly, maxAttempts: 1 })
+          .then(data => data.items[0].value, () => null)
+        if (prepare) {
+          await cacheOfflineSnapshot('load_app_data', validateCommandPayload('load_app_data', { groupId: 1, memorySummary: true }), body)
+          await cacheOfflineAppDataSnapshot({ ...body, items: [{ ...body.items[0], value: '新' }] })
+          await cacheOfflineAppDataSnapshot({ ...body, deferredResources: ['history'] })
+          const unavailable = { ...body, status: { ok: false, message: '数据库暂不可用' }, items: [] }
+          await cacheOfflineAppDataSnapshot(unavailable)
+          await cacheOfflineSnapshot('load_app_data', validateCommandPayload('load_app_data', { groupId: 1, memorySummary: true }), unavailable)
+          return [await load(null), await load(1)]
+        }
+        const results = await Promise.all([load(null), load(1), load(2), load(1, { materialQuery: { searchTerm: '筛选' } }),
+          load(1, { deferResources: true }), load(1, {}, true)])
+        resetOfflineSnapshotScope()
+        return [...results, await load(1)]
+      }
+    ` },
+    bundle: true, write: false, define: { 'import.meta.env': '{}' },
+  })
+  const check = (prepare: boolean) => page.evaluate((prepare) =>
+    (window as unknown as { checkSnapshots: (prepare: boolean) => Promise<unknown[]> }).checkSnapshots(prepare), prepare)
+  await page.addScriptTag({ content: bundle.outputFiles[0].text })
+  expect(await check(true)).toEqual(['新', '新'])
+  // 重建页面环境，确认冷启动读到的是同一会话已落盘的数据。
+  await page.reload()
+  await page.addScriptTag({ content: bundle.outputFiles[0].text })
+  await context.setOffline(true)
+  expect(await check(false)).toEqual(['新', '新', null, null, null, null, null])
+})
+
+for (const repeated of [false, true]) {
+  test(`命令面板分包失败后${repeated ? '再次失败仍可取消' : '重试成功并可重新打开'}`, async ({ context, page }) => {
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await mockFeedbackApp(context)
+    const requests = new Set<string>()
+    await page.route(/\/commandPaletteDialog\d*(?:-[\w-]+\.js|\.tsx)(?:\?.*)?$/, (route) => {
+      requests.add(route.request().url())
+      return repeated || requests.size === 1 ? route.abort() : route.continue()
+    })
+    await page.goto('/')
+    const opener = page.getByRole('button', { name: '命令面板', exact: true })
+    await opener.click()
+    const alert = page.getByRole('alert').filter({ hasText: '加载失败' })
+    await alert.getByRole('button', { name: '重试', exact: true }).click()
+    const dialog = page.locator('.command-palette-dialog')
+    if (repeated) {
+      await page.getByRole('alert').filter({ hasText: '重试仍未成功' }).getByRole('button', { name: '取消' }).click()
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+    } else {
+      await expect(dialog).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(dialog).toBeHidden()
+      await opener.click()
+      await expect(dialog).toBeVisible()
+    }
+    expect(requests.size).toBe(2)
+  })
+}

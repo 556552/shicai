@@ -72,6 +72,11 @@ describe('Service Worker offline snapshot redirects', () => {
     expect(worker.close).toHaveBeenCalledOnce()
   })
 
+  it('ignores empty database failure snapshots from an older worker', async () => {
+    const worker = offlineWorker([{ key: snapshotKey(null), data: { ...data, status: { ok: false }, items: [] }, savedAt }])
+    expect((await worker.load()).type).toBe('error')
+  })
+
   it('reads deduplicated AppData through its same-scope canonical snapshot', async () => {
     const worker = offlineWorker([
       { key: snapshotKey(null), redirectKey: snapshotKey(7), savedAt: 'old' },

@@ -33,6 +33,8 @@ function serviceWorkerOwnsOfflineSnapshots() {
 }
 
 export type BackendRequestOptions = {
+  /** 恢复探测必须确认服务可达，不接受页面或 Worker 的缓存回退。 */
+  networkOnly?: boolean
   keepalive?: boolean
   maxAttempts?: number
   offlineQueueScope?: string
@@ -523,6 +525,7 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
     isBrowserRuntime()
     && isOfflineSnapshotCommand(command)
     && typeof navigator !== 'undefined'
+    && !options.networkOnly
     && !navigator.onLine
   ) {
     const cached = await readOfflineSnapshot<T>(command, validatedPayload)
@@ -563,6 +566,16 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
         signal: timeout.signal,
       })
       // 中文注释：截止时间必须覆盖响应体读取；只限制 fetch 响应头会让半开连接永久卡住 JSON 解析。
+      if (response.headers.get('x-offline-cache') === 'hit') {
+        if (options.networkOnly) throw new TypeError('服务尚未恢复')
+        // 旧 Worker 可能只命中网络响应键，本机编辑生成的完整快照可能更新。
+        if (command === 'load_app_data') {
+          const cached = await readOfflineSnapshot<T>(command, validatedPayload).catch(() => null)
+          assertBackendRequestActive(options.signal)
+          assertOfflineQueueRequestScope(requestScope)
+          if (cached !== null) return validateCommandResponse<T>(command, cached, 'offline-snapshot')
+        }
+      }
       body = await readJsonBody(response)
       assertOfflineQueueRequestScope(requestScope)
     } catch (error) {
@@ -578,7 +591,7 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
         await sleep(350 * attempt)
         continue
       }
-      if (isBrowserRuntime() && isOfflineSnapshotCommand(command)) {
+      if (!options.networkOnly && isBrowserRuntime() && isOfflineSnapshotCommand(command)) {
         const cached = await readOfflineSnapshot<T>(command, validatedPayload).catch(() => null)
         assertOfflineQueueRequestScope(requestScope)
         if (cached !== null) return validateCommandResponse<T>(command, cached, 'offline-snapshot')

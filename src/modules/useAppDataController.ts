@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, useRef, type Dispatch, type SetStateAction } from 'react'
 import { isBrowserRuntime } from '../backend'
 import { resolveGenerationSourceScopeOnApply, type GenerationSourceScope } from './generationSource'
 import {
@@ -81,7 +81,6 @@ export function useAppDataController({
   const browserMode = isBrowserRuntime()
   const loadedMaterialQueryKeyRef = useRef('')
   const loadedHistoryQueryKeyRef = useRef('')
-  const offlinePendingRef = useRef(0)
   const dataLoadRequestRef = useRef(0)
   const bulkInputGroupRef = useRef<number | null>(null)
   const bulkInputReloadGroupRef = useRef<number | null>(null)
@@ -178,17 +177,20 @@ export function useAppDataController({
           hasMore: false,
         },
       }
-      if (browserMode) scheduleOfflineAppDataSnapshot(next)
+      // 切库时这里只是分页占位，真实素材返回后再更新快照。
       return next
     })
   })
-  const loadDataForGroup = useStableEvent(async (groupId: number | null, requireExactGroup = false) => {
+  const loadDataForGroup = useStableEvent(async (groupId: number | null, requireExactGroup = false, probeSignal?: AbortSignal) => {
     const requestId = ++dataLoadRequestRef.current
     try {
-      const next = await backend.loadAppData(groupId)
+      const next = probeSignal
+        ? await backend.loadAppData(groupId, false, { networkOnly: true, maxAttempts: 1, signal: probeSignal })
+        : await backend.loadAppData(groupId)
+      if (probeSignal && (probeSignal.aborted || !navigator.onLine || !next.status.ok)) return false
       return (!requireExactGroup || next.activeGroupId === groupId) && applyData(next, requestId)
     } catch (error) {
-      if (requestId === dataLoadRequestRef.current) setters.core.setNotice(errorMessage(error))
+      if (!probeSignal && requestId === dataLoadRequestRef.current) setters.core.setNotice(errorMessage(error))
       return false
     }
   })
@@ -198,9 +200,6 @@ export function useAppDataController({
   )
   const connectivity = useBrowserConnectivity({
     browserMode,
-    loadDataForGroup,
-    offlinePendingRef,
-    selectedGroupId,
     setNotice: setters.core.setNotice,
   })
   const offlineEdits = useOfflineEditQueue({
@@ -215,9 +214,6 @@ export function useAppDataController({
     setIsOnline: connectivity.setIsOnline,
     setNotice: setters.core.setNotice,
   })
-  useEffect(() => {
-    offlinePendingRef.current = offlineEdits.stats.total
-  }, [offlineEdits.stats.total])
   useServerEventsEnabled(accessUnlocked)
   const library = useLibraryBootstrap({
     accessUnlocked,
@@ -244,7 +240,7 @@ export function useAppDataController({
     setters.core.setData((current) => {
       if (!current) return current
       const next = update(current)
-      if (browserMode) scheduleOfflineAppDataSnapshot(next)
+      if (browserMode && loadedMaterialQueryKeyRef.current === defaultMaterialQueryKey(next.activeGroupId)) scheduleOfflineAppDataSnapshot(next)
       return next
     })
   }
@@ -288,7 +284,6 @@ export function useAppDataController({
       dataLoadRequestRef,
       loadedHistoryQueryKeyRef,
       loadedMaterialQueryKeyRef,
-      offlinePendingRef,
     },
     runAction,
     saveSettingsInOrder,

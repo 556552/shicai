@@ -43,17 +43,11 @@ import { runResourceAction } from './pendingResourceActions'
 
 export type UseBrowserConnectivityOptions = {
   browserMode: boolean
-  loadDataForGroup: (groupId: number | null) => Promise<unknown>
-  offlinePendingRef: { current: number }
-  selectedGroupId: number | null
   setNotice: (message: string) => void
 }
 
 export function useBrowserConnectivity({
   browserMode,
-  loadDataForGroup,
-  offlinePendingRef,
-  selectedGroupId,
   setNotice,
 }: UseBrowserConnectivityOptions) {
   const [isOnline, setIsOnline] = useState(() =>
@@ -65,11 +59,6 @@ export function useBrowserConnectivity({
   useEffect(() => {
     if (!browserMode) return
 
-    const handleOnline = () => {
-      setIsOnline(true)
-      setNotice(offlinePendingRef.current ? '网络已恢复，正在同步离线队列' : '网络已恢复，正在刷新数据')
-      void loadDataForGroup(selectedGroupId)
-    }
     const handleOffline = () => {
       setIsOnline(false)
       setNotice('网络已断开，已进入离线浏览模式')
@@ -83,18 +72,16 @@ export function useBrowserConnectivity({
       setNotice('已安装到桌面')
     }
 
-    window.addEventListener('online', handleOnline)
     window.addEventListener('offline', handleOffline)
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
     window.addEventListener('appinstalled', handleAppInstalled)
 
     return () => {
-      window.removeEventListener('online', handleOnline)
       window.removeEventListener('offline', handleOffline)
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
       window.removeEventListener('appinstalled', handleAppInstalled)
     }
-  }, [browserMode, loadDataForGroup, offlinePendingRef, selectedGroupId, setNotice])
+  }, [browserMode, setNotice])
 
   return useMemo(() => ({
     clearPwaPrompt,
@@ -111,7 +98,7 @@ export type UseOfflineEditQueueOptions = {
   isOnline: boolean
   selectedGroupId: number | null
   clearUploadProgress: () => void
-  loadDataForGroup: (groupId: number | null) => Promise<unknown>
+  loadDataForGroup: (groupId: number | null, requireExactGroup?: boolean, probeSignal?: AbortSignal) => Promise<boolean>
   setBusy: (busy: boolean) => void
   setIsOnline: (online: boolean) => void
   setNotice: (message: string) => void
@@ -196,20 +183,21 @@ export function useOfflineEditQueue({
   }, [browserMode, refresh])
 
   useEffect(() => {
-    if (!browserMode || isOnline || typeof navigator === 'undefined' || !navigator.onLine) return
-    let cancelled = false
+    if (!browserMode || !accessUnlocked || isOnline || typeof navigator === 'undefined') return
+    // online 只表示网络可用；统一由探测确认服务恢复后再放行队列。
+    const controller = new AbortController()
     let delay = 5_000
     let timer = 0
     let probing = false
     const probe = async () => {
-      if (probing || cancelled || document.hidden) return
+      if (probing || controller.signal.aborted || document.hidden || !navigator.onLine) return
       probing = true
-      const loaded = await loadDataForGroup(selectedGroupId).catch(() => false)
+      const loaded = await loadDataForGroup(selectedGroupId, false, controller.signal).catch(() => false)
       probing = false
-      if (cancelled) return
-      if (loaded !== false) {
+      if (controller.signal.aborted || !navigator.onLine) return
+      if (loaded) {
         setIsOnline(true)
-        setNotice('服务已恢复，正在同步离线队列')
+        setNotice('服务已恢复，数据已刷新')
         return
       }
       delay = Math.min(30_000, delay * 2)
@@ -219,14 +207,16 @@ export function useOfflineEditQueue({
       window.clearTimeout(timer)
       if (!document.hidden) void probe()
     }
-    if (!document.hidden) timer = window.setTimeout(() => void probe(), delay)
+    if (!document.hidden && navigator.onLine) timer = window.setTimeout(() => void probe(), delay)
+    window.addEventListener('online', resume)
     document.addEventListener('visibilitychange', resume)
     return () => {
       document.removeEventListener('visibilitychange', resume)
-      cancelled = true
+      window.removeEventListener('online', resume)
+      controller.abort()
       window.clearTimeout(timer)
     }
-  }, [browserMode, isOnline, loadDataForGroup, selectedGroupId, setIsOnline, setNotice])
+  }, [accessUnlocked, browserMode, isOnline, loadDataForGroup, selectedGroupId, setIsOnline, setNotice])
 
   const enqueueMutation = useCallback(async (
     payload: OfflineEditPayload,

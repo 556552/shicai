@@ -232,7 +232,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   line-height: var(--apple-leading-caption);
 }
 
-/* 正文完整显示，长语录随顶栏自然换行；元信息仍保持紧凑。 */
+/* 正文完整显示，长语录随顶栏自然换行。 */
 .quote-widget-body strong {
   overflow: visible;
   white-space: pre-wrap;
@@ -242,33 +242,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
   line-height: var(--apple-leading-ui);
 }
 
-.quote-widget-body .quote-widget-meta {
-  display: flex;
-  align-items: center;
-  gap: var(--apple-space-1-5);
-  margin-bottom: 0;
-  color: var(--apple-text-secondary);
-  font-size: var(--apple-type-caption);
-  line-height: var(--apple-leading-caption);
-}
-
-.quote-widget-meta small,
-.quote-widget-meta em {
-  min-width: 0;
-  overflow: hidden;
-  font-size: inherit;
-  font-style: normal;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.quote-widget-meta em::before {
-  content: '·';
-  margin-right: var(--apple-space-1-5);
-  color: var(--apple-text-tertiary);
-}
-
-.quote-widget-compact .quote-widget-meta,
 .quote-widget-compact .quote-widget-icon,
 .quote-widget-compact .quote-widget-copy {
   display: none;
@@ -1054,6 +1027,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .command-palette-search .native-search-field {
   width: 100%;
+  gap: 0;
+  border-radius: calc(var(--apple-radius-control) - var(--apple-space-0-5));
 }
 
 .command-palette-list {
@@ -1103,13 +1078,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
   gap: var(--apple-space-1);
 }
 
-.command-palette-copy > span {
-  min-width: 0;
-  display: flex;
-  align-items: baseline;
-  gap: var(--apple-space-2);
-}
-
 .command-palette-copy :is(strong, em, small) {
   min-width: 0;
   overflow: hidden;
@@ -1119,12 +1087,16 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .command-palette-copy strong {
   font-size: var(--apple-type-subheadline);
+  font-weight: var(--apple-weight-medium);
+  line-height: var(--apple-leading-caption);
 }
 
 .command-palette-copy :is(em, small) {
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption-2);
   font-style: normal;
+  font-weight: var(--apple-weight-regular);
+  line-height: var(--apple-leading-caption);
 }
 
 .command-palette-copy em {
@@ -1136,14 +1108,14 @@ html[data-desktop-platform='macos'] .app-toolbar {
   align-items: center;
   gap: var(--apple-space-1);
   font-family: ui-sans-serif, system-ui, -apple-system, "SF Pro Text", "PingFang SC", sans-serif;
+  min-width: var(--command-palette-shortcut-width);
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-caption);
+  line-height: var(--apple-leading-caption);
 }
 
 .command-palette-row > svg {
   color: var(--apple-text-tertiary);
-}
-
-.command-palette-empty {
-  min-height: 220px;
 }
 
 /* 与原命令列表共用已有首屏样式，不新增工具首次打开的样式请求。 */
@@ -1226,11 +1198,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
   line-height: var(--apple-leading-caption);
 }
 
-.command-palette-search .native-search-field {
-  gap: 0;
-  border-radius: calc(var(--apple-radius-control) - var(--apple-space-0-5));
-}
-
 .command-palette-search .native-field-icon {
   display: none;
 }
@@ -1286,23 +1253,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .command-palette-row.active .command-palette-icon {
   color: var(--apple-selected);
-}
-
-.command-palette-copy strong {
-  font-weight: var(--apple-weight-medium);
-  line-height: var(--apple-leading-caption);
-}
-
-.command-palette-copy :is(em, small) {
-  font-weight: var(--apple-weight-regular);
-  line-height: var(--apple-leading-caption);
-}
-
-.command-palette-shortcut {
-  min-width: var(--command-palette-shortcut-width);
-  color: var(--apple-text-secondary);
-  font-size: var(--apple-type-caption);
-  line-height: var(--apple-leading-caption);
 }
 
 .command-palette-row kbd {
@@ -3050,7 +3000,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
   grid-column: 1 / -1;
 }
 
-.workspace-module-memory .memory-onboarding,
 .workspace-module-history .history-onboarding {
   grid-column: 1 / -1;
   min-height: 460px;
@@ -3062,7 +3011,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
   background: transparent;
 }
 
-.workspace-module-memory .memory-onboarding .native-empty-state,
 .workspace-module-history .history-onboarding .native-empty-state {
   width: min(100%, 620px);
   min-height: 360px;

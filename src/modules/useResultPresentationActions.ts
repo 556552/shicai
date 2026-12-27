@@ -9,7 +9,6 @@ import {
 import {
   COMPACT_RESULT_PAGE_SIZE,
   MEDIA_RESULT_PAGE_SIZE,
-  errorMessage,
   historySourceName,
   type GenerationHistory,
   type HistoryResultDetail,
@@ -54,7 +53,6 @@ export type ResultPresentationActionsOptions = {
     setLastGeneratedItemIds: Dispatch<SetStateAction<Set<number>>>
     setLastGeneratedUniqueKeys: Dispatch<SetStateAction<Set<string>>>
     setMaterialDetailExpandedKeys: Dispatch<SetStateAction<Set<string>>>
-    setNotice: Dispatch<SetStateAction<string>>
   }
 }
 
@@ -94,12 +92,8 @@ export function useResultPresentationActions({ actions, state, setters }: Result
   async function openResultFullscreen() {
     // 先挂载 Suspense：慢网络下可显示并关闭加载窗，模块完成后不重新打开已关闭的窗口。
     setters.setIsResultFullscreen(true)
-    try {
-      await loadFullscreenPresentation()
-    } catch (error) {
-      setters.setIsResultFullscreen(false)
-      setters.setNotice(`全屏预览载入失败：${errorMessage(error)}`)
-    }
+    // 分包失败由弹窗提供重试和取消，预加载不能提前关闭弹窗。
+    await loadFullscreenPresentation().catch(() => undefined)
   }
 
   function clearResultMedia() {

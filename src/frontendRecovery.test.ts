@@ -12,7 +12,7 @@ const { runInNewContext } = await import(/* @vite-ignore */ nodeVmSpecifier) as 
 
 const workerSource = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8')
 
-function serviceWorker(cache: Record<string, unknown>, fetch = vi.fn(async () => new Response('new page'))) {
+function serviceWorker(cache: Record<string, unknown>, fetch = vi.fn(() => Promise.resolve(new Response('new page')))) {
   const events: Record<string, (event: unknown) => void> = {}
   const skipWaiting = vi.fn()
   const context = {
@@ -22,7 +22,7 @@ function serviceWorker(cache: Record<string, unknown>, fetch = vi.fn(async () =>
       addEventListener: (name: string, handler: (event: unknown) => void) => { events[name] = handler },
       skipWaiting,
     },
-    caches: { open: async () => cache, match: async () => undefined },
+    caches: { open: () => Promise.resolve(cache), match: () => Promise.resolve(undefined) },
     URL, Response, AbortController, setTimeout, clearTimeout, fetch,
   }
   runInNewContext(workerSource, context)
@@ -36,9 +36,9 @@ describe('browser recovery without optional storage', () => {
     { developmentMode: false, isDesktopRuntime: false },
   ])('keeps offline workers out of development and desktop runtimes: %j', async (runtime) => {
     const source = readFileSync(new URL('./main.tsx', import.meta.url), 'utf8')
-    const unregister = vi.fn(async () => true)
-    const update = vi.fn(async () => undefined)
-    const register = vi.fn(async () => ({ update }))
+    const unregister = vi.fn(() => Promise.resolve(true))
+    const update = vi.fn(() => Promise.resolve(undefined))
+    const register = vi.fn(() => Promise.resolve({ update }))
     const listeners: Array<() => void> = []
     const runtimeValues: Record<string, string> = {
       VITE_OFFLINE_SNAPSHOT_MAX_BYTES: '1024',
@@ -48,7 +48,7 @@ describe('browser recovery without optional storage', () => {
       ...runtime, URL, appBuildId: 'test', basePath: '/', offlineSnapshotLimit: '120',
       runtimeString: (name: string, fallback = '') => runtimeValues[name] ?? fallback,
       reportRuntimeError: vi.fn(),
-      navigator: { serviceWorker: { getRegistrations: async () => [{ unregister }], register } },
+      navigator: { serviceWorker: { getRegistrations: () => Promise.resolve([{ unregister }]), register } },
       window: { isSecureContext: true, location: { href: 'https://example.com/' }, addEventListener: (_: string, listener: () => void) => listeners.push(listener) },
     })
     listeners.forEach((listener) => listener())

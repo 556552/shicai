@@ -1,3 +1,4 @@
+import { loadDeferredModule } from '../ui/deferredModule'
 import { runUiAction, uiAction } from '../ui/asyncAction'
 import type { AppDataController } from './useAppDataController'
 import type { AppWorkspaceState } from './useAppWorkspaceState'
@@ -341,7 +342,7 @@ export function createAppWorkspaceViewProps({
         busy,
         triggerRef: refs.systemSettingsTrigger,
         onOpen: navigation.openSystemSettingsCommand,
-        onPreload: () => void loadSystemSettingsDialog(),
+        onPreload: () => void loadDeferredModule(() => loadSystemSettingsDialog()).catch(() => undefined),
       },
     },
     workspaceRef: inspector.refs.workspaceScrollRef,

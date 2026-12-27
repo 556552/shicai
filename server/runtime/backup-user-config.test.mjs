@@ -1,45 +1,13 @@
 import assert from 'node:assert/strict'
-import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
+import { openDatabase } from './backup-test-database.mjs'
 import { createAccessRepository } from '../domain/access.repository.mjs'
-import { createMysqlConnection } from '../db/connection.mjs'
-import { runSchemaMigrations } from '../db/migrations.mjs'
-import { SqliteConnection } from '../db/sqlite.mjs'
 import { createBackupData } from './backup-create.mjs'
 import { restoreBackupData } from './backup-restore.mjs'
 import { historyLikePattern } from './history-helpers.mjs'
-import { SCHEMA_MIGRATIONS } from './schema.mjs'
-
-// 设置 MYSQL_TEST_PORT 时在专用临时 MySQL 库验证相同用例，绝不连接产品数据集。
-async function openDatabase() {
-  if (!process.env.MYSQL_TEST_PORT) {
-    const conn = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
-    await runSchemaMigrations(conn, SCHEMA_MIGRATIONS)
-    return { conn, close: () => conn.end() }
-  }
-  const database = `shicai_fix_test_${process.pid}_${Date.now()}`
-  const config = { driver: 'mysql', host: '127.0.0.1', port: Number(process.env.MYSQL_TEST_PORT), user: 'root', password: '', database }
-  const admin = await createMysqlConnection(config, false)
-  let conn
-  try {
-    await admin.query(`CREATE DATABASE ${database} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`)
-    conn = await createMysqlConnection(config)
-    await runSchemaMigrations(conn, SCHEMA_MIGRATIONS)
-    return { conn, close: async () => {
-      await conn.end()
-      await admin.query(`DROP DATABASE ${database}`)
-      await admin.end()
-    } }
-  } catch (error) {
-    await conn?.end()
-    await admin.query(`DROP DATABASE IF EXISTS ${database}`)
-    await admin.end()
-    throw error
-  }
-}
 
 test('full backup preserves user configuration, archive metadata and remaps template group references', async () => {
-  const { conn, close } = await openDatabase()
+  const { conn, close } = await openDatabase(process.env.MYSQL_TEST_PORT)
   try {
     const timestamp = '2024-02-03 04:05:06'
     const [category] = await conn.execute('INSERT INTO material_categories (name, created_at, updated_at) VALUES (?, ?, ?)', ['分类', timestamp, timestamp])
@@ -99,7 +67,7 @@ test('full backup preserves user configuration, archive metadata and remaps temp
 })
 
 test('global import search finds later rows and text beyond the first-row preview without adding unrelated sessions', async () => {
-  const { conn, close } = await openDatabase()
+  const { conn, close } = await openDatabase(process.env.MYSQL_TEST_PORT)
   try {
     const [session] = await conn.execute('INSERT INTO import_sessions (session_key, status) VALUES (?, ?)', ['regression-search', 'completed'])
     await conn.execute('INSERT INTO import_items (session_id, client_item_id, status, title, text_content, text_preview) VALUES (?, ?, ?, ?, ?, ?)',

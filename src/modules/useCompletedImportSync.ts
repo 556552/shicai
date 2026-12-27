@@ -1,7 +1,7 @@
 import { useEffect, type Dispatch, type SetStateAction } from 'react'
 import type { BackendRequestOptions } from '../backend'
 import { IMPORT_SESSION_POLL_MS } from './appRuntimeConstants'
-import { materialQueryKey } from './appStateHelpers'
+import { defaultMaterialQueryKey, materialQueryKey } from './appStateHelpers'
 import {
   errorMessage,
   nextMaterialComposerDraft,
@@ -102,7 +102,9 @@ export function useCompletedImportSync({
           items: materials.items ?? current.items,
           materialPage: materials.materialPage ?? current.materialPage,
         }
-        if (browserMode) scheduleOfflineAppDataSnapshot(next)
+        if (browserMode && materials.items && materials.materialPage && materialQueryKey(materialQueryPayload) === defaultMaterialQueryKey(next.activeGroupId)) {
+          scheduleOfflineAppDataSnapshot(next)
+        }
         return next
       })
       if (materials.items && materials.materialPage) {

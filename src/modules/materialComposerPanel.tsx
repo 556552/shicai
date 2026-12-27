@@ -1,4 +1,5 @@
 import { Brain, ChevronDown, ChevronRight, FileText, FolderOpen, ImagePlus, ListPlus, Plus, Save, Trash2, Undo2, Upload, X } from 'lucide-react'
+import { useState } from 'react'
 import type { ClipboardEvent, KeyboardEvent, MouseEventHandler, RefObject } from 'react'
 import { BufferedTextArea, NativeButton, NativeCheckbox, NativeTextField } from '../ui/native'
 import { MaterialLinesInput } from './MaterialLinesInput'
@@ -108,8 +109,10 @@ export function MaterialComposerPanel({
   onUndoLastSave,
   onUpdateComplexDraftTitle,
 }: MaterialComposerPanelProps) {
+  // 内容层按库 ID 重新挂载。只在首次打开空库时自动展开，后续分页刷新保留用户选择。
+  const [initiallyOpen] = useState(!currentItemCount)
   return (
-    <details className="material-add-disclosure" open={!currentItemCount}>
+    <details className="material-add-disclosure" open={initiallyOpen}>
       <summary>
         <Plus size={17} />
         <span>添加素材</span>

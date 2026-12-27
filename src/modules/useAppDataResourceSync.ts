@@ -1,7 +1,7 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import { scheduleOfflineAppDataSnapshot } from './offlineDatabase'
 import { normalizeGenerationSourceScope, type GenerationSourceScope } from './generationSource'
-import { historyQueryKey, materialQueryKey } from './appStateHelpers'
+import { defaultMaterialQueryKey, historyQueryKey, materialQueryKey } from './appStateHelpers'
 import { LIBRARY_NOT_READY_NOTICE } from './readinessCopy'
 import {
   csvCell,
@@ -41,6 +41,7 @@ type ResourceSyncOptions = {
     bulkInputReloadGroup: MutableValue<number | null>
     bulkInputSnapshot: MutableValue<string>
     dataLoadRequest: MutableValue<number>
+    loadedMaterialQueryKey: MutableValue<string>
     setBulkInputGroup: (value: number | null) => void
     setBulkInputReloadGroup: (value: number | null) => void
     setBulkInputSnapshot: (value: string) => void
@@ -195,6 +196,9 @@ export function useAppDataResourceSync(options: ResourceSyncOptions) {
     const memoryPatch = fullDataStillCurrent && currentVersion('memory') ? response?.resources.memory : undefined
     const settingsPatch = fullDataStillCurrent && currentVersion('settings') ? response?.resources.settings : undefined
     if (materialsPatch || historyPatch || quotesPatch || tagsPatch || memoryPatch || settingsPatch || currentQuoteUsagePatches.length) {
+      const pageKey = materialsPatch?.items && materialsPatch.materialPage
+        ? materialQueryKey({ ...materialQueryPayload, groupId: materialsPatch.activeGroupId })
+        : refs.loadedMaterialQueryKey.current
       setters.setData((current) => {
         if (!current) return current
         let next = current
@@ -229,7 +233,7 @@ export function useAppDataResourceSync(options: ResourceSyncOptions) {
             }),
           }
         }
-        if (browserMode) scheduleOfflineAppDataSnapshot(next)
+        if (browserMode && pageKey === defaultMaterialQueryKey(next.activeGroupId)) scheduleOfflineAppDataSnapshot(next)
         return next
       })
     }

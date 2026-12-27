@@ -215,7 +215,8 @@ export function createAppMaterialsRoutePresenter({
         complexImageInputRef: composer.refs.complexImageInput,
         complexTextAreaRef: composer.refs.complexTextarea,
         complexTextSummary: formatTextStats(composer.state.complexText),
-        currentItemCount: currentItems.length,
+        // 分页加载中和筛选无结果时仍以目录总数判断空库。
+        currentItemCount: selectedGroup?.itemCount ?? materialTotalCount,
         lastSave: composer.lastSave,
         model: composer.state,
         selectedGroupId: runtime.selectedGroupId,

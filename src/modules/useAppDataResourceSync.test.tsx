@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AppData, AppDataResourceResponse } from './appSupport'
 import type { useAppResourceRefresh } from './useAppResourceRefresh'
+import { defaultMaterialQueryKey } from './appStateHelpers'
 import { useAppDataResourceSync } from './useAppDataResourceSync'
 
 type Refresh = Parameters<typeof useAppResourceRefresh>[0]['onResourceRefresh']
@@ -17,10 +18,10 @@ function deferred<T>() {
   const promise = new Promise<T>((done) => { resolve = done })
   return { promise, resolve }
 }
-function setup() {
+function setup(pageKey = defaultMaterialQueryKey(1)) {
   const reading = deferred<AppDataResourceResponse>()
   const request = { current: 1 }
-  let data = { quoteItems: [{ id: 7, clickCount: 1, lastClickedAt: null }] } as AppData
+  let data = { activeGroupId: 1, quoteItems: [{ id: 7, clickCount: 1, lastClickedAt: null }] } as AppData
   const setData = vi.fn((update: SetStateAction<AppData | null>) => {
     const next = typeof update === 'function' ? update(data) : update
     if (next) data = next
@@ -37,6 +38,7 @@ function setup() {
     refs: {
       bulkInputGroup: { current: 1 }, bulkInputReloadGroup: { current: null }, bulkInputSnapshot: { current: '' }, dataLoadRequest: request,
       setBulkInputGroup: noop, setBulkInputReloadGroup: noop, setBulkInputSnapshot: noop,
+      loadedMaterialQueryKey: { current: pageKey },
       setLoadedHistoryQueryKey: noop, setLoadedMaterialQueryKey: noop,
     },
     setters: {
@@ -79,6 +81,15 @@ describe('quote usage patch freshness', () => {
     probe.reading.resolve({ resources: {}, versions: {} })
     await pending
     expect(probe.setData).not.toHaveBeenCalled()
+    expect(harness.snapshot).not.toHaveBeenCalled()
+  })
+
+  it.each(['', 'filtered'])('keeps a pending or filtered page (%s) out of the default snapshot', async (pageKey) => {
+    const probe = setup(pageKey)
+    const pending = probe.refresh(probe.resources, () => true)
+    probe.reading.resolve({ resources: {}, versions: {} })
+    await pending
+    expect(probe.data().quoteItems[0].clickCount).toBe(5)
     expect(harness.snapshot).not.toHaveBeenCalled()
   })
 

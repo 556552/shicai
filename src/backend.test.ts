@@ -108,6 +108,26 @@ describe('backend helpers', () => {
 })
 
 
+it('keeps both IndexedDB and Worker fallback responses out of recovery probes', async () => {
+  vi.stubGlobal('window', {
+    clearTimeout, setTimeout, dispatchEvent: () => true, localStorage: memoryStorage(),
+    sessionStorage: memoryStorage(), location: { origin: 'https://app.example.test' },
+  })
+  vi.stubGlobal('navigator', { onLine: false, serviceWorker: { controller: {} } })
+  const read = vi.spyOn(offlineDatabase, 'readOfflineSnapshot').mockResolvedValue({ templates: [] })
+  const fetch = vi.fn().mockRejectedValueOnce(new TypeError('offline'))
+    .mockResolvedValueOnce(Response.json({ templates: [] }, { headers: { 'x-offline-cache': 'hit' } }))
+    .mockResolvedValueOnce(Response.json({ templates: [] }))
+  vi.stubGlobal('fetch', fetch)
+  const probe = () => callBackend('load_config_templates', {}, { networkOnly: true, maxAttempts: 1 })
+  try {
+    await expect(probe()).rejects.toThrow()
+    await expect(probe()).rejects.toThrow()
+    expect(read).not.toHaveBeenCalled()
+    await expect(probe()).resolves.toEqual({ templates: [] })
+  } finally { read.mockRestore() }
+})
+
 it('returns a successful online response without waiting for optional snapshot storage', async () => {
   vi.stubGlobal('window', {
     __RTS_ACCESS_TOKEN__: '', clearTimeout, setTimeout, dispatchEvent: () => true,

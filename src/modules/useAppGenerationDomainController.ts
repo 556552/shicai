@@ -159,7 +159,6 @@ export function useAppGenerationDomainController({
       setLastGeneratedItemIds: recent.setItemIds,
       setLastGeneratedUniqueKeys: recent.setUniqueKeys,
       setMaterialDetailExpandedKeys: workspace.material.detail.setMaterialDetailExpandedKeys,
-      setNotice: runtime.setNotice,
     },
   })
 

@@ -1,46 +1,14 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
-import { createMysqlConnection } from '../db/connection.mjs'
-import { runSchemaMigrations } from '../db/migrations.mjs'
-import { SqliteConnection } from '../db/sqlite.mjs'
+import { openDatabase } from './backup-test-database.mjs'
 import { assertBackupSourceBudget } from './backup-budget.mjs'
 import { restoreBackupData } from './backup-restore.mjs'
 import { insertMaterialSourceArtifact, normalizeSourceArtifact, parseSourceArtifactJson, restoreMaterialSourceArtifactBackups, sourceArtifactCanonicalText } from './source-artifacts.mjs'
-import { SCHEMA_MIGRATIONS } from './schema.mjs'
-
-// 设置 MYSQL_TEST_PORT 时在专用临时 MySQL 库验证相同用例，绝不连接产品数据集。
-async function openDatabase() {
-  if (!process.env.MYSQL_TEST_PORT) {
-    const conn = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
-    await runSchemaMigrations(conn, SCHEMA_MIGRATIONS)
-    return { conn, close: () => conn.end() }
-  }
-  const database = `shicai_backup_test_${process.pid}_${Date.now()}`
-  const config = { driver: 'mysql', host: '127.0.0.1', port: Number(process.env.MYSQL_TEST_PORT), user: 'root', password: '', database }
-  const admin = await createMysqlConnection(config, false)
-  let conn
-  try {
-    await admin.query(`CREATE DATABASE ${database} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`)
-    conn = await createMysqlConnection(config)
-    await runSchemaMigrations(conn, SCHEMA_MIGRATIONS)
-    return { conn, close: async () => {
-      await conn.end()
-      await admin.query(`DROP DATABASE ${database}`)
-      await admin.end()
-    } }
-  } catch (error) {
-    await conn?.end()
-    await admin.query(`DROP DATABASE IF EXISTS ${database}`)
-    await admin.end()
-    throw error
-  }
-}
 
 test('backup source budget rejects oversized reading annotations before collecting rows', async () => {
-  const { conn, close } = await openDatabase()
+  const { conn, close } = await openDatabase(process.env.MYSQL_TEST_PORT)
   try {
     const [group] = await conn.execute('INSERT INTO material_groups (name) VALUES (?)', ['预算验证'])
     const [item] = await conn.execute('INSERT INTO material_items (group_id, value) VALUES (?, ?)', [group.insertId, '正文'])
@@ -78,7 +46,7 @@ test('backup budget covers every source table read by backup collection', async 
 })
 
 test('plain material restore batches artifacts and field remapping without per-item read queries', async () => {
-  const { conn, close } = await openDatabase()
+  const { conn, close } = await openDatabase(process.env.MYSQL_TEST_PORT)
   try {
     const query = conn.query.bind(conn)
     let queries = 0
@@ -124,7 +92,7 @@ async function restoreSourceArtifactBefore(conn, itemId, sourceArtifacts, canoni
 
 test('batched source restore equals the previous implementation across revisions, assets and ZIP references', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-01-02T03:04:05Z') })
-  const { conn, close } = await openDatabase()
+  const { conn, close } = await openDatabase(process.env.MYSQL_TEST_PORT)
   try {
     const [group] = await conn.execute('INSERT INTO material_groups (name) VALUES (?)', ['差分验证'])
     const entries = []
@@ -165,7 +133,7 @@ test('batched source restore equals the previous implementation across revisions
 })
 
 test('batch field remapping preserves custom values, relation IDs and historical timestamps', async () => {
-  const { conn, close } = await openDatabase()
+  const { conn, close } = await openDatabase(process.env.MYSQL_TEST_PORT)
   try {
     const timestamp = '2020-01-02 03:04:05'
     const fields = [{ id: 'link', name: '关联', type: 'relation', relationGroupBackupId: 'other' },
@@ -191,7 +159,7 @@ test('batch field remapping preserves custom values, relation IDs and historical
 })
 
 test('restore batches reading annotations and learning attempts while preserving values and references', async () => {
-  const { conn, close } = await openDatabase()
+  const { conn, close } = await openDatabase(process.env.MYSQL_TEST_PORT)
   try {
     const query = conn.query.bind(conn)
     const writes = { annotations: 0, attempts: 0 }

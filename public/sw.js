@@ -362,6 +362,8 @@ async function writeApiSnapshot(request, command, response) {
   ])
   if (responseText === null) return
   const data = JSON.parse(responseText)
+  // 数据库异常的空响应仍为 HTTP 200，只向当前请求报告，保留已有数据。
+  if (command === 'load_app_data' && data?.status?.ok === false) return
   const payload = JSON.parse(payloadText || '{}')
   const record = { key: offlineSnapshotKey(request, command, payload), command, payload, data, savedAt: new Date().toISOString() }
   const byteSize = new TextEncoder().encode(JSON.stringify(record)).byteLength + 32
@@ -442,6 +444,7 @@ async function readApiSnapshot(request, command) {
         : null
     }
     await transactionDone(transaction)
+    if (command === 'load_app_data' && record?.data?.status?.ok === false) return null
     return record?.redirectKey || record?.data === undefined ? null : record
   } finally {
     db.close()

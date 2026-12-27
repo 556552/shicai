@@ -34,7 +34,7 @@ function pausedConnection(conn, pattern) {
 }
 
 for (const kind of ['items', 'files', 'imports']) {
-  test(`MySQL ${kind} write and restrictive mode change serialize on the same library lock`, { skip: !process.env.MYSQL_TEST_PORT }, async () => {
+  test(`MySQL ${kind} write and restrictive mode change serialize on the same library lock`, { skip: !process.env.MYSQL_TEST_PORT }, async (t) => {
     const config = { driver: 'mysql', host: process.env.MYSQL_TEST_HOST || '127.0.0.1', port: Number(process.env.MYSQL_TEST_PORT),
       user: process.env.MYSQL_TEST_USER || 'root', password: process.env.MYSQL_TEST_PASSWORD || '', database: `shicai_mode_${kind}_${process.pid}_${Date.now()}` }
     const admin = await createMysqlConnection(config, false)
@@ -54,6 +54,8 @@ for (const kind of ['items', 'files', 'imports']) {
       if (kind === 'items') write = () => createMaterialsRepository(context).add_items({ groupId: id, rawText: '并发素材', autoDeduplicate: false, requestId: 'mode-write-items' }, {})
       if (kind === 'imports') write = () => createImportsRepository(context).create_import_session({ targetGroupId: id, sessionKey: 'mode-write-imports', sourceType: 'text', totalCount: 1 })
       if (kind === 'files') {
+        // 锁测试只用单次写入，隔离预览轮询，防止用例结束后继续访问已关闭的连接。
+        t.mock.timers.enable({ apis: ['setInterval'] })
         const [file] = await writer.execute(`INSERT INTO library_files (group_id, file_name, relative_path, mime_type, file_size, content_hash, file_path, preview_kind, preview_status)
           VALUES (1, 'existing.bin', 'existing.bin', 'application/octet-stream', 1, 'test-hash', 'uploads/library-files/test/existing.bin', 'unsupported', 'ready')`)
         write = () => createLibraryFilesRepository(context).move_library_file({ id: Number(file.insertId), groupId: id }, {})

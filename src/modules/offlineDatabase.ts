@@ -1,3 +1,5 @@
+import { validateCommandPayload } from '../../shared/commandSchemas.mjs'
+
 const OFFLINE_DATABASE_NAME = 'random-token-studio-offline-v2'
 const OFFLINE_DATABASE_VERSION = 6
 const SNAPSHOT_STORE = 'snapshots'
@@ -93,13 +95,18 @@ export function offlineSnapshotKey(
   return `${scope}:${command}:${JSON.stringify(payload)}`
 }
 
+// 数据库不可用时服务仍会返回 HTTP 200 和空数据，不能用它替换上次可用的快照。
+function unavailableAppData(command: string, data: unknown) {
+  return command === 'load_app_data' && (data as { status?: { ok?: boolean } } | null)?.status?.ok === false
+}
+
 export async function cacheOfflineSnapshot<T>(
   command: string,
   payload: Record<string, unknown>,
   data: T,
   scope = offlineSnapshotScope(),
 ) {
-  if (!isOfflineSnapshotCommand(command) || !offlineDatabaseSupported()) return
+  if (!isOfflineSnapshotCommand(command) || !offlineDatabaseSupported() || unavailableAppData(command, data)) return
   const record = measuredSnapshot({ key: offlineSnapshotKey(command, payload, scope), command, payload, data, savedAt: new Date().toISOString() })
   if (!record) return
   const db = await openOfflineDatabase()
@@ -118,18 +125,42 @@ export async function readOfflineSnapshot<T>(
   const db = await openOfflineDatabase()
   const transaction = db.transaction(SNAPSHOT_STORE, 'readonly')
   const store = transaction.objectStore(SNAPSHOT_STORE)
-  let record = await requestResult<OfflineSnapshotRecord<T> | undefined>(
-    store.get(offlineSnapshotKey(command, payload)),
-  )
-  if (record?.redirectKey) {
-    record = await requestResult<OfflineSnapshotRecord<T> | undefined>(store.get(record.redirectKey))
+  const scope = offlineSnapshotScope()
+  const key = offlineSnapshotKey(command, payload, scope)
+  const read = async (key: string) => {
+    const get = (id: string) => requestResult<OfflineSnapshotRecord<T> | undefined>(store.get(id))
+    const record = await get(key)
+    if (!record?.redirectKey) return record
+    // 与 Worker 一致，只允许同会话、同命令的一跳引用。
+    if (typeof record.redirectKey === 'string' && record.redirectKey.startsWith(`${scope}:${command}:`)) {
+      return get(record.redirectKey)
+    }
   }
+  const candidates = [read(key)]
+  if (command === 'load_app_data') {
+    // 完整快照沿用旧的短键。只与默认请求比较，避免把筛选页或延迟加载结果当成完整库。
+    const groupId = payload.groupId ?? null
+    const standard = validateCommandPayload(command, { groupId, memorySummary: true })
+    if (key === offlineSnapshotKey(command, standard, scope)) {
+      candidates.push(read(offlineSnapshotKey(command, { groupId }, scope)))
+    }
+  }
+  const records = await Promise.all(candidates)
   await transactionDone(transaction)
-  return record?.data ?? null
+  if (scope !== offlineSnapshotScope()) return null
+  let latest: OfflineSnapshotRecord<T> | undefined
+  for (const record of records) {
+    if (record?.data == null || record.redirectKey || unavailableAppData(command, record.data)) continue
+    if (!latest || record.savedAt >= latest.savedAt) latest = record
+  }
+  return latest?.data ?? null
 }
 
 export async function cacheOfflineAppDataSnapshot(data: unknown) {
   if (!data || typeof data !== 'object' || !offlineDatabaseSupported()) return
+  if (unavailableAppData('load_app_data', data)) return
+  // 分批加载中的临时数据不能替换此前完整的离线副本。
+  if ('deferredResources' in data && Array.isArray(data.deferredResources) && data.deferredResources.length) return
   const activeGroupId = Number((data as { activeGroupId?: unknown }).activeGroupId)
   const scope = offlineSnapshotScope()
   const canonicalPayload = Number.isSafeInteger(activeGroupId) && activeGroupId > 0

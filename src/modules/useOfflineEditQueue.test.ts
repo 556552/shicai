@@ -51,17 +51,18 @@ const entry = (id: string): OfflineEditQueueEntry => ({
   status: 'pending', createdAt: '', updatedAt: '', attemptCount: 0,
   lastAttemptAt: null, errorMessage: null, serverRevision: null,
 })
-function QueueHarness() {
+function QueueHarness(isOnline = true) {
+  const setIsOnline = vi.fn()
   const setNotice = vi.fn()
   const setBusy = vi.fn()
   const clearUploadProgress = vi.fn()
   const loadDataForGroup = vi.fn().mockResolvedValue(true)
   const queue = useOfflineEditQueue({
-    browserMode: true, accessUnlocked: true, datasetReady: true, isOnline: true,
+    browserMode: true, accessUnlocked: true, datasetReady: true, isOnline,
     selectedGroupId: 1, clearUploadProgress, loadDataForGroup,
-    setBusy, setIsOnline: vi.fn(), setNotice,
+    setBusy, setIsOnline, setNotice,
   })
-  return { ...queue, setNotice, setBusy, clearUploadProgress, loadDataForGroup }
+  return { ...queue, setIsOnline, setNotice, setBusy, clearUploadProgress, loadDataForGroup }
 }
 
 beforeEach(() => {
@@ -87,6 +88,19 @@ afterEach(() => {
 })
 
 describe('offline queue synchronization admission', () => {
+  it('checks the service on reconnect and backs off until a live response arrives', async () => {
+    vi.stubGlobal('navigator', { onLine: true })
+    const queue = QueueHarness(false)
+    queue.loadDataForGroup.mockResolvedValueOnce(false)
+    window.dispatchEvent(new Event('online'))
+    await vi.advanceTimersByTimeAsync(9_999)
+    expect(queue.loadDataForGroup).toHaveBeenCalledExactlyOnceWith(1, false, expect.any(AbortSignal))
+    expect(queue.setIsOnline).not.toHaveBeenCalled()
+    expect(queue.setNotice).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(queue.setIsOnline).toHaveBeenCalledExactlyOnceWith(true)
+  })
+
   it('admits one sync before IndexedDB finishes and keeps entity revisions in order', async () => {
     const reading = deferred<OfflineEditQueueEntry[]>()
     harness.readQueue.mockReturnValue(reading.promise)
