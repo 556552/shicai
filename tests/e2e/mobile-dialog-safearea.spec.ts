@@ -49,6 +49,30 @@ for (const model of ['iPhone 15', 'iPhone 15 Pro']) {
   })
 }
 
+test('设置和命令面板旋转后仍避开顶部和两侧安全区', async ({ page }) => {
+  await page.evaluate(() => document.documentElement.style.setProperty('--apple-safe-area-top', '59px'))
+  await page.locator('[data-mobile-tab-value="more"]').click()
+  await page.locator('.mobile-more-sheet').getByRole('button', { name: /^设置/ }).click()
+  const close = page.getByRole('button', { name: '关闭系统设置', exact: true })
+  await expect(close).toBeVisible()
+  await expect.poll(() => close.evaluate(el => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(59)
+  await page.setViewportSize({ width: 852, height: 393 })
+  await page.evaluate(() => {
+    const style = document.documentElement.style
+    style.setProperty('--apple-safe-area-top', '0px')
+    for (const side of ['left', 'right']) style.setProperty('--apple-safe-area-' + side, '59px')
+  })
+  const inside = (el: Element) => {
+    const box = el.getBoundingClientRect()
+    return box.left >= 59 && box.right <= innerWidth - 59
+  }
+  await expect.poll(() => close.evaluate(inside)).toBe(true)
+  await close.click()
+  await expect(close).toBeHidden()
+  await page.keyboard.press('ControlOrMeta+k')
+  await expect.poll(() => page.getByRole('searchbox', { name: '搜索命令', exact: true }).evaluate(inside)).toBe(true)
+})
+
 test('mobile lazy dialog fits above navigation while its tool is loading', async ({ page }) => {
   // 暂挂懒模块请求，直接观察用户实际看到的 Suspense 占位；开发与生产分包均适用。
   let release = () => {}
@@ -94,6 +118,23 @@ test('mobile confirmation keeps close and footer controls outside safe areas', a
   })).toBe(true)
   await confirmation.getByRole('button', { name: '取消', exact: true }).click()
   await expect(confirmation).toBeHidden()
+})
+
+test('短横屏放大文字后生成范围的目录、素材和确认操作均可触达', async ({ page }) => {
+  await page.setViewportSize({ width: 667, height: 375 })
+  await page.locator('[data-mobile-tab-value="generator"]').click()
+  const source = page.getByRole('dialog', { name: '选择生成范围', exact: true })
+  await expect(source).toBeVisible()
+  await page.evaluate(() => { document.documentElement.style.fontSize = '24px' })
+  // 逐项验证滚动后的实际命中区域，避免只检查元素存在而漏掉被固定页脚遮挡的卡片。
+  for (const control of [
+    source.getByRole('radio', { name: '素材库', exact: true }),
+    source.locator('.generator-source-group').first(),
+    source.getByRole('button', { name: '应用范围', exact: true }),
+  ]) {
+    await control.click({ trial: true })
+    await expect(control).toBeInViewport()
+  }
 })
 
 test('mobile nested creation keeps its compact layout and consumes safe areas once', async ({ page }) => {

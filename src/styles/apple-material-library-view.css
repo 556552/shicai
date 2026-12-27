@@ -95,6 +95,7 @@
 
 .material-library-card-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
   gap: var(--apple-space-2);

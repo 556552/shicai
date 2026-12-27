@@ -104,12 +104,12 @@
 }
 
 /* 带图标或忙碌状态的按钮也允许完整换行，文字放大后不能省略操作后半句。 */
-.native-button-label {
+.native-button-label,
+.native-segmented-option span {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.native-segmented-option span,
 .native-sidebar-row-main span {
   min-width: 0;
   overflow: hidden;
@@ -496,7 +496,8 @@ kbd,
   align-items: center;
   gap: var(--apple-space-0-5);
   padding: var(--apple-segment-padding) var(--apple-space-1);
-  overflow: hidden;
+  /* 仅裁切滑块，不创建会把分段栏最小高度归零的滚动容器。 */
+  overflow: clip;
   border: 0;
   border-radius: var(--apple-radius-control);
   background: var(--apple-surface-secondary);

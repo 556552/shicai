@@ -147,9 +147,11 @@
   .memory-recall-prompt .memory-confidence-panel { width: 100%; }
   .memory-study-panel .memory-rating { min-height: 44px; }
   .memory-dialog-footer { gap: var(--apple-space-1); }
+  /* 窄屏卡片编辑保留底部操作；短屏及长标题的复习窗口允许整窗滚动。 */
+  .memory-dialog-panel:not(.memory-card-manager-dialog) { overflow: auto; }
+  .memory-dialog-panel:not(.memory-card-manager-dialog) > .memory-dialog-body { flex: none; overflow: visible; }
 }
-/* 窄矮屏整窗滚动，长标题不挤正文。 */
-@media (max-width: 600px), (max-height: 520px) {
+@media (max-height: 520px) {
   .memory-dialog-panel.memory-dialog-panel { overflow: auto; }
   .memory-dialog-panel > .memory-dialog-body { flex: none; overflow: visible; }
 }

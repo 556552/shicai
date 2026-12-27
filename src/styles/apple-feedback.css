@@ -36,6 +36,8 @@
 
 :is(.feedback-center-sheet, .feedback-archive-choice-sheet) > .native-sheet-body {
   display: grid;
+  /* 长表单由正文滚动，分段栏和各内容区按自然高度排布。 */
+  grid-auto-rows: max-content;
   align-content: start;
   gap: var(--apple-space-5);
   padding: var(--apple-space-5) var(--apple-space-6);
@@ -367,14 +369,10 @@
 
 .feedback-center-tabs {
   width: 100%;
-  min-height: max(var(--apple-segment-height), calc(var(--apple-control-height) + var(--apple-segment-padding) * 2));
-  overflow-x: auto;
-  overscroll-behavior-inline: contain;
-  scrollbar-width: none;
 }
 
-.feedback-center-tabs::-webkit-scrollbar {
-  display: none;
+.feedback-center-tabs .native-segmented-option {
+  flex: 1 1 auto;
 }
 
 .feedback-training-view,
@@ -1425,12 +1423,6 @@
 
   .feedback-center-section > header > small {
     text-align: left;
-  }
-
-  /* 五个入口按文字自然分配宽度；窄屏不因固定72px把「更多」裁到视口外。 */
-  .feedback-center-tabs .native-segmented-option {
-    min-width: max-content;
-    padding-inline: var(--apple-space-1-5);
   }
 
   .feedback-training-steps {

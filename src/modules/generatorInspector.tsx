@@ -633,6 +633,7 @@ export function GeneratorSourcePicker({
             className="generator-source-group"
             group={group}
             locationLabel={materialGroupCategoryPath(group, categoryIndex, groupById)}
+            showLocation
             active={scope?.kind === 'group' && scope.groupId === group.id}
             nameSuffix={pinnedGroupSet.has(group.id) ? <> <Pin size={12} aria-label="已置顶" /></> : undefined}
             role={multiSelect ? 'checkbox' : 'radio'}

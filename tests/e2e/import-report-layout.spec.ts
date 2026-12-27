@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { build } from 'esbuild'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 let fixtureScript = ''
 let fixtureStyles = ''
@@ -36,14 +36,20 @@ test.beforeAll(async () => {
     .map(path => readFile(path, 'utf8')))).join('\n').replaceAll('../assets/', '/src/assets/')
 })
 
+async function loadImportFixture(page: Page) {
+  await page.addStyleTag({ content: fixtureStyles })
+  await page.addScriptTag({ type: 'module', content: fixtureScript })
+  // 内联模块异步执行，等报告和任务入口都注册好再切换数据。
+  await page.waitForFunction(() => 'renderReport' in window && 'renderTasks' in window)
+}
+
 for (const [width, rootFontSize] of [[1280, 16], [390, 16], [320, 32], [390, 32]] as const) for (const theme of rootFontSize === 32 ? ['light'] as const : ['light', 'dark'] as const) {
   test(`import report keeps long content readable and virtual rows stable at ${width}px in ${theme} with ${rootFontSize}px root type`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 })
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
     await page.route('**/__import_report__', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="zh-CN"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div></body></html>' }))
     await page.goto('/__import_report__')
-    await page.addStyleTag({ content: fixtureStyles })
-    await page.addScriptTag({ type: 'module', content: fixtureScript })
+    await loadImportFixture(page)
     await page.evaluate(size => { document.documentElement.style.fontSize = `${size}px` }, rootFontSize)
     await expect(page.locator('html')).toHaveCSS('font-size', `${rootFontSize}px`)
     const report = page.getByRole('dialog', { name: '导入报告', exact: true })
@@ -111,8 +117,7 @@ test('少量导入报告和任务按内容收紧窗口', async ({ page }, info) 
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.route('**/__import_report__', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="zh-CN"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div></body></html>' }))
   await page.goto('/__import_report__')
-  await page.addStyleTag({ content: fixtureStyles })
-  await page.addScriptTag({ type: 'module', content: fixtureScript })
+  await loadImportFixture(page)
   await page.evaluate(() => (window as unknown as { renderReport: (count: number) => void }).renderReport(1))
   const report = page.getByRole('dialog', { name: '导入报告', exact: true })
   const list = report.locator('.import-report-list')
@@ -137,8 +142,7 @@ test('import task controls remain separate and reachable with large type and lon
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.route('**/__import_report__', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="zh-CN"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div></body></html>' }))
   await page.goto('/__import_report__')
-  await page.addStyleTag({ content: fixtureStyles })
-  await page.addScriptTag({ type: 'module', content: fixtureScript })
+  await loadImportFixture(page)
   await page.evaluate(() => (window as unknown as { renderTasks: () => void }).renderTasks())
   const dialog = page.getByRole('dialog', { name: '导入任务', exact: true })
   for (const [width, size, theme] of [[1280, 16, 'light'], [390, 16, 'dark'], [320, 32, 'dark'], [390, 32, 'light']] as const) {
@@ -175,8 +179,7 @@ test('import task controls remain separate and reachable with large type and lon
 test('短横屏报告空态及非虚拟明细保留内容高度', async ({ page }, info) => {
   await page.route('**/__import_report__', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="zh-CN"><body><div id="root"></div></body></html>' }))
   await page.goto('/__import_report__')
-  await page.addStyleTag({ content: fixtureStyles })
-  await page.addScriptTag({ type: 'module', content: fixtureScript })
+  await loadImportFixture(page)
   for (const [width, height, fontSize] of [[667, 375, 16], [844, 390, 32]]) {
     await page.setViewportSize({ width, height })
     await page.evaluate(size => { document.documentElement.style.fontSize = `${size}px` }, fontSize)
@@ -211,8 +214,7 @@ test('短横屏报告空态及非虚拟明细保留内容高度', async ({ page 
 test('短横屏长导入队列的末项操作不被吸顶工具栏遮挡', async ({ page }, info) => {
   await page.route('**/__import_report__', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="zh-CN"><body><div id="root"></div></body></html>' }))
   await page.goto('/__import_report__')
-  await page.addStyleTag({ content: fixtureStyles })
-  await page.addScriptTag({ type: 'module', content: fixtureScript })
+  await loadImportFixture(page)
   await page.evaluate(() => (window as unknown as { renderTasks: (count: number) => void }).renderTasks(30))
   for (const [width, height, fontSize] of [[667, 375, 16], [844, 390, 32]]) {
     await page.setViewportSize({ width, height })

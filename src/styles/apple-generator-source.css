@@ -64,14 +64,14 @@
 .generator-source-dialog { width: min(840px, 100%); height: min(720px, calc(100dvh - 32px)); }
 .generator-source-dialog > .native-dialog-header { padding: var(--apple-space-3); }
 .generator-source-dialog .native-dialog-title { font-size: var(--apple-type-title-2); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-section); }
-.generator-source-dialog > .native-dialog-body { padding: var(--apple-space-3); display: flex; overflow: hidden; }
+.generator-source-dialog > .native-dialog-body { padding: var(--apple-space-3); display: flex; }
 /* 搜索和确认固定在列表外；分类与素材各自滚动，不把应用按钮推到长列表底部。 */
 .generator-source-content { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: var(--apple-space-2); }
 .generator-source-content > :not(.generator-source-browser) { flex-shrink: 0; }
 .generator-source-mode .native-segmented { width: 100%; }
-.generator-source-mode .native-segmented-option { flex: 1; }
-.generator-source-browser { min-height: 0; flex: 1; display: grid; overflow: hidden; }
-/* 范围选择卡只显示名称和统计，按目录可用宽度排列。 */
+/* 短屏或大字号时正文可滚动，给分类和目录各留出操作空间。 */
+.generator-source-browser { min-height: calc(4 * var(--apple-touch-height)); flex: 1; display: grid; overflow: hidden; }
+/* 范围选择卡按目录可用宽度排列。 */
 .generator-source-groups[data-view="grid"] {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.5rem), 1fr));
   align-items: start;
@@ -97,7 +97,7 @@
 .generator-source-summary strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 @media (max-width: 780px) {
   .generator-source-picker, .generator-source-trigger { width: 100%; max-width: none; }
-  .generator-source-browser.material-library-browser { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, min(180px, 36%)) minmax(var(--source-list-min, min-content), 1fr); }
+  .generator-source-browser.material-library-browser { min-height: calc(5 * var(--apple-touch-height) + var(--apple-space-5)); grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, min(180px, 36%)) minmax(var(--source-list-min, min-content), 1fr); }
   .generator-source-browser .material-category-sidebar { border-right: 0; border-bottom: 1px solid var(--apple-separator); padding-inline-end: 0; }
   .generator-source-search { min-height: var(--apple-touch-height); }
   /* 先为目录保留可操作的一行及卡片留白，再让分类栏使用剩余高度。 */
@@ -260,7 +260,6 @@
 .generator-page .generation-settings-level strong, .generator-core-rules > strong { font-size: var(--apple-type-section); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-form); }
 .generator-page .generation-settings-level small { font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
 /* 保留默认分段尺寸，轨道随文字缩放和触控按钮自然增高，避免裁切。 */
-.generator-page .native-segmented { gap: var(--apple-space-0-5); padding: var(--apple-segment-padding) var(--apple-space-1); }
 .generator-page .native-segmented-option { height: auto; min-height: max(var(--apple-control-height), calc(var(--apple-segment-height) - var(--apple-segment-padding) * 2)); }
 .generator-page .generation-display-settings { padding: 0; gap: var(--apple-space-3); border: 0; background: transparent; }
 .generator-page .generation-display-settings .result-display-mode label, .generator-page .preset-panel.compact > label, .generator-core-rules > label:not(.native-toggle) { display: grid; gap: var(--apple-space-1); }

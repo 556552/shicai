@@ -332,7 +332,7 @@
     align-items: center;
     justify-content: flex-end;
     width: 100%;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
   }
 
   .generator-workspace-page .result-actions .native-action-button {
@@ -549,6 +549,8 @@
 
   .ambient-workbench.mobile-view-memory .memory-review-row {
     grid-template-columns: minmax(0, 1fr);
+    /* 单列卡片叠放预览、备注和操作，离屏占位随字号缩放，实测后沿用实际高度。 */
+    contain-intrinsic-block-size: auto 34rem;
   }
 
   .ambient-workbench.mobile-view-memory .memory-review-preview {
@@ -575,9 +577,14 @@
     min-height: var(--apple-touch-height);
   }
 
-  .system-settings-drawer {
+  body .system-settings-drawer {
     width: 100%;
     height: 100%;
+    border-radius: 0;
+  }
+
+  body :is(.system-settings-drawer:not(.native-dialog), .result-fullscreen, .background-library-backdrop) {
+    padding: var(--apple-safe-area-top) var(--apple-safe-area-right) 0 var(--apple-safe-area-left);
   }
 
   .system-settings-header {
@@ -1150,7 +1157,7 @@
 
   .mobile-more-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8.5rem, 40%)), 1fr));
     gap: var(--apple-space-2);
   }
 
@@ -1171,15 +1178,13 @@
 
   .mobile-more-grid strong,
   .mobile-more-grid small {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 
   .mobile-more-grid small {
     color: var(--apple-text-secondary);
     font-size: var(--apple-type-caption-2);
-    white-space: normal;
   }
 
   .result-fullscreen-panel {
@@ -1494,7 +1499,6 @@
   }
 
   .material-library-dialog-body {
-    margin-inline: var(--apple-safe-area-left) var(--apple-safe-area-right);
     overflow-y: auto;
   }
 
@@ -1818,13 +1822,20 @@
   /* 全屏弹层的背景延伸到屏幕边缘，重要内容只在头部消费一次系统安全区。
      NativeDialog 的完整结构选择器保证具体业务 padding 简写不会盖掉安全区。 */
   body :where(:not([data-dialog-layout='compact'])) > .native-dialog-header,
-  body :is(.material-detail-header, .document-import-header, .import-report-header, .material-editor-header, .quote-manager-header, .memory-study-header, .material-library-dialog-header),
+  body :is(.material-detail-header, .document-import-header, .import-report-header, .material-editor-header, .quote-manager-header, .memory-dialog-header, .material-library-dialog-header),
   body .native-dialog-overlay > .native-dialog:where(:not([data-dialog-layout='compact'])) > .native-dialog-header,
   body .native-sheet:not(.mobile-more-sheet):not(.topbar-more-sheet) > .native-sheet-header {
     padding-top: calc(var(--apple-space-2) + var(--apple-safe-area-top));
     padding-right: calc(var(--apple-space-3) + var(--apple-safe-area-right));
     padding-left: calc(var(--apple-space-3) + var(--apple-safe-area-left));
     background: var(--apple-toolbar);
+  }
+
+  /* 正文沿用各自的内边距，横屏两侧另留安全区。紧凑弹窗已由外层避让。 */
+  body .native-dialog:not([data-dialog-layout='compact']) > .native-dialog-body,
+  body :is(.material-library-dialog-body, .quote-manager-body, .material-detail-workspace, .document-import-content, .material-editor-body, .memory-dialog-body),
+  body .native-sheet:not(.mobile-more-sheet):not(.topbar-more-sheet) > .native-sheet-body {
+    margin-inline: var(--apple-safe-area-left) var(--apple-safe-area-right);
   }
 
   body .document-import-header > .native-icon-action {
@@ -1838,7 +1849,7 @@
 
   /* 全屏确认框的业务 padding 简写也须保留底部手势区；留底栏弹窗沿用自身占位。 */
   body :where(:not([data-dialog-layout='compact'])) > .native-dialog-footer,
-  body :is(.document-import-footer, .material-editor-footer, .memory-rating-bar),
+  body :is(.document-import-footer, .material-editor-footer, .memory-rating-bar, .memory-dialog-footer),
   body .native-dialog-overlay:not([data-leave-workspace-chrome]) > .native-dialog:where(:not([data-dialog-layout='compact'])) > .native-dialog-footer,
   body .native-sheet:not(.mobile-more-sheet):not(.topbar-more-sheet) > .native-sheet-footer {
     padding-right: calc(var(--apple-space-3) + var(--apple-safe-area-right));
@@ -1882,7 +1893,7 @@
   body .mobile-more-sheet,
   body .topbar-more-sheet {
     width: min(820px, 100vw);
-    max-width: 100vw;
+    max-width: calc(100vw - var(--apple-safe-area-left) - var(--apple-safe-area-right));
     height: auto;
     min-height: 0;
     max-height: calc(100dvh - var(--apple-safe-area-top) - 8px);

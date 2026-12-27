@@ -64,17 +64,19 @@ for (const width of [320, 390]) for (const theme of ['light', 'dark'] as const) 
       await page.evaluate((value) => { document.documentElement.dataset.theme = value }, theme)
       const radios = tabs.getByRole('radio')
       await expect(radios).toHaveCount(5)
-      const bounds = await tabs.boundingBox()
-      const geometry = await radios.evaluateAll((buttons) => buttons.map((button) => {
-        const box = button.getBoundingClientRect()
-        const label = button.querySelector('span')!
-        return { left: box.left, right: box.right, height: box.height, labelWidth: label.clientWidth, labelScroll: label.scrollWidth }
-      }))
-      for (const item of geometry) {
-        expect(item.left).toBeGreaterThanOrEqual(bounds!.x)
-        expect(item.right).toBeLessThanOrEqual(bounds!.x + bounds!.width)
-        expect(item.height).toBeGreaterThanOrEqual(44)
-        expect(item.labelScroll).toBeLessThanOrEqual(item.labelWidth + 1)
+      // 只检查按钮高度会漏掉外层轨道被压扁、标签实际不可见的情况。
+      for (const fontSize of [32, 16]) {
+        await page.evaluate(size => { document.documentElement.style.fontSize = `${size}px` }, fontSize)
+        await expect.poll(() => tabs.evaluate(track => {
+          const bounds = track.getBoundingClientRect()
+          return Array.from(track.querySelectorAll('[role="radio"]')).every(button => {
+            const box = button.getBoundingClientRect()
+            const label = button.querySelector('span')!
+            return box.left >= bounds.left && box.right <= bounds.right && box.height >= 44
+              && box.top >= bounds.top && box.bottom <= bounds.bottom
+              && label.scrollWidth <= label.clientWidth + 1 && label.scrollHeight <= label.clientHeight + 1
+          })
+        })).toBe(true)
       }
       await radios.first().focus()
       await page.keyboard.press('End')
