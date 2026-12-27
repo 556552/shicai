@@ -119,41 +119,6 @@ function normalizeFontLoading(): Plugin {
   }
 }
 
-function shareRetryChunks(): Plugin {
-  return {
-    name: 'share-retry-chunks',
-    apply: 'build',
-    // 重试仍用不同的模块 URL，绕开浏览器缓存的首次加载失败；仅复用完全相同的产物。
-    augmentChunkHash(chunk) {
-      if (chunk.dynamicImports.length) return 'share-retry-chunks-v1'
-    },
-    generateBundle: {
-      order: 'post',
-      handler(options, bundle) {
-        if (options.sourcemap) return
-        const chunks = Object.values(bundle).filter((output) => output.type === 'chunk')
-        const byId = new Map(chunks.map((chunk) => [chunk.facadeModuleId, chunk]))
-        for (const retry of chunks) {
-          if (!retry.facadeModuleId?.endsWith('?retry')) continue
-          const original = byId.get(retry.facadeModuleId.slice(0, -'?retry'.length))
-          if (!original || original.code !== retry.code || original.fileName === retry.fileName) continue
-          const file = retry.fileName.split('/').pop()!
-          const target = original.fileName.split('/').pop()!
-          if (retry.fileName.slice(0, -file.length) !== original.fileName.slice(0, -target.length)) continue
-          // 同步替换动态导入和 Vite 预载映射。路径或引用方式不符合预期时保留独立文件。
-          const owners = chunks.filter((chunk) => chunk.code.includes(file))
-          if (!owners.length || owners.some((chunk) => !chunk.dynamicImports.includes(retry.fileName) || chunk.imports.includes(retry.fileName))) continue
-          for (const owner of owners) {
-            owner.code = owner.code.replaceAll(file, target + '?retry')
-            owner.dynamicImports = owner.dynamicImports.map((id) => id === retry.fileName ? original.fileName : id)
-          }
-          delete bundle[retry.fileName]
-        }
-      },
-    },
-  }
-}
-
 function minifyPublicServiceWorker(): Plugin {
   let outDir = ''
   let shellAssets: string[] = []
@@ -236,5 +201,5 @@ export default defineConfig(({ mode, isPreview }) => ({
     // 三个 Worker 本来就以 { type: 'module' } 创建，产物换成 ES 不改变调用方式。
     format: 'es',
   },
-  plugins: [react(), normalizeFontLoading(), copyPdfJsAssets(), emitBuildIdentity(), shareRetryChunks(), minifyPublicServiceWorker(), precompressStaticAssets()],
+  plugins: [react(), normalizeFontLoading(), copyPdfJsAssets(), emitBuildIdentity(), minifyPublicServiceWorker(), precompressStaticAssets()],
 }))
