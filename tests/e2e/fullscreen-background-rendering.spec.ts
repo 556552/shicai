@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { openMaterialLibraryAction } from './material-library-actions'
 import { revealFullscreenControls } from './fullscreen-controls'
 import { mockFeedbackApp } from './feedback-fixture'
 import { dismissGenerationNavigationScope } from './generation-navigation-scope'
@@ -538,7 +539,7 @@ async function openBackgroundWorkspace(page: Page) {
     const desktopMaterials = page.locator('[data-workspace-module="materials"]')
     if (await desktopMaterials.isVisible()) await desktopMaterials.click()
     else await page.locator('.mobile-nav').getByRole('button', { name: '素材' }).click()
-    await page.locator('.material-library-header-actions').getByRole('button', { name: /背景库/ }).click()
+    await openMaterialLibraryAction(page, '背景库')
   }
   await expect(backgroundPage).toBeVisible()
 }

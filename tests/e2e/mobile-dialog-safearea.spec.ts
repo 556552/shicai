@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { devices, expect, test } from '@playwright/test'
 import { mockFeedbackApp } from './feedback-fixture'
 
 test.beforeEach(async ({ context, page }) => {
@@ -10,6 +10,44 @@ test.beforeEach(async ({ context, page }) => {
   await expect(page.locator('.app-shell.app-ready')).toBeVisible()
   await expect(page.locator('.mobile-nav')).toBeVisible()
 })
+
+// 浏览器工具栏和主屏幕模式的可用高度不同，旋转时沿用同一页面验证重排。
+for (const model of ['iPhone 15', 'iPhone 15 Pro']) {
+  test(`${model} 工作区铺满视口，导航与主操作避开安全区`, async ({ page }, info) => {
+    const { screen, viewport } = devices[model]
+    for (const [name, size, top, side, bottom] of [
+      ['browser', viewport, 0, 0, 0],
+      ['portrait', screen!, 59, 0, 34],
+      ['landscape', { width: screen!.height, height: screen!.width }, 0, 59, 21],
+      ['short', devices[model + ' landscape'].viewport, 0, 0, 0],
+    ] as const) {
+      await page.setViewportSize(size)
+      await page.evaluate(({ top, side, bottom }) => {
+        const style = document.documentElement.style
+        for (const [edge, pixels] of Object.entries({ top, left: side, right: side, bottom })) {
+          style.setProperty('--apple-safe-area-' + edge, pixels + 'px')
+        }
+      }, { top, side, bottom })
+      await expect(page.getByTestId('generation-submit')).toBeInViewport({ ratio: 1 })
+      await expect.poll(() => page.evaluate(({ top, side, bottom }) => {
+        const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
+        const shell = box('.app-shell')
+        const nav = box('.mobile-nav')
+        const inside = (rect: DOMRect) => rect.left >= side && rect.right <= innerWidth - side
+        const tabs = Array.from(document.querySelectorAll('.mobile-nav-item'), tab => tab.getBoundingClientRect())
+        return {
+          shell: shell.left === 0 && shell.top === 0 && shell.width === innerWidth && shell.height === innerHeight,
+          nav: nav.left === 0 && nav.right === innerWidth && nav.bottom === innerHeight,
+          tabs: tabs.every(tab => inside(tab) && tab.height >= 44 && tab.bottom <= innerHeight - bottom),
+          header: box('.entry-brand').top >= top && inside(box('.entry-brand')) && inside(box('.topbar-actions')),
+          form: inside(box('.generator-home-settings')) && box('.generate-button').bottom <= nav.top,
+          overflow: document.documentElement.scrollWidth > innerWidth,
+        }
+      }, { top, side, bottom }), name).toEqual({ shell: true, nav: true, tabs: true, header: true, form: true, overflow: false })
+      await page.screenshot({ path: info.outputPath(name + '.png'), animations: 'disabled' })
+    }
+  })
+}
 
 test('mobile lazy dialog fits above navigation while its tool is loading', async ({ page }) => {
   // 暂挂懒模块请求，直接观察用户实际看到的 Suspense 占位；开发与生产分包均适用。

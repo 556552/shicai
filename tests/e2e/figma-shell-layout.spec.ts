@@ -114,9 +114,14 @@ test('shell labels and material actions stay readable at doubled text size', asy
   await organize.click()
   await expect(organize).toHaveAttribute('aria-pressed', 'true')
   await page.mouse.move(0, 0)
-  const selectedFill = await organize.evaluate(element => getComputedStyle(element).backgroundColor)
+  // 等选中态过渡结束再对照悬停色，避免比较到两帧不同的中间色。
+  const organizeFill = () => organize.evaluate(async element => {
+    await Promise.all(element.getAnimations().map(animation => animation.finished))
+    return getComputedStyle(element).backgroundColor
+  })
+  const selectedFill = await organizeFill()
   await organize.hover()
-  expect(await organize.evaluate(element => getComputedStyle(element).backgroundColor)).toBe(selectedFill)
+  expect(await organizeFill()).toBe(selectedFill)
   await organize.click()
   await page.evaluate(async () => { document.documentElement.style.fontSize = '32px'; await document.fonts.ready })
   for (const width of [1440, 390, 320]) {

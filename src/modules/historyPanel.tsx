@@ -232,11 +232,11 @@ export function HistoryPanel({
 
   return (
     <div className="tab-page history-page workspace-module-page history-workspace-page">
-      {isFirstRun ? <h1 className="history-empty-title">生成历史</h1> : <WorkspacePageOverview
+      <WorkspacePageOverview
         module="history"
-        eyebrow="活动记录"
+        eyebrow={isFirstRun ? undefined : '活动记录'}
         title="生成历史"
-        description={`${totalCount ?? histories.length} 条记录 · 可回放规则、复制或导出结果`}
+        description={isFirstRun ? undefined : `${totalCount ?? histories.length} 条记录 · 可回放规则、复制或导出结果`}
         actions={isFirstRun ? null : (
           <div className="button-row">
             <NativeButton
@@ -257,7 +257,7 @@ export function HistoryPanel({
             </NativeButton>
           </div>
         )}
-      />}
+      />
       {isFirstRun ? (
         <section className="history-onboarding" aria-label="开始使用生成历史">
           <NativeEmptyState

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { openMaterialLibraryAction } from './material-library-actions'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { resolvedCssLength } from './css-length'
@@ -2304,7 +2305,7 @@ test.describe('native visual acceptance', () => {
     await page.keyboard.press('Escape')
     await expect(importTasksSheet).toBeHidden()
 
-    await page.locator('.material-library-header-actions').getByRole('button', { name: /背景库/ }).click()
+    await openMaterialLibraryAction(page, '背景库')
     const personalizationPanel = page.locator('.system-settings-overlay .background-workspace-page')
     await expect(personalizationPanel).toBeVisible()
     const personalizationIssues = await page.evaluate(() => {
@@ -2325,6 +2326,7 @@ test.describe('native visual acceptance', () => {
     await openApp(page)
     await openWorkspaceModule(page, 'materials')
     const toolbar = page.getByRole('group', { name: '素材库管理操作', exact: true })
+    await expect(toolbar).toBeVisible()
     const desktop = await toolbar.locator('button').evaluateAll((buttons) => buttons.map((button) => {
       const box = button.getBoundingClientRect()
       return { top: box.top, height: box.height }
@@ -2338,7 +2340,8 @@ test.describe('native visual acceptance', () => {
     const navigation = await page.locator('.mobile-nav').boundingBox()
     expect(card!.y + 44).toBeLessThan(navigation!.y)
     expect((await toolbar.boundingBox())!.height).toBeLessThan(64)
-    // 横向工具栏的末端入口仍可滚动到达，并能打开原有任务面板。
+    // 常用操作直接可达，避免自动滚动掩盖横向溢出。
+    expect(await toolbar.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
     await toolbar.locator('[data-import-tasks-trigger]').click()
     await expect(page.locator('.import-tasks-sheet')).toBeVisible()
     await page.keyboard.press('Escape')
@@ -2865,7 +2868,7 @@ test.describe('native visual acceptance', () => {
     // 中文注释：CSS 早就写好了退场关键帧，但 JS 从未切换 closing，弹层是瞬间消失的；这里守住接线。
     expect(await page.evaluate(() => (window as unknown as { __exitAnimation: { sheet: boolean, overlay: boolean } }).__exitAnimation)).toEqual({ sheet: true, overlay: true })
 
-    await page.locator('.material-library-header-actions').getByRole('button', { name: /背景库/ }).click()
+    await openMaterialLibraryAction(page, '背景库')
     const settingsOverlay = page.locator('.system-settings-overlay')
     await expect(settingsOverlay).toBeVisible()
     const backgroundTrigger = settingsOverlay.locator('.background-workspace-page').getByRole('button', { name: /管理背景库/ }).first()

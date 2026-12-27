@@ -2,7 +2,7 @@ import { ArrowRight, Command } from 'lucide-react'
 import { NativeAssetIcon } from '../ui/NativeAssetIcon'
 import commandEmptyAsset from '../assets/states/command-empty.svg'
 import commandQueryAsset from '../assets/states/command-query.svg'
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { DialogPortal, NativeButton, NativeDialog, NativeEmptyState, NativeSearchField } from '../ui/native'
 import type { CommandPaletteItem } from './commandPalette'
 import { useMobileTabBarLayout } from './useAppEnvironment'
@@ -58,7 +58,8 @@ export function CommandPaletteDialog({ commands, onClose, onSearch }: CommandPal
     return [searchCommand, ...filtered.filter(command => command.id !== 'global-search-focus')].slice(0, COMMAND_RESULT_LIMIT)
   }, [commands, onSearch, query, trimmedQuery])
 
-  useEffect(() => {
+  // 重试会替换加载弹窗，在首次绘制前接管键盘，避免快速按下的 Escape 落到原入口。
+  useLayoutEffect(() => {
     inputRef.current?.focus({ preventScroll: true })
   }, [])
 

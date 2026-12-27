@@ -1,4 +1,5 @@
 import { mockFeedbackApp } from './feedback-fixture'
+import { openMaterialLibraryAction } from './material-library-actions'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { dismissGenerationNavigationScope, selectLibraryGenerationNavigationScope } from './generation-navigation-scope'
@@ -341,6 +342,8 @@ async function expectMobileContentFits(page: Page, selector: string) {
 for (const viewport of [
   { width: 320, height: 568 },
   { width: 390, height: 844 },
+  { width: 393, height: 852, inset: [59, 0, 34] },
+  { width: 852, height: 393, inset: [0, 59, 21] },
   { width: 667, height: 375 },
   { width: 844, height: 390 },
   { width: 768, height: 1024 },
@@ -350,6 +353,10 @@ for (const viewport of [
   test(`mobile viewport ${viewport.width}x${viewport.height} keeps workspaces and material actions reachable`, async ({ page }, testInfo) => {
     test.skip(!testInfo.project.use.isMobile, 'touch viewport regression')
     await page.setViewportSize(viewport)
+    if (viewport.inset) {
+      const [top, side, bottom] = viewport.inset
+      await page.addStyleTag({ content: `:root { --apple-safe-area-top: ${top}px; --apple-safe-area-bottom: ${bottom}px; --apple-safe-area-left: ${side}px; --apple-safe-area-right: ${side}px; }` })
+    }
     const openModule = async (module: string) => {
       if (await page.locator('.mobile-nav').isVisible()) {
         const primary = page.locator(`[data-mobile-tab-value="${module}"]`)
@@ -367,8 +374,25 @@ for (const viewport of [
     }
     for (const module of ['generator', 'materials', 'memory', 'history', 'exam', 'bazi']) {
       await openModule(module)
+      // 切换模块时旧页标题可能仍在，等目标内容挂载后再量尺寸与截图。
+      const selector = pages.find(entry => entry.id === module)?.selector ?? `.${module}-page`
+      await expect(page.locator(selector).locator('h1')).toBeVisible()
       await expect(page.locator('.workspace h1:visible')).toHaveCount(1)
-      if (module === 'generator') await expect(page.locator('.generator-quick-controls')).toBeVisible()
+      if (module === 'generator') {
+        await expect(page.locator('.generator-quick-controls')).toBeVisible()
+        if (viewport.height <= 568) {
+          // 先检查首屏位置，避免 click 自动滚动掩盖底部导航遮挡。
+          const generate = page.locator('.generator-home-settings .generate-button')
+          await expect(generate).toBeInViewport({ ratio: 1 })
+          const bottom = await generate.evaluate(button => button.getBoundingClientRect().bottom)
+          expect(bottom).toBeLessThanOrEqual(await page.locator('.mobile-nav').evaluate(nav => nav.getBoundingClientRect().top))
+        }
+      }
+      if (module === 'materials' && await page.locator('.mobile-nav').isVisible()) {
+        const toolbar = page.locator('.material-library-header-actions')
+        await expect(toolbar.getByRole('button', { name: '更多素材库操作' })).toBeVisible()
+        expect(await toolbar.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
+      }
       await expectMobileContentFits(page, '.app-shell')
       await page.screenshot({ path: testInfo.outputPath(`${module}.png`), animations: 'disabled' })
     }
@@ -382,7 +406,14 @@ for (const viewport of [
     await composer.locator('summary').click()
     await expect(composer).toHaveJSProperty('open', true)
     await dialog.getByRole('textbox', { name: '按行添加素材，每行一条' }).fill('移动端操作验证')
-    await dialog.getByRole('button', { name: '保存素材', exact: true }).click({ trial: true })
+    const save = dialog.getByRole('button', { name: '保存素材', exact: true })
+    await save.click({ trial: true })
+    if (viewport.inset) {
+      const side = viewport.inset[1]
+      const bounds = await save.evaluate(button => button.getBoundingClientRect().toJSON())
+      expect(bounds.left).toBeGreaterThanOrEqual(side)
+      expect(bounds.right).toBeLessThanOrEqual(viewport.width - side)
+    }
     await expectMobileContentFits(page, '.material-library-dialog')
     if (viewport.width <= 780) {
       const row = dialog.locator('.material-row').first()
@@ -677,6 +708,25 @@ for (const pageCase of pages) {
       if (testInfo.project.use.isMobile) {
         // 高度限制属于可滚动的分类列表；标题和独立触控操作不挤占列表的点击区域。
         const categoryList = page.locator('.material-category-list')
+        const more = page.getByRole('button', { name: '更多素材库操作' })
+        await more.press('Enter')
+        const menu = page.getByRole('menu', { name: '更多素材库操作' })
+        await expect(menu.getByRole('menuitem')).toHaveText(['已归档', '关系图谱', '背景库'])
+        await expect(menu.getByRole('menuitem', { name: '背景库', exact: true })).toBeVisible()
+        await page.keyboard.press('Escape')
+        await expect(menu).toBeHidden()
+        await expect(more).toBeFocused()
+        await more.click()
+        await expect(menu).toBeVisible()
+        await more.click()
+        await expect(menu).toBeHidden()
+        await categoryEntry.click()
+        const toggle = page.locator('.material-category-heading').getByRole('button', { name: '大类', exact: true })
+        await toggle.click()
+        await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+        await expect(categoryList).toBeHidden()
+        await toggle.click()
+        await expect(categoryEntry).toHaveAttribute('aria-current', 'page')
         const listGeometry = await categoryList.evaluate((element) => ({ height: element.getBoundingClientRect().height, limit: Number.parseFloat(getComputedStyle(element).maxHeight) }))
         expect(listGeometry.limit).toBe(176)
         expect(listGeometry.height).toBeLessThanOrEqual(listGeometry.limit)
@@ -743,7 +793,7 @@ test('secondary surfaces keep native semantics and WCAG 2.2 AA', async ({ page }
   await page.keyboard.press('Escape')
   await expect(page.locator('.import-tasks-sheet')).toBeHidden()
 
-  await page.locator('.material-library-page').getByRole('button', { name: /背景库/ }).click()
+  await openMaterialLibraryAction(page, '背景库')
   await expect(page.locator('.system-settings-overlay .background-workspace-page')).toBeVisible()
   await auditAccessibility('backgrounds-personalization')
   await page.keyboard.press('Escape')

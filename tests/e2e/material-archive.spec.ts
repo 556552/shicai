@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { openMaterialLibraryAction } from './material-library-actions'
 import { openCategories } from './material-category-fixture'
 
 test('archived libraries can be found and restored from the library workspace', async ({ page }) => {
@@ -13,7 +14,7 @@ test('archived libraries can be found and restored from the library workspace', 
     state.data.groups.push({ ...state.data.groups[0], id: 90, name: '已归档课程', contentMode: 'modules' })
     await route.fulfill({ json: { message: '素材库已取消归档', data: state.data } })
   })
-  await page.getByRole('button', { name: '已归档', exact: true }).click()
+  await openMaterialLibraryAction(page, '已归档')
   const dialog = page.getByRole('dialog', { name: '已归档素材库', exact: true })
   await expect(dialog).toBeVisible()
   await expect(dialog.getByText('已归档课程', { exact: true })).toBeVisible()
@@ -46,7 +47,7 @@ test('archive search and pages keep restoring parents separate from independentl
     else rows.splice(rows.findIndex((group) => group.id === payload.id), 1)
     await route.fulfill({ json: { message: '已恢复', data: state.data } })
   })
-  await page.getByRole('button', { name: '已归档', exact: true }).click()
+  await openMaterialLibraryAction(page, '已归档')
   const dialog = page.getByRole('dialog', { name: '已归档素材库', exact: true })
   await expect(dialog.getByRole('alert')).toContainText('暂时无法加载归档')
   failLoading = false

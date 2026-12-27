@@ -71,6 +71,7 @@ for (const repeated of [false, true]) {
       await expect(dialog).toBeHidden()
       await opener.click()
       await expect(dialog).toBeVisible()
+      await expect(dialog.getByLabel('搜索命令')).toBeFocused()
     }
     expect(requests.size).toBe(2)
   })

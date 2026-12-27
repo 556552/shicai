@@ -179,6 +179,13 @@
   flex-direction: column;
 }
 
+/* 核心工作区标题与图标同行，给空态和列表保留正文空间。 */
+:is(.workspace-page-header-generator, .workspace-page-header-materials, .workspace-page-header-history, .workspace-page-header-memory) > .workspace-page-identity {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--apple-space-2);
+}
+
 .workspace-page-header-copy {
   min-width: 0;
   display: grid;

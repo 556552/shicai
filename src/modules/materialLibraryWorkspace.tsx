@@ -1,4 +1,4 @@
-import { Archive, ArrowDown, ArrowUp, Check, FolderInput, ImagePlus, Layers, MoreHorizontal, Network, Pencil, Pin, PinOff, Plus, Sparkles, Trash2, Upload, X } from 'lucide-react'
+import { Archive, ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, FolderInput, ImagePlus, Layers, MoreHorizontal, Network, Pencil, Pin, PinOff, Plus, Sparkles, Trash2, Upload, X } from 'lucide-react'
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -30,6 +30,7 @@ import {
   NativeTextArea,
   NativeTextField,
 } from '../ui/native'
+import { useMobileTabBarLayout } from './useAppEnvironment'
 import { NativeContextMenu } from '../ui/NativeContextMenu'
 import { MaterialLibraryModeDialog } from './MaterialLibraryModeDialog'
 import { MaterialLibraryModeField } from './MaterialLibraryModeField'
@@ -164,6 +165,9 @@ export function MaterialLibraryWorkspace({
   const [newCategoryName, setNewCategoryName] = useState('')
   const [newCategoryParentId, setNewCategoryParentId] = useState<number | null>(null)
   const [creatingGroup, setCreatingGroup] = useState(false)
+  const compact = useMobileTabBarLayout()
+  const [categoriesCollapsed, setCategoriesCollapsed] = useState(false)
+  const [toolsMenu, setToolsMenu] = useState<{ x: number; y: number; trigger: HTMLButtonElement } | null>(null)
   const [creatingCategory, setCreatingCategory] = useState(false)
   const [categoryFilter, setCategoryFilter] = useState<MaterialCategoryFilter>('all')
   const [includeDescendants, setIncludeDescendants] = useState(true)
@@ -417,6 +421,7 @@ export function MaterialLibraryWorkspace({
     }
     if (defaultParentId === undefined) defaultParentId = selectedCategory?.parentId ?? null
     setNewCategoryParentId(parentId === undefined ? defaultParentId : parentId)
+    setCategoriesCollapsed(false)
     setCreatingCategory(true)
   }
 
@@ -572,6 +577,32 @@ export function MaterialLibraryWorkspace({
   }
 
   function renderOverview() {
+    // 同一组操作在宽屏平铺、手机收进菜单，权限与禁用条件保持一致。
+    function secondaryAction(run: () => void) {
+      if (!compact) return { className: 'native-action-button', onClick: run }
+      return {
+        role: 'menuitem',
+        onClick: () => {
+          // 在弹窗记录返回焦点前，先回到不会随菜单卸载的入口。
+          toolsMenu?.trigger.focus({ preventScroll: true })
+          setToolsMenu(null)
+          run()
+        },
+      }
+    }
+    const secondaryActions = <>
+      {onRestoreArchivedGroup ? <NativeButton {...secondaryAction(() => setArchiveOpen(true))} disabled={!statusOk || busy}>
+        <Archive size={16} /><span>已归档</span>
+      </NativeButton> : null}
+      <NativeButton {...secondaryAction(() => setGraphWorkbenchOpen(true))}>
+        <Network size={16} /><span>关系图谱</span>
+      </NativeButton>
+      <NativeButton {...secondaryAction(onOpenBackgrounds)}>
+        <ImagePlus size={16} /><span title={`${backgroundAssetTotalCount} 个背景`}>背景库</span>
+      </NativeButton>
+    </>
+    const importLabel = runningImportCount ? `导入任务 · ${runningImportCount}` : '导入任务'
+    const organizeLabel = organizing ? '退出整理' : '整理素材库'
     return <>
       <WorkspacePageOverview
         module="materials"
@@ -590,36 +621,44 @@ export function MaterialLibraryWorkspace({
               <span>新建素材库</span>
             </NativeButton>
             <NativeButton className="native-action-button" type="button" aria-label="素材库与模块管理" disabled={!statusOk || busy} onClick={() => showHierarchy({ categoryFilter: effectiveCategoryFilter })}>
-              <Layers size={16} /><span>管理层级</span>
+              <Layers size={16} /><span>{compact ? '层级' : '管理层级'}</span>
             </NativeButton>
-            {onRestoreArchivedGroup ? <NativeButton className="native-action-button" type="button" disabled={!statusOk || busy} onClick={() => setArchiveOpen(true)}><Archive size={16} /><span>已归档</span></NativeButton> : null}
-            <NativeButton className="native-action-button" type="button" onClick={() => setGraphWorkbenchOpen(true)}>
-              <Network size={16} />
-              <span>关系图谱</span>
-            </NativeButton>
-            <NativeButton className="native-action-button" type="button" onClick={onOpenBackgrounds}>
-              <ImagePlus size={16} />
-              <span title={`${backgroundAssetTotalCount} 个背景`}>背景库</span>
-            </NativeButton>
+            {!compact && secondaryActions}
             <NativeButton
               className={runningImportCount ? 'native-action-button import-tasks-pill active' : 'native-action-button import-tasks-pill'}
               type="button"
+              aria-label={importLabel}
               data-import-tasks-trigger
               onClick={onOpenImportTasks}
             >
               <Upload size={16} />
-              <span>{runningImportCount ? `导入任务 · ${runningImportCount}` : '导入任务'}</span>
+              <span>{compact ? (runningImportCount ? `导入 ${runningImportCount}` : '导入') : importLabel}</span>
             </NativeButton>
             <NativeButton
               className={organizing ? 'native-action-button active' : 'native-action-button'}
               type="button"
+              aria-label={organizeLabel}
               aria-pressed={organizing}
               onClick={toggleOrganizing}
               disabled={!groups.length || busy}
             >
               <Layers size={16} />
-              <span>{organizing ? '退出整理' : '整理素材库'}</span>
+              <span>{compact ? (organizing ? '退出' : '整理') : organizeLabel}</span>
             </NativeButton>
+            {compact && <>
+              <NativeButton className="native-action-button" aria-label="更多素材库操作" aria-haspopup="menu" aria-expanded={Boolean(toolsMenu)}
+                onPointerDown={toolsMenu ? event => event.stopPropagation() : undefined}
+                onClick={(event) => {
+                  const trigger = event.currentTarget
+                  const rect = trigger.getBoundingClientRect()
+                  setToolsMenu(toolsMenu ? null : { x: rect.left, y: rect.bottom, trigger })
+                }}>
+                <span>更多</span>
+              </NativeButton>
+              <NativeContextMenu label="更多素材库操作" open={Boolean(toolsMenu)} x={toolsMenu?.x ?? 0} y={toolsMenu?.y ?? 0} onClose={() => setToolsMenu(null)}>
+                {secondaryActions}
+              </NativeContextMenu>
+            </>}
           </div>
         )}
       />
@@ -687,7 +726,11 @@ export function MaterialLibraryWorkspace({
       >
         <aside className="material-category-sidebar" aria-label="素材库大类">
           <div className="material-category-heading">
-            <strong>大类</strong>
+            {compact ? <NativeButton className="native-action-button" aria-expanded={!categoriesCollapsed}
+              onClick={() => setCategoriesCollapsed(!categoriesCollapsed)}>
+              {categoriesCollapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
+              <span>大类</span>
+            </NativeButton> : <strong>大类</strong>}
             <span>
               <small>{categories.length}</small>
               <NativeButton
@@ -751,7 +794,7 @@ export function MaterialLibraryWorkspace({
               </NativeButton>
             </div>
           ) : null}
-          <div className="material-category-list" onScroll={(event) => { navigationLayout.current.outlineScroll = event.currentTarget.scrollTop }}>
+          <div className="material-category-list" hidden={compact && categoriesCollapsed} onScroll={(event) => { navigationLayout.current.outlineScroll = event.currentTarget.scrollTop }}>
             <nav className="material-category-scope-list" aria-label="素材范围">
               <CategoryButton
                 active={filter === 'all'}

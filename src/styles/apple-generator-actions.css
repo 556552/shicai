@@ -36,10 +36,9 @@
 .result-action-feedback .native-dialog-body > strong { font-size: var(--apple-type-section); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-form); }
 .result-action-feedback .native-dialog-body > p { margin: 0; color: var(--apple-text-secondary); font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
 .result-action-feedback .native-dialog-body > button { width: 80px; }
-.history-page.history-workspace-page .history-empty-title { margin: 0; font-size: var(--apple-type-title-1); font-weight: var(--apple-weight-bold); line-height: var(--apple-leading-page-title); }
-.history-page.history-workspace-page .history-onboarding { min-height: 0; padding: 0; display: block; }
-.history-page.history-workspace-page .history-onboarding .native-empty-state { width: 100%; min-height: 200px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: var(--apple-space-2); padding: var(--apple-space-6); border-radius: var(--apple-radius-card); background: var(--apple-bg-elevated); text-align: left; }
-.history-onboarding .native-empty-state > .native-empty-state-icon { align-self: center; margin: 0; color: var(--apple-text-secondary); }
+.history-onboarding { grid-column: 1 / -1; }
+.history-page.history-workspace-page .history-onboarding .native-empty-state { width: 100%; min-height: 180px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: var(--apple-space-2); padding: var(--apple-space-6); border-radius: var(--apple-radius-card); background: var(--apple-bg-elevated); text-align: center; }
+.history-onboarding .native-empty-state > .native-empty-state-icon { margin: 0; color: var(--apple-selected); }
 .history-onboarding .native-empty-state > strong { font-size: var(--apple-type-section); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-form); }
 .history-onboarding .native-empty-state > p { width: 100%; max-width: none; margin: 0; font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }
 .history-onboarding .native-empty-state .native-action-button { min-width: 136px; }

@@ -106,12 +106,16 @@ describe('visual system contract', () => {
     expect(identitySource).toContain(': <><h1>{heading ?? workspaceRegistration(module).label}</h1>')
 
     expect(appGeneratorRouteSource).toContain('<GeneratorWorkspaceOverview')
-    expect(generatorSource).toContain('className="module-page-header generator-home-heading"')
+    expect(generatorSource).toContain('className="generator-home-heading"')
+    expect(generatorSource).toContain('module="generator"')
     expect(materialWorkspaceSource).toContain('module="materials"')
     expect(historySource).toContain('module="history"')
     expect(memoryWorkspaceSource).toContain('module="memory"')
     expect(examWorkspaceSource).toContain('module="exam"')
-    expect(generatorSource.match(/<h1>/g)).toHaveLength(1)
+    // 生成首页沿用公共页头提供的唯一 h1，不能再插入第二个标题。
+    expect(generatorSource.match(/<WorkspacePageHeader\b/g)).toHaveLength(1)
+    expect(generatorSource).toContain('title="随机生成"')
+    expect(generatorSource).not.toContain('<h1')
     expect(materialWorkspaceSource).toContain('<WorkspacePageOverview')
     expect(historySource).toContain('<WorkspacePageOverview')
     expect(memoryWorkspaceSource).toContain('<WorkspacePageOverview')

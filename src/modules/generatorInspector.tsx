@@ -5,6 +5,7 @@ import '../styles/apple-generator-source.css'
 import '../styles/apple-generator-home.css'
 import '../styles/apple-material-category-tree.css'
 import '../styles/apple-material-library-view.css'
+import { WorkspacePageHeader } from './workspaceIdentity'
 import { NativeAssetIcon } from '../ui/NativeAssetIcon'
 import { DeferredComponent } from '../ui/DeferredComponent'
 import closeAsset from '../assets/generator/close.svg'
@@ -130,18 +131,17 @@ export function GeneratorWorkspaceOverview({
   const [itemScopeOpen, setItemScopeOpen] = useState(false)
   return (
     <>
-      <header className="module-page-header generator-home-heading" data-workspace-page-title tabIndex={-1}>
-        <div>
-          <span className="eyebrow">生成工作台</span>
-          <h1>随机生成</h1>
-          <small>把积累的素材，变成下一次灵感。</small>
-        </div>
-        {onImportDocument ? (
+      <WorkspacePageHeader
+        module="generator"
+        className="generator-home-heading"
+        title="随机生成"
+        description="把积累的素材，变成下一次灵感。"
+        actions={onImportDocument ? (
           <NativeButton className="native-action-button generator-home-import" onClick={onImportDocument} disabled={!statusOk || busy}>
             导入资料
           </NativeButton>
         ) : null}
-      </header>
+      />
       {/* 常用设置复用领域面板；高级规则继续交给检查器，避免产生两份配置状态。 */}
       <GeneratorSettingsPanel disabled={disabled} busy={busy} onGenerate={onGenerate} onOpenRules={onOpenRules} source={<>
           <span className="generator-home-field-label">生成范围</span>

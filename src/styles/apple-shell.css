@@ -3000,24 +3000,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
   grid-column: 1 / -1;
 }
 
-.workspace-module-history .history-onboarding {
-  grid-column: 1 / -1;
-  min-height: 460px;
-  display: grid;
-  place-items: center;
-  padding: var(--apple-space-6);
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-.workspace-module-history .history-onboarding .native-empty-state {
-  width: min(100%, 620px);
-  min-height: 360px;
-  border: 0;
-  background: transparent;
-}
-
 .workspace-module-memory .memory-settings {
   grid-column: 1 / -1;
   display: grid;

@@ -27,6 +27,12 @@ test('Apple shell keeps tab labels below icons and tablet tools in their own row
     await page.screenshot({ path: testInfo.outputPath(`shell-${width}.png`) })
   }
 
+  // 短屏带语录时也应能直接点击生成，无需先向上滑动。
+  await page.setViewportSize({ width: 320, height: 568 })
+  await expect(page.locator('.topbar-entry-quote')).toBeVisible()
+  await expect(page.getByTestId('generation-submit')).toBeInViewport({ ratio: 1 })
+  await page.screenshot({ path: testInfo.outputPath('shell-short.png') })
+
   await page.setViewportSize({ width: 820, height: 1180 })
   await expect(page.locator('.topbar-entry')).toHaveCount(0)
   const contextBox = await page.locator('.topbar-context').boundingBox()
