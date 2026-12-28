@@ -397,9 +397,7 @@
   }
 
   .ambient-workbench .content-pane {
-    border: 0;
-    border-radius: 0;
-    background: transparent;
+    box-shadow: none;
   }
 
   .ambient-workbench.mobile-view-materials :is(.material-panel, .material-library-page, .material-library-grid) {
@@ -1677,6 +1675,11 @@
     overflow: visible;
   }
 
+  .workspace-module-materials .material-category-sidebar {
+    border-right: 0;
+    padding-inline-end: 0;
+  }
+
   .material-library-page .material-category-list {
     max-height: 176px;
     padding: 0 var(--apple-space-0-5) var(--apple-space-0-5) 0;
@@ -1699,7 +1702,9 @@
 }
 
 @media (max-width: 360px) {
-  .topbar-context .workspace-identity-icon { display: none; }
+  /* 极窄屏将标题放到首行并把右侧操作对齐到次行末尾，避免标题被挤成单字。 */
+  .topbar > .topbar-context { flex: 1 0 100%; }
+  .topbar-activity-rail { margin-left: auto; }
 }
 
 @media (max-width: 480px) {

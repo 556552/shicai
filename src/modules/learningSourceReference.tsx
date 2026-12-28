@@ -2,6 +2,7 @@ import { BookOpen, ChevronDown, ChevronUp } from 'lucide-react'
 import { useState } from 'react'
 import { DialogPortal, NativeButton, NativeDialog } from '../ui/native'
 import { useLearningBackend } from './backendHooks'
+import { errorMessage } from './appSupport'
 import type { LearningSourceReference as LearningSourceReferenceValue } from './learningTypes'
 
 export function LearningSourceReference({
@@ -34,7 +35,7 @@ export function LearningSourceReference({
       setVisible(true)
       onReveal()
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error))
+      setMessage(errorMessage(error))
     } finally {
       setLoading(false)
     }

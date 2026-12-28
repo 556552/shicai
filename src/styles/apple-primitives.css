@@ -971,7 +971,7 @@ kbd,
   }
 }
 
-.native-toast-host { position: fixed; right: var(--apple-space-4); bottom: var(--apple-space-4); z-index: var(--apple-z-toast); pointer-events: none; }
+.native-toast-host { position: fixed; right: var(--apple-space-4); bottom: max(var(--apple-space-4), calc(var(--mobile-nav-height, 0px) + var(--apple-safe-area-bottom, 0px))); z-index: var(--apple-z-toast); pointer-events: none; }
 .native-toast { display: flex; gap: var(--apple-space-2); pointer-events: auto; }
 .native-toast-body { min-width: 0; flex: 1 1 auto; }
 .native-tooltip { position: relative; display: inline-flex; }

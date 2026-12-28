@@ -231,7 +231,17 @@ export function MaterialLibraryWorkspace({
     () => new Map(categories.map((category) => [category.id, categoryIndex.path(category.id)])),
     [categories, categoryIndex],
   )
-  const libraryOutline = useMemo(() => materialLibraryOutlineIndex(groups, pinnedGroupIds, groupOrderIds, viewPreference.sort), [groups, pinnedGroupIds, groupOrderIds, viewPreference.sort])
+  const hiddenEmptyDefaultGroup = useMemo(() => {
+    if (organizing) return null
+    const candidate = orderedGroups.find((group) => group.name === '默认素材库' && (group.itemCount ?? 0) === 0)
+    if (!candidate || candidate.id === hierarchyContext?.libraryId || candidate.id === newGroupParentId) return null
+    return orderedGroups.some((group) => group.id !== candidate.id) ? candidate : null
+  }, [hierarchyContext?.libraryId, newGroupParentId, orderedGroups, organizing])
+  const outlineGroups = useMemo(
+    () => (hiddenEmptyDefaultGroup ? groups.filter((group) => group.id !== hiddenEmptyDefaultGroup.id) : groups),
+    [groups, hiddenEmptyDefaultGroup],
+  )
+  const libraryOutline = useMemo(() => materialLibraryOutlineIndex(outlineGroups, pinnedGroupIds, groupOrderIds, viewPreference.sort), [outlineGroups, pinnedGroupIds, groupOrderIds, viewPreference.sort])
   const newGroupParent = groups.find((group) => group.id === newGroupParentId)
   const missingGroupParent = newGroupParentId !== null && (!canContainMaterialGroups(newGroupParent) || !libraryOutline.hierarchy.isUsable(newGroupParentId))
   const groupCreationDisabled = busy || !statusOk || missingGroupParent
@@ -798,7 +808,7 @@ export function MaterialLibraryWorkspace({
             <nav className="material-category-scope-list" aria-label="素材范围">
               <CategoryButton
                 active={filter === 'all'}
-                count={orderedGroups.length}
+                count={orderedGroups.length - (hiddenEmptyDefaultGroup ? 1 : 0)}
                 label="全部素材库"
                 onClick={() => selectCategory('all')}
               />

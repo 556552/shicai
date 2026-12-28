@@ -26,6 +26,7 @@ import {
   NativeTextField,
 } from '../ui/native'
 import { useConfigTemplateBackend, useLearningBackend } from './backendHooks'
+import { errorMessage } from './appSupport'
 import type { ConfigTemplate } from './configTemplateTypes'
 import { LearningMethodEditor } from './learningMethodEditor'
 import {
@@ -479,7 +480,7 @@ export function LearningWorkspace({
     try {
       await action()
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error))
+      setMessage(errorMessage(error))
     } finally {
       setBusy(false)
     }

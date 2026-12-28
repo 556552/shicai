@@ -11,7 +11,7 @@ import moreAsset from '../assets/common/more-horizontal.svg'
 import { NativeTextField } from '../ui/NativeTextField'
 import { NativeSelectField } from '../ui/NativeSelectField'
 import { NativeMenu } from '../ui/NativeMenu'
-import { formatFileSize, randomId } from './appSupport'
+import { errorMessage, formatFileSize, randomId } from './appSupport'
 import { droppedLibraryFiles, emptyLibraryDirectoryArchive, libraryFileDirectories, pickLibraryDirectory } from './libraryFileDirectories'
 import { IMPORT_SESSION_POLL_MS } from './appRuntimeConstants'
 import '../styles/apple-library-files.css'
@@ -21,7 +21,7 @@ const FILE_PAGE_SIZE = 40
 type UploadEntry = { id: string; file: File; relativePath: string; directories?: string[]; parentFileId?: number; role?: 'resource' | 'snapshot'; progress: number; status: 'waiting' | 'uploading' | 'done' | 'failed'; error?: string }
 type BundleDraft = { files: File[]; mainPath: string; directories: string[] }
 const filePath = (file: File) => file.webkitRelativePath || file.name
-const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error)
+const messageOf = (error: unknown) => errorMessage(error)
 
 export type LibraryFilesPanelProps = {
   groupId: number

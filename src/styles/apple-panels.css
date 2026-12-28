@@ -18,14 +18,7 @@
   box-shadow: var(--apple-shadow);
 }
 
-.result-fullscreen-header,
 .document-import-header,
-.document-import-toolbar,
-.document-import-footer,
-.import-report-tools,
-.material-editor-header,
-.material-editor-footer,
-.quote-manager-header,
 .batch-tools,
 .group-create,
 .list-tools,
@@ -1485,8 +1478,8 @@
 
 .apple-desktop-widget{display:flex;flex-direction:column;justify-content:space-between;padding:var(--apple-space-3) var(--apple-space-3-5);border:0.5px solid var(--apple-separator);border-radius:var(--apple-radius-sheet);background:var(--apple-surface);box-shadow:var(--apple-shadow-card);transition:transform var(--apple-motion-fast) var(--apple-ease)}
 .apple-widget-small{width:160px;height:160px}
-.apple-widget-medium{width:340px;height:160px}
-.apple-widget-large{width:340px;height:340px}
+.apple-widget-medium{width:min(340px,100%);height:160px}
+.apple-widget-large{width:min(340px,100%);height:340px}
 .apple-widget-header{display:flex;align-items:center;justify-content:space-between;gap:var(--apple-space-2);font-size: var(--apple-type-caption);font-weight:var(--apple-weight-semibold);color:var(--apple-text-secondary)}
 .apple-widget-brand{display:flex;align-items:center;gap:var(--apple-space-1-5)}
 .apple-widget-sparkle{color:var(--apple-accent)}

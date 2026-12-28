@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { NativeButton, NativeCheckbox, NativeMenu, NativeTextArea, NativeTextField } from '../ui/native'
 import { BackendResponseError } from '../backend'
 import { useReliableRandomBackend } from './backendHooks'
+import { errorMessage } from './appSupport'
 import { parseReliableCandidates, parseReliableCapacities, parseReliableTargetKeys, reliableRequestStore,
   type ReliableDraw, type ReliableDrawSummary, type ReliableInput, type ReliableSession, type ReliableSessionSummary } from './reliableRandomClient'
 
-const message = (error: unknown) => error instanceof Error ? error.message : String(error)
+const message = (error: unknown) => errorMessage(error)
 const definitiveFailure = (error: unknown) => error instanceof BackendResponseError && ['RELIABLE_RANDOM_REJECTED', 'RELIABLE_RANDOM_CONFLICT'].includes(error.code)
 
 /** 会话配置冻结后只执行服务端事务；请求重试及历史重演各自保持独立身份。 */

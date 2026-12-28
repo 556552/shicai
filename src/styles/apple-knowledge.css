@@ -226,11 +226,13 @@
   background: var(--apple-surface);
 }
 
-:is(.knowledge-feature-card, .knowledge-category-card, .knowledge-entry-row):hover,
-.knowledge-directory-grid article:hover,
-.knowledge-source-grid > .native-button:hover,
-.knowledge-related-topics .native-button:hover {
-  background: var(--apple-control);
+@media (hover: hover) {
+  :is(.knowledge-feature-card, .knowledge-category-card, .knowledge-entry-row):hover,
+  .knowledge-directory-grid article:hover,
+  .knowledge-source-grid > .native-button:hover,
+  .knowledge-related-topics .native-button:hover {
+    background: var(--apple-control);
+  }
 }
 
 .knowledge-feature-card > span {

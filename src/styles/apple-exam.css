@@ -38,6 +38,7 @@
   margin: 0;
   padding: var(--apple-space-5) var(--apple-space-6) var(--apple-space-4);
   border: 0;
+  flex-flow: row wrap;
   align-items: center;
 }
 
@@ -107,11 +108,13 @@
   display: flex;
   align-items: center;
   gap: var(--apple-space-1-5);
-  padding-right: var(--apple-space-2);
+  padding-right: var(--apple-space-5);
   border-right: 1px solid var(--apple-divider);
   overflow-x: auto;
   scroll-padding-inline: var(--apple-space-4);
   scrollbar-width: thin;
+  /* 提示右侧仍有可横滑分类，避免文字在分隔线或视口边缘生硬切半。 */
+  mask-image: linear-gradient(90deg, black 93%, transparent);
 }
 
 .exam-category-strip > button {
@@ -131,8 +134,14 @@
   white-space: nowrap;
 }
 
-.exam-category-strip > button:hover {
-  background: var(--apple-control-hover);
+@media (hover: hover) {
+  .exam-category-strip > button:hover {
+    background: var(--apple-control-hover);
+  }
+
+  .exam-strategy-row:hover {
+    background: var(--apple-control);
+  }
 }
 
 .exam-category-strip > button.active {
@@ -261,6 +270,7 @@
 }
 
 .exam-strategy-row {
+  position: relative;
   width: 100%;
   min-height: 44px;
   display: grid;
@@ -276,14 +286,19 @@
   text-align: left;
 }
 
-.exam-strategy-row:hover {
-  background: var(--apple-control);
-}
-
 .exam-strategy-row.active {
   padding-block: var(--apple-space-2);
   background: var(--apple-selection-soft);
-  box-shadow: inset 2px 0 var(--apple-selected);
+}
+
+/* 使用内缩圆角指示条替代 inset box-shadow，避免在圆角边缘突刺出直角。 */
+.exam-strategy-row.active::before {
+  content: '';
+  position: absolute;
+  inset: var(--apple-space-1-5) auto var(--apple-space-1-5) 0;
+  width: 3px;
+  border-radius: var(--apple-radius-pill);
+  background: var(--apple-selected);
 }
 
 /* 常规内容44px、行间距5px；选中项多16px内边距，与虚拟偏移使用同一尺寸。 */
@@ -1245,7 +1260,6 @@
 @media (max-width: 700px) {
   /* 小屏压缩工具间距，文字放大时仍允许整组换行。 */
   .exam-page .workspace-page-header {
-    flex-flow: row wrap;
     gap: var(--apple-space-1);
     padding: var(--apple-space-1) var(--apple-space-2);
   }
