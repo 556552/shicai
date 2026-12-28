@@ -892,7 +892,7 @@ export function MaterialDetailDialog({
           </div>
 
         {findOpen && findAvailable ? (
-          <Suspense fallback={null}>
+          <Suspense fallback={<div className="display-find-bar" role="status">正在打开正文查找…</div>}>
             <FindInPageBar
               containerRef={findContainerRef}
               contentKey={`${outlineSourceKey}:${mode}:${textViewMode}`}

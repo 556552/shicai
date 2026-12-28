@@ -226,7 +226,7 @@ export function MaterialRowActions({
           <NativeButton type="button" disabled={pending} data-dialog-autofocus aria-label="编辑" onClick={() => run(onEdit)}><Pencil size={18} /><span>编辑</span></NativeButton>
           <NativeButton type="button" disabled={pending} aria-label={item.favorite ? '取消收藏' : '收藏'} onClick={() => run(onFavorite)}><Star size={18} /><span><strong>{item.favorite ? '取消收藏' : '收藏'}</strong>{item.favorite ? <small>已收藏</small> : null}</span></NativeButton>
           <NativeButton type="button" disabled={pending} aria-label={item.pinned ? '取消置顶' : '置顶'} onClick={() => run(onPin)}><Pin size={18} /><span>{item.pinned ? '取消置顶' : '置顶'}</span></NativeButton>
-          <NativeButton type="button" disabled={pending} aria-label="删除" onClick={() => run(onDelete)}><Trash2 size={18} /><span><strong>删除</strong><small>移入回收站</small></span></NativeButton>
+          <NativeButton className="native-button danger-text" type="button" disabled={pending} aria-label="删除" onClick={() => run(onDelete)}><Trash2 size={18} /><span><strong>删除</strong><small>移入回收站</small></span></NativeButton>
         </div>
       </NativePopover>
     </span>

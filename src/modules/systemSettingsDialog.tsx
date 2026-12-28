@@ -837,8 +837,9 @@ export function SystemSettingsDialog({
                 <div className="schema-box">
                   <Database size={18} />
                   <span>
-                    当前为手机浏览器模式。手机和电脑连接同一 Wi-Fi 后，使用当前地址访问：
-                    {browserAddress}
+                    {/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(browserAddress)
+                      ? `当前为本地浏览器访问（${browserAddress}）。手机和电脑连接同一 Wi-Fi 后，请使用电脑的局域网 IP 与端口访问。`
+                      : `当前为浏览器访问模式。手机和电脑连接同一 Wi-Fi 后，可使用此地址访问：${browserAddress}`}
                   </span>
                 </div>
               ) : null}

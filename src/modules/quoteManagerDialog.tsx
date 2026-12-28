@@ -494,7 +494,7 @@ export function QuoteManagerDialog({
                             title="删除语录库"
                             onClick={(event) => { event.stopPropagation(); onRequestDeleteGroup(group) }}
                             disabled={busy || groups.length <= 1}
-                          ><span>删</span></NativeButton>
+                          ><span>删除</span></NativeButton>
                         </>
                       )}
                     </div>
@@ -541,6 +541,7 @@ export function QuoteManagerDialog({
                         value={exportFormat}
                         onChange={(event) => setExportFormat(event.target.value as QuoteExportFormat)}
                         title="导出格式"
+                        aria-label="导出格式"
                         disabled={busy || !selectedGroup?.itemCount}
                       >
                         <option value="text">TXT 仅内容</option>
@@ -569,6 +570,7 @@ export function QuoteManagerDialog({
                   value={quoteStatusFilter}
                   onChange={(event) => onStatusFilterChange(event.target.value as QuoteStatusFilter)}
                   title="语录状态"
+                  aria-label="语录状态"
                 >
                   <option value="all">全部状态</option><option value="enabled">仅启用</option><option value="disabled">仅停用</option><option value="pinned">仅置顶</option>
                 </NativeMenu>
@@ -577,6 +579,7 @@ export function QuoteManagerDialog({
                   value={quoteTagFilter}
                   onChange={(event) => onTagFilterChange(event.target.value)}
                   title="语录标签"
+                  aria-label="语录标签"
                 >
                   <option value="">全部标签</option>
                   {quoteTagOptions.map((tag) => <option value={tag} key={tag}>#{tag}</option>)}
@@ -586,6 +589,7 @@ export function QuoteManagerDialog({
                   value={quoteSortMode}
                   onChange={(event) => onSortModeChange(event.target.value as QuoteSortMode)}
                   title="语录排序"
+                  aria-label="语录排序"
                 >
                   <option value="created_desc">最近添加</option><option value="updated_desc">最近更新</option><option value="weight_desc">权重高到低</option><option value="weight_asc">权重低到高</option><option value="pinned_first">固定优先</option>
                 </NativeMenu>

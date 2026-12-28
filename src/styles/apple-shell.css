@@ -730,6 +730,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .global-search-diagnostics :is(strong, small) {
   font: inherit;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .global-search-diagnostics .global-search-diagnostic-reason {
@@ -4413,7 +4415,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .system-settings-drawer .system-settings-section-menu { font-size: var(--apple-type-title-2); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-section); }
 /* 只有窄屏显示标题菜单，桌面标题由当前分区派生；两者共用同一份状态。 */
 .system-settings-title .native-menu-field { display: none; max-width: 100%; }
-.system-settings-title .system-settings-section-menu { width: auto; max-width: 100%; height: var(--apple-touch-height); min-height: var(--apple-touch-height); padding: 0 var(--apple-space-8) 0 0; border: 0; background: transparent; }
+.system-settings-title .system-settings-section-menu { width: 100%; max-width: 100%; height: var(--apple-touch-height); min-height: var(--apple-touch-height); padding: 0 var(--apple-space-8) 0 0; border: 0; background: transparent; }
 /* 关闭入口沿用桌面密度；触屏与放大字号使用公共控件下限，避免透明热区相互覆盖。 */
 .system-settings-drawer .system-settings-header > .native-icon-action,
 .system-settings-loading-drawer .native-dialog-header > .native-icon-button { flex: 0 0 var(--apple-icon-control-height); height: var(--apple-icon-control-height); border: 0; background: transparent; box-shadow: none; }
@@ -4535,7 +4537,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .deferred-dialog-loading.generator-core-dialog { width: min(720px, 100%); height: min(420px, calc(100dvh - 32px)); border: 0; border-radius: var(--apple-radius-dialog); }
-.deferred-dialog-loading > .native-dialog-header { height: 83px; padding: var(--apple-space-4); background: var(--apple-surface); border-bottom-color: var(--apple-divider); }
+.deferred-dialog-loading > .native-dialog-header,
+.topbar-more-dialog > .native-dialog-header { height: 83px; padding: var(--apple-space-4); background: var(--apple-surface); border-bottom-color: var(--apple-divider); }
 .deferred-dialog-loading .native-dialog-title,
 .native-dialog.confirmation-dialog .native-dialog-title,
 :is(.apple-widget-preview-dialog, .import-preview-dialog).native-dialog .native-dialog-title,
@@ -4600,8 +4603,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .import-preview-dialog .native-dialog-footer .native-button-primary{width:80px}
 
-.native-dialog.topbar-more-dialog { width: min(280px, 100%); height: min(590px, calc(100dvh - 32px)); border: 0; border-radius: var(--apple-radius-dialog); }
-.topbar-more-dialog > .native-dialog-header { height: 83px; padding: var(--apple-space-4); border-bottom-color: var(--apple-divider); }
+.native-dialog.topbar-more-dialog { width: min(280px, 100%); max-height: min(640px, calc(100dvh - 32px)); }
 .topbar-more-dialog > .native-dialog-body { padding: var(--apple-space-3); }
 .topbar-more-dialog .topbar-more-menu { gap: var(--apple-space-3); }
 .topbar-more-menu > .topbar-more-action { display: flex; align-items: center; width: 100%; min-height: 40px; gap: var(--apple-space-2-5); padding: var(--apple-space-2-5); border: 0; border-radius: var(--apple-radius-control); color: var(--apple-text); background: var(--apple-bg-elevated); font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-caption); text-align: left; }

@@ -281,7 +281,7 @@ export function WorkspaceTopbar({
         <NativeButton className="native-icon-action" data-topbar-primary-action data-mobile-secondary-action title="命令面板" aria-label="命令面板" onClick={onOpenCommandPalette}>
           <CommandIcon size={18} />
         </NativeButton>
-        {module !== 'exam' ? (
+        {module !== 'exam' && module !== 'bazi' ? (
           <NativeButton
             className="native-icon-action"
             data-topbar-primary-action

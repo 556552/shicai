@@ -607,10 +607,6 @@
   text-align: left;
 }
 
-.material-version-empty-state > .native-empty-state-icon {
-  justify-self: center;
-}
-
 .material-version-empty-state > :is(strong, p) {
   width: 100%;
   max-width: none;

@@ -127,11 +127,6 @@
 
 .bazi-field-group,
 .bazi-time-fields,
-.bazi-advanced,
-.bazi-evidence {
-  margin-top: var(--apple-space-4);
-}
-
 .bazi-helper {
   font-size: var(--apple-type-caption);
   line-height: var(--apple-leading-body);
@@ -141,22 +136,15 @@
 .bazi-evidence,
 .bazi-explanation,
 .bazi-trace {
-  border-top: 1px solid var(--apple-separator);
-  padding-top: var(--apple-space-3-5);
+  border-top: 1px solid var(--apple-divider);
 }
 
 :is(.bazi-advanced, .bazi-evidence, .bazi-explanation, .bazi-trace) summary {
   min-height: 28px;
   gap: var(--apple-space-1-5);
-  color: var(--apple-text-secondary);
   cursor: pointer;
   font-size: var(--apple-type-subheadline);
-  font-weight: var(--apple-weight-semibold);
   list-style: none;
-}
-
-:is(.bazi-advanced, .bazi-evidence, .bazi-explanation, .bazi-trace) summary span {
-  color: var(--apple-text-secondary);
 }
 
 :is(.bazi-advanced, .bazi-evidence, .bazi-trace) summary small {
@@ -168,10 +156,6 @@
 
 :is(.bazi-advanced, .bazi-evidence, .bazi-explanation, .bazi-trace) summary::-webkit-details-marker {
   display: none;
-}
-
-:is(.bazi-advanced, .bazi-evidence, .bazi-explanation, .bazi-trace)[open] summary svg {
-  transform: rotate(180deg);
 }
 
 .bazi-advanced-content,
@@ -932,18 +916,18 @@
 .bazi-input-card .bazi-field-group>.bazi-field-label{font-size:var(--apple-type-caption);font-weight:var(--apple-weight-regular)}
 .bazi-input-card :is(.bazi-lunar-fields,.bazi-time-fields,.bazi-place-search){margin:0}
 .bazi-input-card :is(.bazi-zone-description,.bazi-range-helper){font-size:var(--apple-type-caption);line-height:var(--apple-leading-caption)}
-.bazi-input-card :is(.bazi-advanced,.bazi-evidence){margin:0;padding-top:var(--apple-space-3);border-color:var(--apple-divider)}
-.bazi-input-card :is(.bazi-advanced,.bazi-evidence)>summary{min-height:max(36px,var(--apple-control-height));justify-content:center;gap:0;padding:0 var(--apple-space-3);border:1px solid var(--apple-separator);border-radius:var(--apple-radius-control);background:var(--apple-control);color:var(--apple-text);font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption)}
-.bazi-input-card :is(.bazi-advanced,.bazi-evidence)>summary:before{content:'▸ ';white-space:pre}
-.bazi-input-card :is(.bazi-advanced,.bazi-evidence)[open]>summary:before{content:'▾ '}
-.bazi-input-card :is(.bazi-advanced,.bazi-evidence)>summary>svg{display:none}
-.bazi-input-card :is(.bazi-advanced,.bazi-evidence)>summary>span{color:inherit}
+.bazi-page :is(.bazi-advanced,.bazi-evidence,.bazi-explanation,.bazi-trace){margin:0;padding-top:var(--apple-space-3)}
+.bazi-page :is(.bazi-advanced,.bazi-evidence,.bazi-explanation,.bazi-trace)>summary{min-height:max(36px,var(--apple-control-height));justify-content:flex-start;gap:0;padding:0 var(--apple-space-3);border:1px solid var(--apple-separator);border-radius:var(--apple-radius-control);background:var(--apple-control);color:var(--apple-text);font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption)}
+.bazi-page :is(.bazi-advanced,.bazi-evidence,.bazi-explanation,.bazi-trace)>summary:before{content:'▸ ';white-space:pre}
+.bazi-page :is(.bazi-advanced,.bazi-evidence,.bazi-explanation,.bazi-trace)[open]>summary:before{content:'▾ '}
+.bazi-page :is(.bazi-advanced,.bazi-evidence,.bazi-explanation,.bazi-trace)>summary>svg{display:none}
+.bazi-page :is(.bazi-advanced,.bazi-evidence,.bazi-explanation,.bazi-trace)>summary>span{color:inherit}
 .bazi-input-card .bazi-submit-row{margin:0;gap:var(--apple-space-2-5);align-items:flex-start}
 .bazi-input-card .bazi-submit-row p{font-size:var(--apple-type-caption);line-height:var(--apple-leading-caption)}
 .bazi-input-card .bazi-submit-row :is(p>svg,.native-button-icon){display:none}
 .bazi-empty-state p{font-size:var(--apple-type-caption);line-height:var(--apple-leading-caption)}
 /* 与应用移动外壳共用断点，避免平板与横屏被桌面覆盖缩小控件。 */
-@media(max-width:780px),(max-width:1023px) and (max-height:520px){.bazi-page>.workspace-metric-strip{height:auto;gap:var(--apple-space-1) var(--apple-space-3)}.bazi-input-card{padding:var(--apple-space-3-5)}.bazi-input-card :is(.bazi-advanced,.bazi-evidence)>summary{min-height:var(--apple-touch-height)}.bazi-input-card .bazi-submit-row{align-items:stretch}}
+@media(max-width:780px),(max-width:1023px) and (max-height:520px){.bazi-page>.workspace-metric-strip{height:auto;gap:var(--apple-space-1) var(--apple-space-3)}.bazi-input-card{padding:var(--apple-space-3-5)}.bazi-page :is(.bazi-advanced,.bazi-evidence,.bazi-explanation,.bazi-trace)>summary{min-height:var(--apple-touch-height)}.bazi-input-card .bazi-submit-row{align-items:stretch}}
 
 /* 候选结果与输入卡共用 12px 节奏，动态四柱保持可选择并保留完整时区说明。 */
 .bazi-results{display:flex;flex-direction:column;gap:var(--apple-space-3);padding:var(--apple-space-4-5)}
@@ -953,8 +937,8 @@
 .bazi-results .bazi-warning-list p{display:flex;align-items:center;gap:var(--apple-space-2);font-size:var(--apple-type-body);line-height:var(--apple-leading-caption)}
 .bazi-results .bazi-warning-list .native-asset-icon{flex:0 0 auto}
 /* 候选按文字尺度分列，放大字号后保留完整时段，常规宽度仍为五列。 */
-.bazi-results .bazi-timeline{grid-template-columns:repeat(auto-fit,minmax(min(100%,7.25rem),1fr));gap:var(--apple-space-3) var(--apple-space-2);margin:0}
-.bazi-results .bazi-timeline button{display:flex;align-items:center;justify-content:center;gap:var(--apple-space-1);min-height:max(36px,var(--apple-control-height));padding:0 var(--apple-space-1);overflow:hidden;color:var(--apple-text);background:var(--apple-control);border-color:var(--apple-separator);box-shadow:none}
+.bazi-results .bazi-timeline{grid-template-columns:repeat(auto-fit,minmax(min(100%,8.25rem),1fr));gap:var(--apple-space-3) var(--apple-space-2);margin:0}
+.bazi-results .bazi-timeline button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--apple-space-0-5);min-height:max(48px,var(--apple-touch-height));padding:var(--apple-space-1) var(--apple-space-2);overflow:hidden;color:var(--apple-text);background:var(--apple-control);box-shadow:none}
 .bazi-results .bazi-timeline button :is(span,small){font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption);white-space:normal}
 .bazi-results .bazi-timeline button>span{flex:0 0 auto}
 .bazi-results .bazi-candidate-detail{display:flex;flex-direction:column;gap:var(--apple-space-3);padding:var(--apple-space-3);border:0;border-radius:0;background:transparent}
@@ -977,13 +961,7 @@
 .bazi-results .bazi-interval-list>small{grid-column:1 / -1;display:block;color:inherit;font-size:inherit;font-weight:var(--apple-weight-regular);line-height:inherit;letter-spacing:0}
 /* 更窄的字号容器逐行展示干支与时段，时间数字不在短列内裁切。 */
 @container(width < 10em){.bazi-pillars,.bazi-results .bazi-interval-list{grid-template-columns:minmax(0,1fr)}.bazi-results .bazi-interval-list>p~p{grid-column:auto}}
-.bazi-results :is(.bazi-explanation,.bazi-trace){margin:0;padding-top:var(--apple-space-3);border-color:var(--apple-divider)}
-.bazi-results :is(.bazi-explanation,.bazi-trace)>summary{min-height:max(36px,var(--apple-control-height));justify-content:center;gap:0;padding:0 var(--apple-space-3);border:1px solid var(--apple-separator);border-radius:var(--apple-radius-control);background:var(--apple-control);color:var(--apple-text);font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption)}
-.bazi-results :is(.bazi-explanation,.bazi-trace)>summary:before{content:'▸ ';white-space:pre}
-.bazi-results :is(.bazi-explanation,.bazi-trace)[open]>summary:before{content:'▾ '}
-.bazi-results :is(.bazi-explanation,.bazi-trace)>summary>svg{display:none}
-.bazi-results :is(.bazi-explanation,.bazi-trace)>summary>span{color:inherit}
-@media(max-width:780px),(max-width:1023px) and (max-height:520px){.bazi-results .bazi-timeline{display:flex;gap:var(--apple-space-2);margin-right:0;padding-right:0}.bazi-results .bazi-timeline button{min-width:7.875rem;min-height:var(--apple-touch-height)}.bazi-results :is(.bazi-explanation,.bazi-trace)>summary{min-height:var(--apple-touch-height)}}
+@media(max-width:780px),(max-width:1023px) and (max-height:520px){.bazi-results .bazi-timeline{display:flex;gap:var(--apple-space-2);margin-right:0;padding-right:0}.bazi-results .bazi-timeline button{min-width:7.875rem;min-height:var(--apple-touch-height)}}
 .bazi-page>.workspace-page-header:has(.workspace-page-header-actions){display:grid;grid-template-columns:minmax(0,1fr) 320px;align-items:start;gap:var(--apple-space-4)}
 .bazi-page .workspace-page-header-actions,.bazi-page .workspace-page-header:has(.workspace-page-header-actions) .workspace-page-identity{width:100%}
 /* 操作保留默认最小尺寸，文字放大时允许按钮和所在行自然增长。 */
@@ -997,7 +975,7 @@
 .bazi-archive-panel .bazi-section-heading{gap:var(--apple-space-3);margin:0}
 .bazi-archive-panel .bazi-section-heading>small{font-size:var(--apple-type-caption);line-height:var(--apple-leading-caption)}
 .bazi-archive-panel .bazi-section-heading h2>svg,.bazi-archive-save .native-button-icon{display:none}
-.bazi-archive-save{grid-template-columns:minmax(0,1fr) minmax(150px,max-content);align-items:start;gap:var(--apple-space-2-5);margin:0}
+.bazi-archive-save{grid-template-columns:minmax(0,1fr) minmax(150px,max-content);align-items:end;gap:var(--apple-space-2-5);margin:0}
 .bazi-archive-save .native-button{justify-self:start;min-width:102px;min-height:max(36px,var(--apple-control-height));padding:0 var(--apple-space-3);font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption)}
 .bazi-archive-panel .bazi-archive-empty{margin:0;padding:0;border:0;border-radius:0;background:transparent;font-size:var(--apple-type-body);line-height:var(--apple-leading-caption)}
 @media(max-width:780px),(max-width:1023px) and (max-height:520px){.bazi-archive-save{grid-template-columns:1fr}.bazi-archive-save .native-button{width:100%;min-height:var(--apple-touch-height)}}

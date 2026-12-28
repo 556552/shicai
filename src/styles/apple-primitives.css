@@ -146,6 +146,10 @@
   box-shadow: none;
 }
 
+.native-search-input::-webkit-search-cancel-button {
+  display: none;
+}
+
 .native-field-icon,
 .native-empty-icon {
   display: flex;

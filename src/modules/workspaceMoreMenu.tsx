@@ -26,7 +26,7 @@ export function WorkspaceMoreMenu({ clipboard, globalSearchOpen, onOpenGlobalSea
       {clipboard ? <NativeButton className="topbar-more-action" onClick={() => run(clipboard.onOpen)}><Clipboard size={18} /><span>{clipboard.pendingCount ? `剪贴板待保存 ${clipboard.pendingCount} 条` : '读取并保存剪贴板内容'}</span></NativeButton> : null}
       {quoteSpotlight.visibility === 'hidden' ? <NativeButton className="topbar-more-action" onClick={() => run(() => quoteSpotlight.onVisibilityChange('auto'))}>显示顶栏语录</NativeButton> : null}
     </> : <>
-      {module !== 'exam' ? <NativeButton className="topbar-more-action" aria-pressed={inspectorVisible} onClick={() => run(onToggleInspector)}>{icon(panelAsset)}<span>检查器</span></NativeButton> : null}
+      {module !== 'exam' && module !== 'bazi' ? <NativeButton className="topbar-more-action" aria-pressed={inspectorVisible} onClick={() => run(onToggleInspector)}>{icon(panelAsset)}<span>检查器</span></NativeButton> : null}
       <NativeButton className="topbar-more-action" onClick={() => run(onOpenCommandPalette)}>{icon(commandAsset)}<span>命令面板</span></NativeButton>
       <NativeButton className="topbar-more-action" onClick={() => run(onOpenSystemSettings)} disabled={busy}>{icon(settingsAsset)}<span>设置</span></NativeButton>
       <NativeButton className="topbar-more-action" aria-label={resolvedThemeMode === 'dark' ? '切换到浅色模式' : '切换到深色模式'} onClick={() => run(onToggleThemeMode)} disabled={!statusOk || busy}>{resolvedThemeMode === 'dark' ? <Sun size={18} /> : icon(moonAsset)}<span>{resolvedThemeMode === 'dark' ? '浅色模式' : '深色模式'}</span></NativeButton>

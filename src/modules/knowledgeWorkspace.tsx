@@ -467,7 +467,7 @@ export function KnowledgeInspector() {
   const customCount = state.customEntries.length
   if (!entry) return null
   return (
-    <div className="knowledge-inspector">
+    <div className="module-inspector-page knowledge-inspector">
       <NativeInspectorSection eyebrow="知识库" title={`${entries.length} 条知识`}>
         <div className="knowledge-inspector-stats"><span><strong>{categoryCount}</strong><small>分类</small></span><span><strong>{customCount}</strong><small>自定义</small></span></div>
       </NativeInspectorSection>

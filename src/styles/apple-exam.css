@@ -82,7 +82,7 @@
 .exam-toolbar {
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) min(25em, 48%);
+  grid-template-columns: minmax(0, 1fr) min(29em, 56%);
   align-items: center;
   gap: var(--apple-space-3);
   padding: 0 var(--apple-space-6) var(--apple-space-3);

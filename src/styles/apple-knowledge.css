@@ -421,8 +421,8 @@
   align-items: start;
   gap: var(--apple-space-2);
   padding: var(--apple-space-3);
-  border: 0;
-  border-radius: 0;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-card);
   background: var(--apple-surface);
 }
 
@@ -828,6 +828,7 @@
 .knowledge-inspector dd {
   color: var(--apple-text);
   text-align: right;
+  overflow-wrap: anywhere;
 }
 
 .knowledge-inspector-tags {

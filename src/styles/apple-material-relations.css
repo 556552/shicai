@@ -99,13 +99,13 @@
 .material-relations-subview :is(.material-relations-toolbar,.material-relation-subview-header)>div:first-child{display:grid;gap:var(--apple-space-1)}
 .material-relations-subview .material-relations-toolbar{display:grid;gap:var(--apple-space-3)}
 .material-relations-subview .material-relations-toolbar>.button-row{display:flex;flex-wrap:wrap;width:100%;gap:var(--apple-space-2)}
+.material-relations-subview :is(.material-relations-toolbar>.button-row>button,.material-relation-switch>.native-segmented-option){min-height:var(--relation-control-height)}
 .material-relations-subview :is(h3,.material-relation-list>header strong){margin:0;color:var(--apple-text);font-size:var(--apple-type-section);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-form)}
 .material-relations-subview :is(.material-relations-toolbar small,.material-relation-subview-header p){margin:0;color:var(--apple-text-secondary);font-size:var(--apple-type-body);line-height:var(--apple-leading-form)}
 .material-relations-subview .material-relation-subview-header{display:flex;align-items:start;justify-content:space-between;gap:var(--apple-space-3)}
 .material-relations-subview .material-relation-types-trigger{margin-left:auto}
-.material-relations-subview .material-relation-switch{width:auto;max-width:100%;min-height:var(--relation-control-height);flex-wrap:wrap;gap:var(--apple-space-2);padding:0;background:transparent}
-.material-relations-subview .material-relation-switch>.native-segmented-thumb{display:none}
-.material-relations-subview .material-relation-switch>.native-segmented-option{flex:0 1 auto;min-width:64px;min-height:var(--relation-control-height);padding-inline:var(--apple-space-3);background:var(--apple-control);color:var(--apple-text)}
+.material-relations-subview .material-relation-switch{width:auto;max-width:100%;min-height:var(--relation-control-height)}
+.material-relations-subview .material-relation-switch>.native-segmented-option{flex:0 1 auto;min-width:64px;padding-inline:var(--apple-space-3)}
 /* 关系方向包含主客体，窄屏不能用省略号截断其中一方。 */
 .material-relations-subview .material-relation-switch>.native-segmented-option span{white-space:normal}
 .material-relations-subview .material-relation-overview-filters{gap:var(--apple-space-3);padding:0;border:0;border-radius:0;background:transparent}
@@ -148,11 +148,12 @@
 .material-relations-subview .material-relation-card:is(:hover,:focus-within)>.native-icon-action{opacity:1}
 .material-relations-subview .material-relation-list>.native-empty-state{min-height:61px;align-content:start;justify-items:start;padding:var(--apple-space-2-5);background:transparent}
 .material-relations-subview .material-relation-empty{justify-items:start;text-align:left}
-.material-relations-subview .material-relation-empty>.native-empty-state-icon{justify-self:center}
 .material-relations-subview .material-relation-empty>p{max-width:none}
 .material-relations-subview .material-relation-empty>.native-empty-state-action{margin-top:0}
 .material-relations-subview .material-relation-help{border:0;border-radius:0;background:transparent}
 .material-relations-subview .material-relation-help>summary{padding:0;font-size:var(--apple-type-caption)}
+.material-relations-subview .material-relation-help>summary::before{content:'▸ ';white-space:pre}
+.material-relations-subview .material-relation-help[open]>summary::before{content:'▾ '}
 .material-relations-subview .material-relation-help>p{margin:var(--apple-space-3) 0}
 @media(hover:none){.material-relations-subview .material-relation-card>.native-icon-action{opacity:1}}
 @media(max-width:760px){

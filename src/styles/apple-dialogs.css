@@ -1230,6 +1230,7 @@
 .material-row-menu { display: grid; gap: 0; height: calc(100% - 83px); overflow: auto; padding: var(--apple-space-4); align-content: start; }
 
 .material-row-menu > button { width: 100%; min-height: calc(var(--apple-control-height) + var(--apple-space-0-5)); padding: var(--apple-space-2-5); gap: var(--apple-space-2-5); justify-content: flex-start; border: 0; border-bottom: 1px solid var(--apple-divider); background: transparent; color: var(--apple-text); }
+.material-row-menu > button.danger-text { color: var(--apple-danger); }
 .material-row-menu > button > span { display: grid; gap: var(--apple-space-1); text-align: start; font-size: var(--apple-type-subheadline); line-height: var(--apple-leading-caption); font-weight: var(--apple-weight-medium); }
 .material-row-menu > button :is(strong, small) { font: inherit; }
 .material-row-menu > button small { color: var(--apple-text-secondary); font-size: var(--apple-type-caption); font-weight: var(--apple-weight-regular); }
