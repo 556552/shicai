@@ -53,6 +53,8 @@
   padding: var(--apple-space-4) var(--apple-space-4) var(--apple-space-3);
 }
 
+.material-detail-toolbar > .native-action-button { justify-self: start; }
+
 .material-detail-mode-toggle {
   min-height: var(--apple-segment-height);
   width: 100%;
@@ -68,6 +70,7 @@
   gap: var(--apple-space-2);
 }
 
+.material-text-view-toolbar .native-action-button,
 .material-detail-actions > .native-action-button {
   /* 常规操作保留 36px 槽位，触屏与大字号继续跟随公共尺寸。 */
   min-height: max(36px, var(--apple-control-height));
@@ -156,43 +159,29 @@
   padding: 0;
 }
 
-.material-detail-preview-stack .material-text-view-toolbar > .native-action-button,
-.material-detail-preview-stack .material-text-view-toolbar .material-text-export-anchor > .native-action-button { border: 0; }
-
-.material-detail-preview-stack .material-text-view-toolbar {
-  justify-content: flex-start;
+.material-text-view-toolbar {
+  min-width: 0;
+  display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: var(--apple-space-2);
-}
-
-.material-text-view-toolbar .native-action-button {
-  min-width: 64px;
-  padding-inline: var(--apple-space-3);
 }
 
 .material-text-view-toolbar > .native-action-button {
   min-width: 80px;
 }
 
-.material-detail-preview-stack .material-text-view-toggle {
+.material-text-view-toggle {
   flex: 0 1 280px;
-  gap: var(--apple-space-2);
-  padding: 0;
-  background: transparent;
+  /* 沿用公共滑块与选中态，保留正文模式的按钮宽度。 */
+  gap: var(--apple-space-1);
 }
 
-.material-detail-preview-stack .material-text-view-toggle > .native-segmented-thumb {
-  display: none;
-}
-
-.material-detail-preview-stack .material-text-view-toggle > .native-segmented-option {
+.material-text-view-toggle > .native-segmented-option {
   flex: 0 1 64px;
-  height: 36px;
-  color: var(--apple-text);
-  background: var(--apple-control);
 }
 
-.material-detail-preview-stack .material-text-view-toggle > .native-segmented-option:nth-of-type(2) {
+.material-text-view-toggle > .native-segmented-option:nth-of-type(2) {
   flex-basis: 136px;
 }
 

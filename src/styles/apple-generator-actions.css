@@ -45,13 +45,14 @@
 .history-page.history-workspace-page .history-list { padding: 0; }
 .history-page.history-workspace-page .history-row { height: calc(var(--history-row-height, 312px) - 12px); margin: 0 0 var(--apple-space-3); padding: var(--apple-space-4-5); border-radius: var(--apple-radius-panel); overflow: hidden; }
 .history-page .history-row::before { display: none; }
-.history-page .history-row-main { gap: var(--apple-space-2); }
+/* 虚拟行高度不变，预览给换行的标题和底部操作让出空间。 */
+.history-page .history-row-main { min-height: 0; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--apple-space-2); }
 .history-page .history-row-heading > div { display: grid; gap: var(--apple-space-2); }
 .history-page .history-row-heading { gap: var(--apple-space-2); }
 .history-page .history-row-heading strong { font-size: var(--apple-type-section); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-form); }
-.history-page .history-row-heading span { font-size: var(--apple-type-caption); font-weight: var(--apple-weight-regular); line-height: var(--apple-leading-caption); }
-.history-page .history-formatted-preview { height: 130px; max-height: 130px; padding: var(--apple-space-3); border: 0; border-radius: 0; background: var(--apple-surface-secondary); }
-.history-page .history-formatted-preview-plain { font-size: var(--apple-type-body); line-height: var(--apple-leading-caption); }
+.history-page .history-row-heading span { text-wrap: pretty; font-size: var(--apple-type-caption); font-weight: var(--apple-weight-regular); line-height: var(--apple-leading-caption); }
+.history-page .history-formatted-preview { max-height: 130px; padding: var(--apple-space-3); border: 0; border-radius: 0; background: var(--apple-surface-secondary); }
+.history-page .history-formatted-preview-plain { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; font-size: var(--apple-type-body); line-height: var(--apple-leading-caption); }
 .history-page .history-row .button-row { gap: var(--apple-space-2); }
 .result-export-dialog .button-row > button:first-child { width: 76px; min-width: 76px; }
 .result-export-dialog .button-row > button:nth-child(2) { width: 64px; min-width: 64px; }

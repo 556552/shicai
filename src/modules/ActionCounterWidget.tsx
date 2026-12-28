@@ -526,7 +526,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
         else incrementCounter(event)
       }}
     >
-      <NativeAssetIcon asset={plusAsset} size={18} />
+      {mobile ? <MousePointerClick size={18} /> : <NativeAssetIcon asset={plusAsset} size={18} />}
       <span className="action-counter-trigger-copy">
         <small>{state?.name?.trim() || state?.note || '点击计数'}</small>
         <strong>{state ? `${countFormatter.format(displayCount)} 次` : error ? '读取失败' : '读取中'}</strong>

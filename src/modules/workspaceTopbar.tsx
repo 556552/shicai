@@ -245,7 +245,7 @@ export function WorkspaceTopbar({
       ) : <div className="topbar-context">
         <WorkspaceIcon module={module} size="card" />
         <span className="topbar-context-copy">
-          <small>{workspaceRegistration(module).label}</small>
+          <small hidden={!mobile && !selectedGroupName}>{workspaceRegistration(module).label}</small>
           <strong>{selectedGroupName ?? workspaceRegistration(module).label}</strong>
         </span>
         <Suspense fallback={null}>

@@ -222,6 +222,7 @@ textarea {
 }
 
 /* A disabled primary action must not look tappable or compete with the recovery path. */
+.native-action-button.primary:disabled,
 .generate-button:disabled {
   opacity: 1;
   color: var(--apple-text-tertiary);

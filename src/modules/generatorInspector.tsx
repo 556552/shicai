@@ -996,7 +996,7 @@ export function GeneratorInspector({
             </div>
             <GenerationPresetPanel {...preset} management={false} />
             <section className="generator-core-rules">
-              <strong>高级规则</strong>
+              <strong>常用规则</strong>
               <label><span>固定随机种子</span><BufferedTextField data-testid="generation-fixed-seed" value={rule.randomSeed} onValueChange={rule.onRandomSeedChange} placeholder="留空则每次随机" /></label>
               <NativeCheckbox rootClassName="native-toggle" label="排除上次结果" checked={rule.excludePreviousResult} onChange={(event) => rule.onExcludePreviousResultChange(event.target.checked)} />
               <label><span>混合方式</span><NativeMenu aria-label="混合方式" value={rule.useMixedGroups ? 'groupRatio' : rule.randomWeightMode} disabled={rule.useMixedGroups} onChange={(event) => rule.onRandomWeightModeChange(event.target.value as RandomRulePanelProps['randomWeightMode'])}>

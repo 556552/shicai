@@ -179,7 +179,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .quote-click-target {
   position: relative;
-  min-height: 40px;
+  min-height: var(--apple-touch-height);
   padding: var(--apple-space-1) var(--apple-space-2);
   border: 0;
   border-radius: var(--apple-radius-control);
@@ -518,7 +518,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   .topbar-activity-rail .action-counter-widget { width: 168px; height: var(--apple-control-height-stacked); flex: 0 0 168px; padding: var(--apple-space-px) calc(var(--apple-space-2) - var(--apple-space-px)); gap: var(--apple-space-2); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-control); background: var(--apple-surface); box-shadow: var(--apple-shadow-raised); }
   .topbar-activity-rail .action-counter-trigger { min-width: 0; min-height: calc(2 * var(--apple-leading-caption)); height: calc(2 * var(--apple-leading-caption)); padding: 0; }
   .topbar .action-counter-trigger > .native-asset-icon { color: var(--apple-selected); }
-  .topbar .action-counter-trigger-copy { gap: 0; }
+  /* 鼠标布局已收起展台，固定宽度内保留计数和名称。 */
+  .topbar .action-counter-trigger-copy { display: grid; gap: 0; }
   .topbar .action-counter-trigger-copy small { line-height: var(--apple-leading-caption); }
   .topbar .action-counter-trigger-copy strong { font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-caption); }
   .topbar .action-counter-showcase-launch { display: none; }
@@ -4677,7 +4678,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .system-settings-drawer[data-settings-level='advanced'] small { font-weight: var(--apple-weight-regular); line-height: var(--apple-leading-caption); }
 .system-settings-drawer[data-settings-level='advanced'] .eyebrow { margin: 0; font-size: var(--apple-type-caption); font-weight: var(--apple-weight-regular); line-height: var(--apple-leading-caption); }
 .system-settings-drawer[data-settings-level='advanced'] .system-settings-card { padding-top: 0; }
-.system-settings-drawer[data-settings-level='advanced'] .system-settings-governance { padding-block: 0; }
+.system-settings-drawer[data-settings-level='advanced'] .system-settings-governance { padding-block: 0 var(--apple-space-4); }
 .system-settings-drawer[data-settings-level='advanced'] :is(.scene-template-intro, .scene-template-card-head, .open-capability-title, .analytics-privacy-copy, .analytics-report-section-head) strong { font-size: var(--apple-type-section); line-height: var(--apple-leading-form); }
 .system-settings-backup-card .schema-box strong { color: var(--apple-text); }
 .governance-confirm-details strong { font-weight: var(--apple-weight-medium); }

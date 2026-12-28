@@ -418,6 +418,12 @@
   text-underline-offset: 3px;
 }
 
+.display-markdown-fallback:has(> span:empty) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
 .display-markdown-fallback {
   display: flex;
   min-width: 0;

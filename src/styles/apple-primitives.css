@@ -134,7 +134,7 @@
 }
 
 :is(.native-field-shell, .native-search-field):focus-within {
-  border-color: var(--semantic-focus-ring);
+  border-color: transparent;
   box-shadow: var(--apple-focus-ring);
 }
 

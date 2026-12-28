@@ -69,7 +69,7 @@
 .system-status-notice.notice {
   position: fixed;
   z-index: var(--apple-z-toast);
-  top: calc(var(--apple-space-3-5) + env(safe-area-inset-top));
+  top: calc(var(--apple-toolbar-height) + var(--apple-space-2) + env(safe-area-inset-top));
   left: 50%;
   width: max-content;
   max-width: min(560px, calc(100vw - 36px));

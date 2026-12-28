@@ -298,16 +298,6 @@
   overflow: visible;
 }
 
-.material-text-view-toolbar {
-  min-width: 0;
-  display: flex;
-  justify-content: flex-end;
-}
-
-.material-text-view-toggle {
-  flex: 0 0 auto;
-}
-
 .material-section-random-panel {
   display: grid;
   gap: var(--apple-space-3-5);

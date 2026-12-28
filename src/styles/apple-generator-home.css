@@ -93,7 +93,7 @@
 .generation-stage-page :is(.generator-quick-controls, .option-grid) { padding-inline: 0; }
 .generation-stage-page .generator-home-empty { min-height: 0; }
 
-@container generator-workspace (max-width: 840px) {
+@container generator-workspace (max-width: 780px) {
   .generator-workspace-page.generator-home-page { grid-template-columns: minmax(0, 1fr); }
   .generator-home-page .generator-home-results { grid-area: 3 / 1; }
   .generator-workspace-page.generator-home-page.generation-stage-page { grid-template-columns: minmax(0, 1fr); grid-template-rows: max-content auto; align-content: start; }

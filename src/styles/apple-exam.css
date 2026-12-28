@@ -82,21 +82,12 @@
 .exam-toolbar {
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) min(25em, 48%);
   align-items: center;
   gap: var(--apple-space-3);
   padding: 0 var(--apple-space-6) var(--apple-space-3);
   background: var(--apple-surface);
 }
-
-.exam-toolbar .native-segmented {
-  min-width: 0;
-  width: min(25em, 100%);
-}
-
-/* 分段标签随字号换行，避免把证据图谱与收录协议截成省略号。 */
-.exam-page .exam-toolbar .native-segmented-option { min-width: 0; }
-.exam-toolbar .native-segmented-option span { white-space: normal; }
 
 .exam-toolbar > *, .exam-filterbar > *, .exam-filter-controls > *, .exam-article-header > *, .exam-evidence-card > *, .exam-publication-row > summary > * { min-width: 0; }
 
@@ -120,11 +111,7 @@
   border-right: 1px solid var(--apple-divider);
   overflow-x: auto;
   scroll-padding-inline: var(--apple-space-4);
-  scrollbar-width: none;
-}
-
-.exam-category-strip::-webkit-scrollbar {
-  display: none;
+  scrollbar-width: thin;
 }
 
 .exam-category-strip > button {
@@ -1165,20 +1152,9 @@
 }
 
 @media (max-width: 1180px) {
-  .exam-toolbar {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .exam-toolbar .native-segmented {
-    width: 100%;
-  }
-
+  .exam-toolbar,
   .exam-filterbar {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .exam-filter-controls {
-    padding-top: var(--apple-space-1);
   }
 }
 
@@ -1267,11 +1243,17 @@
 }
 
 @media (max-width: 700px) {
+  /* 小屏压缩工具间距，文字放大时仍允许整组换行。 */
   .exam-page .workspace-page-header {
-    align-items: flex-start;
-    padding-inline: var(--apple-space-3);
+    flex-flow: row wrap;
+    gap: var(--apple-space-1);
+    padding: var(--apple-space-1) var(--apple-space-2);
   }
 
+  .exam-page > .local-knowledge-transfer { margin: 0 var(--apple-space-2); }
+  .exam-header-actions .native-button { min-width: var(--apple-touch-height); padding-inline: var(--apple-space-1); }
+
+.exam-page .workspace-page-header .workspace-identity-icon,
 .exam-page .workspace-page-header-copy > small {
   display: none;
 }
@@ -1282,35 +1264,38 @@
 }
 
   .exam-page .workspace-page-header-actions {
+    width: auto;
     align-self: center;
     flex-wrap: wrap;
   }
 
   .exam-toolbar {
-    gap: var(--apple-space-2);
-    padding: var(--apple-space-2) var(--apple-space-3);
-  }
-
-  .exam-toolbar .native-segmented {
-    overflow-x: auto;
+    gap: var(--apple-space-1);
+    padding: 0 var(--apple-space-2) var(--apple-space-1);
   }
 
   .exam-filterbar {
-    padding-inline: var(--apple-space-2-5);
+    padding: var(--apple-space-1) var(--apple-space-2);
+    gap: var(--apple-space-1);
   }
 
   .exam-filter-controls {
     display: grid;
     /* 选择器不能换行，按字号给完整选项留空间，放不下时改为单列。 */
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12em), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
   }
 
   .exam-filter-controls .native-select-field {
     width: auto;
   }
 
+  .exam-filter-controls .native-select-field label { flex-direction: column; align-items: stretch; }
+
   .exam-index > header {
-    padding-inline: var(--apple-space-2-5);
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    padding: var(--apple-space-1) var(--apple-space-2);
   }
 
   .exam-article {

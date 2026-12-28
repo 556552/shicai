@@ -35,7 +35,7 @@ export function WorkspaceMoreMenu({ clipboard, globalSearchOpen, onOpenGlobalSea
       <NativeButton className="topbar-more-action" onClick={() => run(onOpenBrowserExtension)}>{icon(downloadAsset)}<span>下载安装浏览器扩展</span></NativeButton>
       {browserMode ? <NativeButton className="topbar-more-action" onClick={() => run(onInstallPwa)}>{icon(downloadAsset)}<span>安装</span></NativeButton> : null}
       <NativeButton className="topbar-more-action" onClick={() => run(onRefreshData)} disabled={busy}>{icon(refreshAsset)}<span>刷新</span></NativeButton>
-      <NativeButton className="topbar-more-action" onClick={() => setSecondary(true)}>更多操作</NativeButton>
+      <NativeButton className="topbar-more-action" onClick={() => setSecondary(true)}><Search size={18} /><span>搜索与其他工具</span></NativeButton>
     </>}
   </div>
 }

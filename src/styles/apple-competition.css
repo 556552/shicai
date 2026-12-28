@@ -35,12 +35,12 @@
 .competition-form-grid, .competition-diagnostics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--apple-space-3); }
 .competition-section-inputs { display: grid; gap: var(--apple-space-3); }
 .competition-section-editor { padding: var(--apple-space-3); }
-.competition-section-heading { align-items: flex-start; flex-wrap: nowrap; gap: var(--apple-space-2-5); margin-bottom: var(--apple-space-3); }
+.competition-section-heading { align-items: flex-end; flex-wrap: nowrap; gap: var(--apple-space-2-5); margin-bottom: var(--apple-space-3); }
 .competition-section-heading > label { flex: 1; }
 .competition-section-remove { width: 34px; flex: 0 0 auto; padding: 0; }
 .competition-section-add, .competition-round-form .native-button-primary { justify-self: start; }
 /* 添加部分的文案随文字缩放，不沿用会裁掉计数的固定像素宽。 */
-.competition-section-add { width: min(10.429em, 100%); white-space: normal; }
+.competition-section-add { max-width: 100%; white-space: normal; }
 /* 演化规则前沿用设计稿的分隔线与12px分组留白。 */
 .competition-round-form .competition-advanced { border-top: 1px solid var(--apple-separator); padding-top: var(--apple-space-3); }
 .competition-round-form .competition-advanced > summary { text-align: center; list-style-position: inside; }

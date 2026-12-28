@@ -851,7 +851,8 @@ export function markdownFallbackNotice(decision: MarkdownRenderDecision) {
       canForce: decision.canForce,
     }
   }
-  return { message: '未识别出可自动排版的结构，已显示原文。', canForce: decision.canForce }
+  // 普通多行文本沿用原文展示，保留手动排版入口，无需提示异常。
+  return { message: '', canForce: decision.canForce }
 }
 
 function canForceUnsupportedMarkdown(text: string) {

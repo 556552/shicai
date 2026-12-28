@@ -249,6 +249,7 @@ describe('display engine', () => {
     ].join('\n'), 'plain')).toBe(true)
     expect(shouldRenderMarkdownDisplay('普通纯文本', 'longText', { autoDetect: true }, { allowComplex: true })).toBe(true)
     expect(markdownFallbackNotice(markdownRenderDecision('普通纯文本', 'plain'))).toBeNull()
+    expect(markdownFallbackNotice(markdownRenderDecision('第一行\n第二行\n第三行', 'plain'))).toEqual({ message: '', canForce: true })
     expect(markdownFallbackNotice(markdownRenderDecision(
       Array.from({ length: 2100 }, (_, index) => `- 第 ${index + 1} 项`).join('\n'),
       'longText',

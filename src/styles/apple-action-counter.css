@@ -190,6 +190,7 @@
 
 .action-counter-note {
   height: var(--apple-control-height);
+  resize: none;
 }
 
 .action-counter-words {
