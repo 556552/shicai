@@ -22,6 +22,7 @@ import { DisplayLinkifiedText } from '../DisplayLinkifiedText'
 import { subscribeResolvedColorScheme } from '../colorScheme'
 import { highlightTextTone } from './highlightContrast'
 import { useMaterialRelationBackend, useReadingBackend } from './backendHooks'
+import { useStableEvent } from './useAppEnvironment'
 import { nodeLabel } from './materialRelationErrors'
 import type { MaterialRelation } from './materialRelations'
 import { readingWorkspaceMatches, withReadingInsights, type ReadingAnnotation, type ReadingAnnotationType, type ReadingStatus, type ReadingWorkspace } from './reading'
@@ -72,11 +73,17 @@ function defaultHighlightColor() {
   return getComputedStyle(document.documentElement).getPropertyValue('--apple-highlight-color').trim()
 }
 
-export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, onOpenRelatedMaterial }: ReadingWorkspacePanelProps) {
+export function ReadingWorkspacePanel(props: ReadingWorkspacePanelProps) {
+  // 切换素材时隔离选区、草稿和异步写入，旧请求只会回到已卸载的面板。
+  return <ReadingItemPanel key={props.item.id} {...props} />
+}
+
+function ReadingItemPanel({ item, groups, linkify = true, reader, onOpenRelatedMaterial }: ReadingWorkspacePanelProps) {
   const backend = useReadingBackend()
   const relationBackend = useMaterialRelationBackend()
   const [related, setRelated] = useState<MaterialRelation[]>([])
   const tts = useReadingTts()
+  const loadSequence = useRef(0)
   const readerRef = useRef<HTMLDivElement | null>(null)
   const noteEditorRef = useRef<HTMLTextAreaElement | null>(null)
   const progressTimerRef = useRef<number | null>(null)
@@ -118,9 +125,12 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
     return subscribeResolvedColorScheme(updateBackdrop)
   }, [])
 
-  const loadWorkspace = useCallback(async () => {
-    try {
-      const loaded = withPlaybackPosition(await backend.getWorkspace(item.id))
+  const loadWorkspace = useCallback(() => {
+    const request = ++loadSequence.current
+    return backend.getWorkspace(item.id).then((response) => {
+      if (request !== loadSequence.current) return
+      if (response.itemId !== item.id) throw new Error('阅读内容不匹配，请重试')
+      const loaded = withPlaybackPosition(response)
       setError('')
       setSelection(null)
       setEditingAnnotation(null)
@@ -131,36 +141,18 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
         positionOffset: loaded.state.positionOffset,
         positionLabel: loaded.state.positionLabel,
       }
-    } catch (reason) {
+    }).catch((reason) => {
+      if (request !== loadSequence.current) return
       setError(reason instanceof Error ? reason.message : String(reason))
-    }
+    })
   }, [backend, item.groupId, item.id])
 
   useEffect(() => {
     let cancelled = false
-    const itemId = item.id
     restoredItemRef.current = null
     restoredScrollTopRef.current = null
     generatedItemRef.current = null
-    backend.getWorkspace(itemId)
-      .then((response) => {
-        if (cancelled || response.itemId !== itemId) return
-        const loaded = withPlaybackPosition(response)
-        setError('')
-        setSelection(null)
-        setEditingAnnotation(null)
-        setTargetGroupId(item.groupId)
-        setWorkspace(loaded)
-        latestProgressRef.current = {
-          progress: loaded.state.progress,
-          positionOffset: loaded.state.positionOffset,
-          positionLabel: loaded.state.positionLabel,
-        }
-      })
-      .catch((reason) => {
-        if (cancelled) return
-        setError(reason instanceof Error ? reason.message : String(reason))
-      })
+    void loadWorkspace()
     void relationBackend.loadRelations(item.id, 20).then((rows) => {
       if (!cancelled) setRelated(rows)
     }).catch(() => {
@@ -168,8 +160,9 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
     })
     return () => {
       cancelled = true
+      loadSequence.current += 1
     }
-  }, [backend, item.groupId, item.id, relationBackend])
+  }, [item.id, loadWorkspace, relationBackend])
 
   useEffect(() => {
     const synth = window.speechSynthesis
@@ -184,16 +177,17 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
   useEffect(() => {
     if (!workspace || !readingWorkspaceMatches(workspace, item.id) || restoredItemRef.current === item.id) return
     const positionOffset = workspace.state.positionOffset
-    restoredItemRef.current = item.id
-    window.requestAnimationFrame(() => {
+    const frame = window.requestAnimationFrame(() => {
       const reader = readerRef.current
       if (!reader) return
+      restoredItemRef.current = item.id
       const ratio = item.value.length
         ? Math.max(0, Math.min(1, positionOffset / item.value.length))
         : 0
       reader.scrollTop = ratio * Math.max(0, reader.scrollHeight - reader.clientHeight)
       restoredScrollTopRef.current = reader.scrollTop
     })
+    return () => window.cancelAnimationFrame(frame)
   }, [item.id, item.value.length, workspace])
 
   useEffect(() => {
@@ -239,7 +233,9 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
       const latest = latestProgressRef.current
       // 活跃朗读由会话层保存；面板卸载不能用旧滚动位置覆盖最新朗读进度。
       if (readingTtsSnapshot().itemId !== item.id && readingScopeRef.current === offlineQueueScope()) {
-        void saveReadingProgress(item.id, latest, { scope: readingScopeRef.current }).catch(() => undefined)
+        void saveReadingProgress(item.id, latest, { scope: readingScopeRef.current }).catch((error) => {
+          if (!(error instanceof DOMException && error.name === 'AbortError')) console.warn('关闭阅读器时未能保存进度')
+        })
       }
     }
   }, [backend, item.id])
@@ -358,7 +354,7 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
     })
   }
 
-  const captureSelection = useCallback(() => {
+  const captureSelection = useStableEvent(() => {
     const reader = readerRef.current
     const next = reader ? selectedTextRange(reader) : null
     if (next && (next.startOffset !== selection?.startOffset || next.endOffset !== selection?.endOffset)) {
@@ -366,7 +362,7 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
       setEditingAnnotation(null)
       setNoteDraft('')
     }
-  }, [selection?.endOffset, selection?.startOffset])
+  })
 
   // 移动浏览器通过原生选区手柄调整范围，不一定派发 mouseup 或 keyup。
   useEffect(() => {
@@ -397,7 +393,8 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
         ...current,
         annotations: [...current.annotations, annotation].sort(annotationOrder),
       } : current)
-      window.getSelection()?.removeAllRanges()
+      const selected = window.getSelection()
+      if (selected?.anchorNode && readerRef.current?.contains(selected.anchorNode)) selected.removeAllRanges()
       setSelection(null)
       setNoteDraft('')
       setNotice(annotationType === 'note' ? '批注已保存' : '高亮已保存')
@@ -737,7 +734,8 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
                 <div className="reading-annotation-actions">
                   <NativeButton className="native-action-button" type="button" onClick={() => {
                     // 编辑已有标注时结束临时选区；再次选中相同文字应开始一条新批注。
-                    window.getSelection()?.removeAllRanges()
+                    const selected = window.getSelection()
+      if (selected?.anchorNode && readerRef.current?.contains(selected.anchorNode)) selected.removeAllRanges()
                     setSelection(null)
                     setEditingAnnotation(annotation)
                     setNoteDraft(annotation.note)

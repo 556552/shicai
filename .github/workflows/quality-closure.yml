@@ -3,6 +3,9 @@ name: Quality Closure
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   contracts-and-performance:
     runs-on: ubuntu-latest
@@ -73,6 +76,23 @@ jobs:
       - run: npm run test:quality
       - run: npm run test:pwa
       - run: npm run test:devices
+      - name: Material detail visual baselines
+        run: >-
+          node scripts/run-playwright.mjs DISPLAY_SCREENSHOT=1 -- --project=chromium
+          tests/e2e/material-detail.spec.ts --grep 'matches the Apple-style baseline'
+      # 生产服务无法拦截 Vite 源模块。单独覆盖分包失败、跨引擎剪贴板和触屏入口。
+      - name: Web module recovery and cross-browser clipboard
+        run: >-
+          node scripts/run-playwright.mjs E2E_DEV_SERVER=1 E2E_EXTENDED_BROWSERS=1 -- --project=chromium
+          tests/e2e/workspace-ux.spec.ts tests/e2e/generator-navigation-dialog.spec.ts
+          tests/e2e/simple-generation-race.spec.ts tests/e2e/native-visual-acceptance.spec.ts tests/e2e/clipboard-save.spec.ts
+          --grep 'module load failure|a failed .* download|material series entry keeps|material series reopens|temporary .*module|temporary .*preload|可选跨引擎'
+      - name: Touch-only controls and PDF layout
+        run: >-
+          node scripts/run-playwright.mjs E2E_DEV_SERVER=1 -- --project=webkit-mobile
+          tests/e2e/document-import-multi-pdf.spec.ts tests/e2e/native-visual-acceptance.spec.ts
+          tests/e2e/material-detail.spec.ts tests/e2e/figma-memory-dialogs.spec.ts tests/e2e/figma-sync-selection.spec.ts
+          --grep 'mobile PDF viewport|PDF fit width preserves|learning fields keep|long history and review|material detail export menu delivers Markdown on touch|mobile focus reading keeps|touch detail exposes|CMemoryCards exposes|sync touch selection'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

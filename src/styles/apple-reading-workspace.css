@@ -44,12 +44,6 @@
   font-weight: var(--apple-weight-medium);
 }
 
-.reading-card-heading > span > svg,
-.reading-toolbar-actions svg,
-.reading-tts-actions svg {
-  display: none;
-}
-
 .reading-tts-actions > button {
   min-width: 64px;
 }
@@ -261,12 +255,18 @@
   position: absolute;
   top: 0;
   right: 0;
-  width: 24px;
-  height: 22px;
-  min-height: 22px;
+  width: var(--apple-control-height);
+  height: var(--apple-control-height);
+  min-height: var(--apple-control-height);
   padding: 0;
   background: transparent;
   opacity: 0;
+}
+
+@media (hover: none) {
+  .reading-card-heading.has-action > .native-icon-action {
+    opacity: 1;
+  }
 }
 
 .reading-inspector-card:hover .reading-card-heading.has-action > .native-icon-action,
@@ -283,7 +283,7 @@
   display: grid;
   gap: var(--apple-space-2);
   padding: var(--apple-space-2-5);
-  border: 1px solid var(--apple-separator);
+  border: 0.5px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: var(--apple-surface-secondary);
 }

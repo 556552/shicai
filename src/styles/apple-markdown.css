@@ -99,7 +99,7 @@
 .display-markdown pre {
   overflow-x: auto;
   padding: var(--apple-space-2-5);
-  border: 1px solid var(--apple-separator);
+  border: 0.5px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: var(--apple-control);
   color: var(--apple-text);
@@ -174,7 +174,8 @@
 
 .display-markdown :is(th, td) {
   padding: var(--apple-space-2) var(--apple-space-3);
-  border: 1px solid var(--apple-separator);
+  border: 0;
+  border-bottom: 0.5px solid var(--apple-separator);
   text-align: left;
   vertical-align: top;
 }
@@ -223,41 +224,65 @@
 
 .display-markdown audio { width: min(100%, 560px); }
 
-/* 正文图片可以点开放大，指针形态要如实反映这一点。 */
+/* 正文图片外包真实按钮以隔离外链并托管合成层扫光，指针形态沿用 zoom-in。 */
+.display-markdown-image-frame {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--apple-radius-control);
+  background: transparent;
+  overflow: hidden;
+  vertical-align: top;
+}
+
+.display-markdown-image-frame > .display-markdown-image {
+  display: block;
+}
+
 .display-markdown-image {
   cursor: zoom-in;
 }
 
-.display-markdown-image:focus-visible {
+a .display-markdown-image-frame,
+a .display-markdown-image {
+  cursor: inherit;
+}
+
+:is(.display-markdown-image, .display-markdown-image-frame):focus-visible {
   outline: 3px solid var(--semantic-focus-ring);
   outline-offset: 2px;
 }
 
 /*
  * Markdown 图片通常不带宽高，落地前占 0 高度、落地后骤然撑开，正在读的段落会被顶走。
- * 加载期间先占一块最小高度并给出扫光骨架，把这段跳动压到最小。
+ * 加载期间在包裹容器预留最小尺寸并通过伪元素 transform 合成扫光，避免非合成重绘与跳动。
  */
-.display-markdown-image.is-loading {
+.display-markdown-image-frame.is-loading {
+  min-width: 160px;
   min-height: 140px;
   border: 1px solid var(--apple-separator);
   background-color: var(--apple-control);
+}
+
+.display-markdown-image-frame.is-loading::after {
+  content: '';
+  position: absolute;
+  inset: 0;
   background-image: linear-gradient(
     100deg,
     transparent 20%,
     color-mix(in srgb, var(--apple-surface-solid) 60%, transparent) 42%,
     transparent 64%
   );
-  background-size: 220% 100%;
   animation: display-markdown-image-shimmer 1.5s ease-in-out infinite;
+  pointer-events: none;
 }
 
-/* perf-allow non-composited: background-position 每帧触发重绘。合成友好的写法是把渐变放到伪元素上
-   动画 transform，但扫光直接挂在 <img> 上，而替换元素不渲染 ::before/::after——要改成 transform
-   就得先在 MarkdownDisplay 里给图片套一层包裹元素。当前代价有界：只在单张图片加载期间运行，
-   区域约等于 min-height 140px 的占位块，加载完成即停。若日后给图片加了包裹层，应改回 transform。 */
 @keyframes display-markdown-image-shimmer {
-  from { background-position: 130% 0; }
-  to { background-position: -30% 0; }
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
 }
 
 /* 正文图片的放大预览。Mermaid 全屏同样走 DialogPortal，两者的层级与安全区处理保持一致。 */
@@ -338,8 +363,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .display-markdown-image.is-loading {
-    background-image: none;
+  .display-markdown-image-frame.is-loading::after {
+    display: none;
     animation: none;
   }
 
@@ -369,7 +394,7 @@
 
 .display-markdown details {
   padding: var(--apple-space-2) var(--apple-space-2-5);
-  border: 1px solid var(--apple-separator);
+  border: 0.5px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: color-mix(in srgb, var(--apple-control), transparent 28%);
 }
@@ -385,15 +410,6 @@
   border-radius: var(--apple-radius-inner);
   background: color-mix(in srgb, var(--apple-yellow) 42%, transparent);
   color: inherit;
-}
-
-.display-markdown kbd {
-  padding: var(--apple-space-px) var(--apple-space-1-5);
-  border: 1px solid var(--apple-separator-strong);
-  border-radius: var(--apple-radius-inner);
-  background: var(--apple-control);
-  font-family: var(--apple-mono);
-  box-shadow: inset 0 -1px 0 var(--apple-separator-strong);
 }
 
 .display-markdown input[type='checkbox'] {
@@ -499,7 +515,7 @@
   justify-content: space-between;
   gap: var(--apple-space-3);
   padding: var(--apple-space-2) var(--apple-space-3) var(--apple-space-2) var(--apple-space-4);
-  border-bottom: 1px solid var(--apple-separator);
+  border-bottom: 0.5px solid var(--apple-separator);
   background: color-mix(in srgb, var(--apple-toolbar) 82%, transparent);
   -webkit-backdrop-filter: var(--apple-material-regular);
   backdrop-filter: var(--apple-material-regular);
@@ -546,8 +562,8 @@
   align-items: center;
   gap: var(--apple-space-px);
   padding: var(--apple-space-0-5);
-  border: 1px solid var(--apple-separator);
-  border-radius: calc(var(--apple-radius-control) + 4px);
+  border: 0.5px solid var(--apple-separator);
+  border-radius: calc(var(--apple-radius-control) + var(--apple-space-1));
   background: var(--apple-control);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--apple-surface-solid) 76%, transparent);
 }

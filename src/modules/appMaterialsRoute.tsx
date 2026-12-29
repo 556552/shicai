@@ -124,7 +124,7 @@ function MaterialLibraryContents({ view, groups, workspace, onReturnToParent, ch
       {!filesOpen && groupId !== null ? <Suspense fallback={null}><MaterialLibraryChildren groupId={groupId} workspace={workspace} browseCache={childrenBrowseCache} onReturnToParent={onReturnToParent} onCloseContent={view.dialog.onClose} /></Suspense> : null}
       <MaterialComposerPanel {...view.composer} filesOpen={filesOpen} onOpenFiles={onOpenFiles} onOpenMaterials={onOpenMaterials} />
       {filesOpen && groupId !== null ? (
-        <Suspense fallback={<div role="status">正在加载文件库…</div>}>
+        <Suspense fallback={<div className="native-loading-status" role="status">正在加载文件库…</div>}>
           <LibraryFilesPanel showFileTools={showFileTools} groupId={groupId} groups={groups} disabled={view.composer.busy || !view.composer.statusOk} {...view.files} />
         </Suspense>
       ) : (

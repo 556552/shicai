@@ -89,7 +89,7 @@
   display: grid;
   gap: var(--apple-space-3);
   padding: var(--apple-space-4) var(--apple-space-5);
-  border: 1px solid var(--apple-separator);
+  border: 0.5px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface);
 }
@@ -101,7 +101,6 @@
 .knowledge-reader h2 {
   margin: var(--apple-space-1) 0 0;
   color: var(--apple-text);
-  letter-spacing: -0.025em;
 }
 
 .knowledge-welcome h2 {
@@ -152,7 +151,7 @@
   justify-content: center;
   gap: var(--apple-space-1);
   padding: var(--apple-space-3);
-  border: 1px solid var(--apple-separator);
+  border: 0.5px solid var(--apple-separator);
   border-radius: var(--apple-radius-chip);
   background: var(--apple-surface);
 }
@@ -163,7 +162,6 @@
   font-size: calc(2.125rem + var(--apple-type-adjustment));
   line-height: calc(2.5rem + var(--apple-type-adjustment));
   font-weight: var(--apple-weight-medium);
-  font-variant-numeric: tabular-nums;
 }
 
 .knowledge-stat-grid small,
@@ -195,8 +193,7 @@
   margin-bottom: var(--apple-space-3);
 }
 
-.knowledge-section > header p,
-.knowledge-directory > header p {
+.knowledge-section > header p {
   margin: var(--apple-space-1) 0 0;
 }
 
@@ -654,7 +651,7 @@
 
 .knowledge-reference-list {
   overflow: hidden;
-  border: 1px solid var(--apple-separator);
+  border: 0.5px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
 }
 
@@ -668,7 +665,7 @@
   padding: var(--apple-space-3);
   color: var(--apple-text);
   text-decoration: none;
-  border-bottom: 1px solid var(--apple-separator);
+  border-bottom: 0.5px solid var(--apple-separator);
 }
 
 .knowledge-reference-list a:last-child {
@@ -682,7 +679,7 @@
 }
 
 .knowledge-custom-source {
-  border: 1px solid var(--apple-separator);
+  border: 0.5px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
 }
 
@@ -691,8 +688,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-.knowledge-custom-source > span { min-width: 0; }
 
 .knowledge-editor-dialog {
   width: min(720px, calc(100vw - var(--apple-space-6)));

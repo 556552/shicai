@@ -364,6 +364,7 @@ export function BaziWorkspace() {
   const [calculatedSignature, setCalculatedSignature] = useState('')
   const [selectedCandidateIndex, setSelectedCandidateIndex] = useState(0)
   const [error, setError] = useState('')
+  const calculationSequence = useRef(0)
   const inputFormRef = useRef<HTMLFormElement>(null)
   const [notice, setNotice] = useState('')
   const [calculating, setCalculating] = useState(false)
@@ -445,6 +446,7 @@ export function BaziWorkspace() {
   }
 
   async function calculate() {
+    const request = ++calculationSequence.current
     const requestSignature = formSignature
     setCalculating(true)
     setError('')
@@ -452,18 +454,21 @@ export function BaziWorkspace() {
     try {
       const input = buildInput()
       const { calculateBazi } = await loadCalendarEngine()
+      if (request !== calculationSequence.current) return
       const nextResult = await calculateBazi(
         input,
         findBaziRuleProfile(dayBoundary, timeBasis),
       )
+      if (request !== calculationSequence.current) return
       setResult(nextResult)
       setCalculatedSignature(requestSignature)
       setSelectedCandidateIndex(0)
       setArchiveName((current) => current || `${input.birthplace?.name ?? '命盘'} ${formatInputDate(input.date)}`)
     } catch (nextError) {
+      if (request !== calculationSequence.current) return
       setError(nextError instanceof Error ? nextError.message : '排盘失败，请检查输入。')
     } finally {
-      setCalculating(false)
+      if (request === calculationSequence.current) setCalculating(false)
     }
   }
 
@@ -494,6 +499,8 @@ export function BaziWorkspace() {
   }
 
   function openArchive(archive: BaziArchive) {
+    calculationSequence.current += 1
+    setCalculating(false)
     const input = archive.result.input
     const lunarSource = input.dateSource?.calendar === 'lunar' ? input.dateSource : null
     const nextDateSystem: DateSystem = lunarSource ? 'lunar' : 'gregorian'
@@ -656,8 +663,8 @@ export function BaziWorkspace() {
           aria-busy={calculating}
           className="bazi-input-card"
           ref={inputFormRef}
-          onFocusCapture={() => void loadCalendarEngine()}
-          onPointerEnter={() => void loadCalendarEngine()}
+          onFocusCapture={() => void loadCalendarEngine().catch(() => undefined)}
+          onPointerEnter={() => void loadCalendarEngine().catch(() => undefined)}
           onSubmit={(event) => { event.preventDefault(); void calculate() }}
         >
           <div className="bazi-section-heading">

@@ -4,6 +4,21 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { validateClipboardState } from '../../shared/clipboardCommandSchemas.mjs'
 
+// 刷新前直接观察本机事务的结果，慢设备不依赖固定的防抖等待时间。
+async function expectCachedClipboard(page: Page, text: string) {
+  await expect.poll(() => page.evaluate(() => new Promise<string>((resolve, reject) => {
+    const request = indexedDB.open('random-token-studio-clipboard', 1)
+    request.onerror = () => reject(request.error)
+    request.onsuccess = () => {
+      const db = request.result
+      const entries = db.transaction('states').objectStore('states').getAll()
+      entries.onsuccess = () => resolve(JSON.stringify(entries.result))
+      entries.onerror = () => reject(entries.error)
+      db.close()
+    }
+  }))).toContain(text)
+}
+
 async function clipboardFixture(contextOrContexts: BrowserContext | BrowserContext[], failFirstSave = false, maxBytes = 12 * 1024 * 1024, initialPatchSupport = false) {
   const contexts = Array.isArray(contextOrContexts) ? contextOrContexts : [contextOrContexts]
   const heldStateSaves = new Map<BrowserContext, { wait: Promise<void>; started: boolean }>()
@@ -830,7 +845,6 @@ test('保存结果未知后重试复用请求编号并保留草稿', async ({ pa
   const fixture = await clipboardFixture(context, true)
   await page.goto('/?workspace=materials', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('main.app-ready')).toBeVisible()
-  await page.waitForTimeout(1600)
   await page.getByRole('button', { name: '读取并保存剪贴板内容', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '保存剪贴板内容' })
   await expect(dialog.locator('.clipboard-content-block')).toHaveCount(1)
@@ -1018,8 +1032,7 @@ test('首次同步不可用仍缓存草稿，刷新后恢复并在重连后保�
   await pasteText(dialog, '# 离线草稿\n\n网络不可用时的正文')
   await dialog.getByRole('tab', { name: '编辑正文' }).click()
   await dialog.getByRole('textbox', { name: '第 1 条素材正文', exact: true }).fill('离线编辑后需要保留的完整正文')
-  // 等待领域的一次本机落盘节流；不等待任何远程保存成功。
-  await page.waitForTimeout(1300)
+  await expectCachedClipboard(page, '离线编辑后需要保留的完整正文')
   await page.reload({ waitUntil: 'domcontentloaded' })
   await expect(page.locator('main.app-ready')).toBeVisible()
   await page.getByRole('button', { name: '读取并保存剪贴板内容', exact: true }).click()
@@ -1046,7 +1059,7 @@ test('远程更新后的干净记录也能在服务不可用时从本机恢复',
   fixture.remoteEdit()
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await expect(dialog.getByRole('textbox', { name: '第 1 条素材正文', exact: true })).toHaveValue('另一设备的编辑内容')
-  await page.waitForTimeout(1100)
+  await expectCachedClipboard(page, '另一设备的编辑内容')
   fixture.setRecordsAvailable(false)
   await denyClipboard(context)
   await page.reload({ waitUntil: 'domcontentloaded' })
@@ -1346,7 +1359,7 @@ test('损坏缓存保留原数据直到下载并主动恢复写入', async ({ pa
   const dialog = page.getByRole('dialog', { name: '保存剪贴板内容' })
   await expect(dialog.locator('.clipboard-content-block')).toHaveCount(1)
   await expect(dialog.getByText(/已同步到当前工作区/)).toBeVisible()
-  await page.waitForTimeout(1100)
+  await expectCachedClipboard(page, 'fixture-clipboard')
   await page.evaluate(() => new Promise<void>((resolve, reject) => {
     const request = indexedDB.open('random-token-studio-clipboard', 1)
     request.onsuccess = () => {
@@ -1834,7 +1847,7 @@ test('增量同步暂时离线后刷新恢复未同步草稿', async ({ page, co
   await expect(dialog.getByRole('status', { name: '剪贴板草稿同步' })).toContainText('已同步到当前工作区')
   fixture.setRecordsAvailable(false)
   await dialog.getByRole('textbox', { name: '第 1 条素材正文', exact: true }).fill('离线时的增量草稿')
-  await page.waitForTimeout(1300)
+  await expectCachedClipboard(page, '离线时的增量草稿')
   await page.reload({ waitUntil: 'domcontentloaded' })
   await page.getByRole('button', { name: '读取并保存剪贴板内容', exact: true }).click()
   await expect(dialog.getByRole('textbox', { name: '第 1 条素材正文', exact: true })).toHaveValue('离线时的增量草稿')

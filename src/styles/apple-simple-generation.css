@@ -56,9 +56,9 @@ body .native-dialog.generator-core-dialog.temporary-material-create-dialog { wid
 .temporary-material-kind-picker legend, .temporary-material-create-name { font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-medium); }
 .temporary-material-kind-picker legend { margin-bottom: var(--apple-space-2); padding: 0; }
 .temporary-material-kind-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--apple-space-3); }
-.temporary-material-kind-option { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; gap: var(--apple-space-1); min-width: 0; padding: var(--apple-space-3-5); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-card); background: var(--apple-surface); cursor: pointer; }
+.temporary-material-kind-option { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; gap: var(--apple-space-1); min-width: 0; padding: var(--apple-space-3-5); border: 0.5px solid var(--apple-separator); border-radius: var(--apple-radius-card); background: var(--apple-surface); cursor: pointer; }
 .temporary-material-kind-option > svg { color: var(--apple-text-secondary); margin-bottom: var(--apple-space-2); }
-.temporary-material-kind-option > input[type='radio'] { appearance: auto; align-self: start; width: 20px; height: 20px; min-height: 0; margin: var(--apple-space-1) 0 0; padding: 0; border: 0; box-shadow: none; accent-color: var(--apple-accent); cursor: inherit; }
+.temporary-material-kind-option > input[type='radio'] { align-self: start; width: 20px; height: 20px; min-height: 0; margin: var(--apple-space-1) 0 0; padding: 0; box-shadow: none; cursor: inherit; }
 .temporary-material-kind-option > :is(strong, small) { grid-column: 1 / -1; overflow-wrap: anywhere; }
 .temporary-material-kind-option > strong { font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-semibold); }
 .temporary-material-kind-option > small { color: var(--apple-text-secondary); font-size: var(--apple-type-caption); line-height: var(--apple-leading-compact); }

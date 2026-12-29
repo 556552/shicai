@@ -1,5 +1,6 @@
 import { Keyboard, Pause, Play, Unplug } from 'lucide-react'
-import { useEffect, useRef, type RefObject } from 'react'
+import { useEffect, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { NativeButton, NativePopover } from '../ui/native'
 import { BrowserExtensionDownload } from './BrowserExtensionDownload'
 import type { ResultMarkStore } from './resultFullscreenMarking'
@@ -13,25 +14,30 @@ type Props = {
   onLoadMore: () => void
   open: boolean
   onOpenChange: (open: boolean) => void
+  menuSlot?: HTMLElement | null
   alignmentRef: RefObject<HTMLElement | null>
 }
 
 /** 收起面板继续保持当前预览绑定；用户在扩展中一次确认即可连接并启用。 */
-export function PreviewExtensionControl({ store, count, visibleLimit, onLoadMore, open, onOpenChange, alignmentRef }: Props) {
+export function PreviewExtensionControl({ store, count, visibleLimit, onLoadMore, open, onOpenChange, alignmentRef, menuSlot }: Props) {
   const { state, pause, resume, disconnect } = usePreviewExtensionControl({ store, count })
-  const anchorRef = useRef<HTMLSpanElement>(null)
   const lastChangedIndex = store.getSnapshot().lastChangedIndex
   useEffect(() => {
     if (lastChangedIndex < 0) return
     if (lastChangedIndex >= visibleLimit) { onLoadMore(); return }
     // 连续推进只在下一帧带出最新项；取消过期滚动，不切换焦点或丢弃标记。
     const frame = requestAnimationFrame(() => {
-      anchorRef.current?.closest('.result-fullscreen')?.querySelector(`[data-result-mark-index="${lastChangedIndex}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      alignmentRef.current?.closest('.result-fullscreen')?.querySelector(`[data-result-mark-index="${lastChangedIndex}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     })
     return () => cancelAnimationFrame(frame)
-  }, [lastChangedIndex, visibleLimit, onLoadMore])
+  }, [lastChangedIndex, visibleLimit, onLoadMore, alignmentRef])
   const label = state.connected ? state.paused ? '已暂停' : '已连接' : '未连接'
-  return <span ref={anchorRef} className="preview-extension-anchor" data-extension-active={state.connected} data-dialog-escape={open ? 'local' : undefined} onKeyDown={(event) => {
+  // 只移动未连接时的入口。关闭菜单不卸载扩展会话，连接后暂停入口常驻工具栏。
+  const inMenu = menuSlot !== undefined && !state.connected
+  useEffect(() => {
+    if (inMenu && !menuSlot && open) onOpenChange(false)
+  }, [inMenu, menuSlot, open, onOpenChange])
+  const control = <span className="preview-extension-anchor" data-extension-active={state.connected} data-dialog-escape={open ? 'local' : undefined} onKeyDown={(event) => {
     if (event.key !== 'Escape' || !open) return
     event.preventDefault(); event.stopPropagation(); onOpenChange(false)
     event.currentTarget.querySelector<HTMLButtonElement>('button[aria-expanded]')?.focus()
@@ -60,4 +66,6 @@ export function PreviewExtensionControl({ store, count, visibleLimit, onLoadMore
       </section>
     </NativePopover>
   </span>
+  if (!inMenu) return control
+  return menuSlot ? createPortal(control, menuSlot) : null
 }

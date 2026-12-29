@@ -7,6 +7,7 @@ import { downloadTextFileFromBrowser } from '../backend'
 import { NativeButton } from '../ui/NativeButton'
 import { NativeMenu } from '../ui/NativeMenu'
 import { NativeAssetIcon } from '../ui/NativeAssetIcon'
+import { NativeProgressBar } from '../ui/NativeProgressBar'
 import { CompetitionWhatIfPanel } from './competitionWhatIfPanel'
 import type { CompetitionRun } from './competitionBackend'
 import { CompetitionEvolutionIndicator, CompetitionEvolutionSummary, type CompetitionActiveReason } from './competitionEvolutionPanel'
@@ -95,7 +96,7 @@ export function CompetitionReportPanel({ run, onTrackOpponent }: { run: Competit
 
     {!report.input.totalOnly ? <section className="competition-card"><header><div><h2>分部表现与差距</h2><p>对比基准为本次模拟对手；同档对手指总分相近的样本，结论限于本次分部表现。</p></div></header><div className="competition-diagnostics">{report.sections.map((section) => <article key={section.id}>
       <header><h3>{section.name}</h3><strong>{format(section.score)} / {format(section.maxScore)}</strong></header>
-      <meter min={0} max={section.maxScore} value={section.score} aria-label={`${section.name}得分`} />
+      <NativeProgressBar aria-label={`${section.name}得分`} value={section.maxScore > 0 ? section.score / section.maxScore : 0} />
       <dl><div><dt>{report.exact ? '分部名次' : '分部估算名次'}</dt><dd>{report.exact ? '' : '约'}第 {format(section.rank)} 名{!report.exact ? <small className="competition-rank-interval">区间 {format(section.rankInterval[0])}–{format(section.rankInterval[1])}</small> : null}</dd></div><div><dt>{report.exact ? '群体均分' : '样本均分'}</dt><dd>{format(section.mean)}</dd></div><div><dt>{report.exact ? '同档均分' : '同档样本均分'}</dt><dd>{format(section.peerMean)}</dd></div><div><dt>与同档均分差距</dt><dd>{section.gapToPeers > 0 ? `低 ${format(section.gapToPeers)} 分` : section.gapToPeers < 0 ? `高 ${format(-section.gapToPeers)} 分` : '持平'}</dd></div></dl>
     </article>)}</div>{/* 保留完整建议，默认折叠以让诊断指标保持相同阅读节奏。 */}<details className="competition-report-details">
       <summary className="competition-muted">分部差距不能直接推断具体错题或知识点。建议下一轮围绕偏低部分完成专项练习，再用实际成绩验证。</summary>

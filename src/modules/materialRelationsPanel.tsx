@@ -4,6 +4,7 @@ import relationEmptyAsset from '../assets/states/file-text.svg'
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  ChevronDown,
   Link2,
   Network,
   Pencil,
@@ -702,7 +703,7 @@ export function MaterialRelationsPanel({
         />
       )}
           <details className="material-relation-help">
-            <summary>关系如何使用</summary>
+            <summary><ChevronDown size={14} aria-hidden="true" /><span>关系如何使用</span></summary>
             <p>关系是双向可见的：在任一端打开详情都能看到。学习角色可在类型里配置。</p>
             {!relations.length && !typeFilter ? learningActions : null}
           </details>

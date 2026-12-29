@@ -158,13 +158,6 @@ select,
   .mobile-nav-item {
     min-height: 44px;
   }
-
-  .workspace,
-  .native-panel,
-  .document-import-body,
-  .result-fullscreen-body {
-    -webkit-overflow-scrolling: touch;
-  }
 }
 
 /* 主题切换的整页交叉淡入。默认转场是 0.25s ease，与本项目的动效档位不一致，

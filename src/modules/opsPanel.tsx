@@ -357,6 +357,9 @@ export function OpsGovernancePanel({
   const [mediaFilter, setMediaFilter] = useState<MediaIssueFilter>('all')
   const [managedBackups, setManagedBackups] = useState<ManagedBackupSummary[]>([])
   const [managedBackupPreview, setManagedBackupPreview] = useState<ManagedBackupPreview | null>(null)
+  // 同一批点击可能发生在 React 更新按钮禁用状态之前。
+  const managedBackupLock = useRef(false)
+  const [restoreError, setRestoreError] = useState('')
   const [managedBackupBusyId, setManagedBackupBusyId] = useState('')
   const [managedBackupError, setManagedBackupError] = useState('')
   const [objectVersions, setObjectVersions] = useState<ObjectVersionEntry[]>([])
@@ -605,6 +608,8 @@ export function OpsGovernancePanel({
   }, [refreshManagedBackups, statusOk])
 
   async function verifyBackupPoint(backupId: string) {
+    if (managedBackupLock.current) return
+    managedBackupLock.current = true
     setManagedBackupBusyId(backupId)
     try {
       const verified = await opsBackend.verifyManagedBackup(backupId)
@@ -613,11 +618,14 @@ export function OpsGovernancePanel({
     } catch (error) {
       setManagedBackupError(error instanceof Error ? error.message : '备份校验失败')
     } finally {
+      managedBackupLock.current = false
       setManagedBackupBusyId('')
     }
   }
 
   async function previewBackupPoint(backupId: string) {
+    if (managedBackupLock.current) return
+    managedBackupLock.current = true
     setManagedBackupBusyId(backupId)
     try {
       const preview = await opsBackend.previewManagedBackup(backupId)
@@ -629,11 +637,14 @@ export function OpsGovernancePanel({
       setManagedBackupError(error instanceof Error ? error.message : '备份差异预览失败')
       return null
     } finally {
+      managedBackupLock.current = false
       setManagedBackupBusyId('')
     }
   }
 
   async function requestRestoreBackupPoint(backup: ManagedBackupSummary) {
+    if (managedBackupLock.current) return
+    setRestoreError('')
     const preview = backupTask.backupPreviewBeforeRestore === false
       ? undefined
       : await previewBackupPoint(backup.id) ?? undefined
@@ -642,20 +653,28 @@ export function OpsGovernancePanel({
   }
 
   async function confirmManagedRestore() {
-    if (!pendingManagedRestore) return
+    if (!pendingManagedRestore || managedBackupLock.current) return
+    managedBackupLock.current = true
+    setRestoreError('')
     setManagedBackupBusyId(pendingManagedRestore.backup.id)
     try {
       const result = await opsBackend.restoreManagedBackup(
         pendingManagedRestore.backup.id,
         pendingManagedRestore.preview?.checksum,
       )
-      await onManagedBackupRestored(result)
+      // 恢复已提交，后续刷新失败也不能让用户重复执行恢复。
       setPendingManagedRestore(null)
-      await refreshManagedBackups()
+      setManagedBackupError('')
+      try {
+        await onManagedBackupRestored(result)
+        await refreshManagedBackups()
+      } catch {
+        setManagedBackupError('已恢复备份，刷新数据失败，请重新加载页面')
+      }
     } catch (error) {
-      setManagedBackupError(error instanceof Error ? error.message : '备份恢复失败')
-      setPendingManagedRestore(null)
+      setRestoreError(error instanceof Error ? error.message : '备份恢复失败')
     } finally {
+      managedBackupLock.current = false
       setManagedBackupBusyId('')
     }
   }
@@ -766,21 +785,21 @@ export function OpsGovernancePanel({
                   <div className="button-row backup-point-actions">
                     <NativeButton
                       className="native-action-button compact"
-                      disabled={busy || managedBackupBusyId === backup.id}
+                      disabled={busy || Boolean(managedBackupBusyId)}
                       onClick={() => void verifyBackupPoint(backup.id)}
                     >
                       <span>校验</span>
                     </NativeButton>
                     <NativeButton
                       className="native-action-button compact"
-                      disabled={busy || managedBackupBusyId === backup.id}
+                      disabled={busy || Boolean(managedBackupBusyId)}
                       onClick={() => void previewBackupPoint(backup.id)}
                     >
                       <span>差异</span>
                     </NativeButton>
                     <NativeButton
                       className="native-action-button compact"
-                      disabled={busy || managedBackupBusyId === backup.id || backup.verification.status === 'invalid'}
+                      disabled={busy || Boolean(managedBackupBusyId) || backup.verification.status === 'invalid'}
                       onClick={() => void requestRestoreBackupPoint(backup)}
                     >
                       <span>恢复</span>
@@ -1492,6 +1511,7 @@ export function OpsGovernancePanel({
               <strong>选中恢复点</strong>
               <p>{managedBackupTime(pendingManagedRestore.backup.createdAt)} · {verificationLabel(pendingManagedRestore.backup)}</p>
             </div>
+            {restoreError ? <p className="governance-confirm-feedback danger-text" role="alert">{restoreError}</p> : null}
             <p className="governance-confirm-feedback">{managedRestoreDescription(pendingManagedRestore.backup, pendingManagedRestore.preview)}</p>
           </NativeDialog>
         </DialogPortal>

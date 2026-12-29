@@ -261,11 +261,6 @@ a:focus-visible,
   font-style: normal;
 }
 
-.generation-progress progress {
-  width: 100%;
-  accent-color: var(--apple-accent);
-}
-
 .document-import-stages {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -352,7 +347,7 @@ a:focus-visible,
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
-  .generation-progress progress {
+  .generation-progress .native-progress-bar {
     grid-area: 2 / 1 / auto / -1;
   }
 }
@@ -410,7 +405,7 @@ a:focus-visible,
     outline-offset: -3px;
   }
 
-  input[type='checkbox']:not(.native-switch-input):not(.native-switch input) {
+  input:is([type='checkbox'], [type='radio']):not(.native-switch-input):not(.native-switch input) {
     appearance: auto;
     background-image: none;
     accent-color: auto;

@@ -36,7 +36,6 @@
 .category-outline-mobile-row.selected {
   color: var(--apple-selected);
   background: var(--apple-selection-soft);
-  border-inline-start-color: var(--apple-selected);
 }
 
 .category-outline-row:focus-visible {

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import type { DisplayItem, MaterialGroupDisplayConfig } from './displayEngine'
 import { NativeButton } from './ui/native'
 
@@ -10,7 +10,10 @@ export function ResultTableHeader({ config }: { config?: MaterialGroupDisplayCon
 
 export function ResultTableRow({ display, tags: savedTags, children }: { display: DisplayItem; tags?: string[]; children: ReactNode }) {
   const [expanded, setExpanded] = useState(false)
-  const tags = savedTags ? savedTags.map((tag) => tag.startsWith('#') ? tag : `#${tag}`) : [...new Set(display.rawText.match(/#[\p{L}\p{N}_-]+/gu) ?? [])]
+  const tags = useMemo(
+    () => (savedTags ? savedTags.map((tag) => (tag.startsWith('#') ? tag : `#${tag}`)) : [...new Set(display.rawText.match(/#[\p{L}\p{N}_-]+/gu) ?? [])]),
+    [display.rawText, savedTags],
+  )
   return (
     <div className="result-table-row" role="row" aria-rowindex={display.index + 2}>
       <span role="cell">{display.index + 1}</span>

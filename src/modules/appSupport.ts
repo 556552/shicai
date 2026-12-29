@@ -1090,7 +1090,7 @@ export function materialAssetImageSrc(asset: MaterialAsset | null | undefined, p
       preferred === 'thumbnail'
         ? asset.thumbnailUrl || asset.url || asset.dataUrl
         : asset.url || asset.dataUrl || asset.thumbnailUrl
-    return typeof source === 'string' ? backendResourceUrl(source) : ''
+    return typeof source === 'string' ? backendResourceUrl(source, 'image') : ''
   } catch {
     return ''
   }

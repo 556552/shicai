@@ -386,8 +386,16 @@ export function isBrowserRuntime() {
   return !isTauriRuntime()
 }
 
-export function backendResourceUrl(path: unknown) {
+export function backendResourceUrl(path: unknown, usage?: 'image') {
   if (typeof path !== 'string' || !path) return ''
+  if (isBrowserRuntime()) {
+    // 浏览器会把反斜杠和部分控制字符归一化，先拒绝能改写来源的路径。
+    if (path !== path.trim() || /[\\\p{Cc}]/u.test(path) || path.startsWith('//')) return ''
+    // 仅素材图片展示允许 SVG，普通文件、下载地址不能把 SVG 当文档打开。
+    if (usage === 'image' && /^data:image\/svg\+xml[;,]/i.test(path)) return path
+    if (/^data:/i.test(path)) return /^data:(?:image\/(?:png|jpe?g|gif|webp|avif|bmp)|(?:audio|video)\/[\w.+-]+)[;,]/i.test(path) ? path : ''
+    if (/^[a-z][\w+.-]*:/i.test(path) && !/^(?:blob:|https?:\/\/)/i.test(path)) return ''
+  }
   if (/^(data:|blob:|https?:|file:)/i.test(path)) return path
   const normalized = path.startsWith('/') ? path : `/${path}`
   return `${runtimeApiBase()}${normalized}`

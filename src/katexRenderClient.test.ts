@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 class WorkerDouble {
   static instances: WorkerDouble[] = []
   onmessage: ((event: MessageEvent) => void) | null = null
+  onmessageerror: (() => void) | null = null
   onerror: (() => void) | null = null
   posts: Array<{ jobId: number; tex: string }> = []
   terminated = false
@@ -34,6 +35,14 @@ describe('recoverable KaTeX worker', () => {
     expect(worker.terminated).toBe(false)
     worker.complete('second')
     await expect(second).resolves.toBe('second')
+  })
+
+  it('rejects an unreadable worker response without waiting for timeout', async () => {
+    const { renderKatexSource } = await import('./katexRenderClient')
+    const result = renderKatexSource(longFormula, false)
+    WorkerDouble.instances[0].onmessageerror?.()
+    await expect(result).rejects.toThrow('公式渲染失败')
+    expect(WorkerDouble.instances[0].terminated).toBe(true)
   })
 
   it('fails only the timed-out long formula, recreates a worker and keeps queued/later jobs usable', async () => {

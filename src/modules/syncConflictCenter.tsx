@@ -1,5 +1,5 @@
 import '../styles/apple-sync-conflicts.css'
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useEffectEvent, useMemo, useState, type CSSProperties } from 'react'
 import syncEmptyGlyph from '../assets/system/file-text.svg'
 import { loadSyncConflictSnapshotsBackend } from './backendHooks'
 import {
@@ -59,17 +59,31 @@ export function SyncConflictCenter({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(
     queue.filter((entry) => entry.status === 'conflict').map((entry) => entry.id),
   ))
-  const [snapshots, setSnapshots] = useState<Record<string, SyncConflictSnapshot | null>>({})
+  const [loaded, setLoaded] = useState<{
+    request: { key: string; isOnline: boolean }
+    snapshots: Record<string, SyncConflictSnapshot | null>
+    error: string
+  } | null>(null)
   const [choices, setChoices] = useState<Record<string, Record<string, SyncConflictChoice>>>({})
-  const [loadingSnapshots, setLoadingSnapshots] = useState(() => isOnline && queue.some((entry) => entry.status === 'conflict'))
   const [snapshotRetry, setSnapshotRetry] = useState(0)
-  const [snapshotError, setSnapshotError] = useState('')
   const [preview, setPreview] = useState<ResolutionPreview | null>(null)
   const [applying, setApplying] = useState(false)
   const [resolutionError, setResolutionError] = useState('')
   const busy = syncing || applying
-  const hasConflicts = queue.some((entry) => entry.status === 'conflict')
-  const snapshotsLoading = isOnline && loadingSnapshots && hasConflicts
+  // 仅冲突目标、版本或重试次数变化时重读。新请求不能沿用旧版本提交。
+  const requests = queue.flatMap((entry) => {
+    const id = syncConflictEntityId(entry)
+    return entry.entityKey && id && entry.status === 'conflict'
+      ? [{ entityKey: entry.entityKey, target: entry.target, id, revision: entry.serverRevision, queueId: entry.id, attempt: entry.attemptCount }]
+      : []
+  })
+  const key = requests.length ? JSON.stringify([requests, snapshotRetry]) : ''
+  // 断网时可查看原快照，重连后必须等本轮响应再开放提交。
+  const request = useMemo(() => ({ key, isOnline }), [key, isOnline])
+  const current = loaded?.request === request || (!isOnline && loaded?.request.key === key) ? loaded : null
+  const snapshots = current?.snapshots ?? {}
+  const snapshotError = current?.error ?? ''
+  const snapshotsLoading = isOnline && Boolean(key) && !current
   const snapshotsUnavailable = snapshotsLoading || Boolean(snapshotError)
   const previewCopy = preview ? resolutionCopy(preview.action) : null
   const activeEntry = queue.find((entry) => entry.id === activeId) ?? queue[0] ?? null
@@ -92,38 +106,21 @@ export function SyncConflictCenter({
   // 显式选择只覆盖对应字段，保留其余字段按三方差异推导的默认版本。
   const activeChoices = { ...defaultSyncConflictChoices(activeFields), ...choices[activeEntry?.id ?? ''] }
 
+  const readSnapshots = useEffectEvent(() =>
+    loadSyncConflictSnapshotsBackend(requests.map(({ entityKey, target, id }) => ({ entityKey, target, id }))))
+
   useEffect(() => {
-    if (!isOnline) return
-    const requests = queue.flatMap((entry) => {
-      const id = syncConflictEntityId(entry)
-      return entry.entityKey && id && entry.status === 'conflict'
-        ? [{ entityKey: entry.entityKey, target: entry.target, id }]
-        : []
-    })
-    if (!requests.length) return
+    if (!request.isOnline || !request.key) return
     let cancelled = false
-    const timer = window.setTimeout(() => {
-      setLoadingSnapshots(true)
-      setSnapshotError('')
-      // 新一轮读取不能继续把旧快照当作可提交版本。
-      setSnapshots({})
-      loadSyncConflictSnapshotsBackend(requests)
-        .then((result) => {
-          if (cancelled) return
-          setSnapshots(Object.fromEntries(result.map((entry) => [entry.entityKey, entry.snapshot])))
-        })
-        .catch((error) => {
-          if (!cancelled) setSnapshotError(error instanceof Error ? error.message : String(error))
-        })
-        .finally(() => {
-          if (!cancelled) setLoadingSnapshots(false)
-        })
-    }, 0)
-    return () => {
-      cancelled = true
-      window.clearTimeout(timer)
-    }
-  }, [isOnline, queue, snapshotRetry])
+    void readSnapshots().then((result) => {
+      if (cancelled) return
+      const snapshots = Object.fromEntries(result.map((entry) => [entry.entityKey, entry.snapshot]))
+      setLoaded({ request, snapshots, error: '' })
+    }).catch((error) => {
+      if (!cancelled) setLoaded({ request, snapshots: {}, error: error instanceof Error ? error.message : String(error) })
+    })
+    return () => { cancelled = true }
+  }, [request])
 
   function toggleSelected(id: string) {
     setSelectedIds((current) => {
@@ -165,9 +162,10 @@ export function SyncConflictCenter({
   }
 
   async function retrySelected() {
-    if (busy || !isOnline || !selectedEntries.length) return
+    if (busy || !isOnline) return
     setResolutionError('')
-    if (snapshotError && hasConflicts) { setSnapshotRetry((value) => value + 1); return }
+    if (snapshotError) { setSnapshotRetry((value) => value + 1); return }
+    if (!selectedEntries.length) return
     setApplying(true)
     const ids = selectedEntries.map((entry) => entry.id)
     try {
@@ -224,10 +222,10 @@ export function SyncConflictCenter({
               className="native-action-button"
               busy={busy}
               busyLabel="正在重试"
-              disabled={!selectedEntries.length || busy || !isOnline}
+              disabled={(!snapshotError && !selectedEntries.length) || busy || !isOnline}
               onClick={retrySelected}
             >
-              重试所选
+              {snapshotError ? '重新读取服务器快照' : '重试所选'}
             </NativeButton> : null}
             <NativeButton
               className="native-action-button"

@@ -26,6 +26,16 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('backend helpers', () => {
   it('keeps unsafe runtime resource urls from crashing', () => {
+    for (const url of ['//example.org/x', '/\\example.org', 'file:///etc/test', 'data:text/html,hello', 'java\nscript:x']) {
+      expect(backendResourceUrl(url)).toBe('')
+    }
+    for (const url of ['data:image/png;base64,AA==', 'https://example.org/x', 'blob:https://example.org/id']) {
+      expect(backendResourceUrl(url)).toBe(url)
+    }
+    const svg = 'data:image/svg+xml,%3Csvg%2F%3E'
+    expect(backendResourceUrl(svg)).toBe('')
+    expect(backendResourceUrl(svg, 'image')).toBe(svg)
+    expect(backendResourceUrl('data:text/html,hello', 'image')).toBe('')
     expect(backendResourceUrl(null)).toBe('')
     expect(backendResourceUrl(Symbol('bad-url') as never)).toBe('')
     expect(backendResourceUrl('/uploads/a.png')).toBe('/uploads/a.png')

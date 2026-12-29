@@ -165,6 +165,15 @@ describe('readable document imports', () => {
     expect(document.content.split('\n---\n')).toHaveLength(2)
   })
 
+  it('extracts real article content without embedded documents or script text', () => {
+    const document = readHtmlDocument(
+      '<script>"<article>伪正文</article>"</script ><article><p onclick="bad()">真实正文</p><object>嵌入内容</object><iframe>隐藏内容</iframe ></article>',
+      { fileName: 'article.html', sourceType: 'html' },
+    )
+    expect(document.content).toContain('真实正文')
+    expect(document.content).not.toMatch(/伪正文|嵌入内容|隐藏内容|bad/)
+  })
+
   it('imports ChatGPT clipboard Markdown as one readable document', async () => {
     const document = await readableDocumentFromClipboardText(
       '<p>普通扁平正文</p>',

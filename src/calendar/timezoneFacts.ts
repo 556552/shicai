@@ -103,7 +103,8 @@ export function intlTimeZoneTransitions(zoneId: string, range?: InstantRange) {
   const cached = transitionCache.get(cacheKey)
   if (cached) return cached
   const transitions: TimezoneTransitionFact[] = []
-  const step = end - start <= 8 * DAY_MS ? 3 * 60 * 60 * 1000 : 7 * DAY_MS
+  // 例如巴西 2000 年 10 月部分地区仅间隔 167 小时就撤回夏令时。
+  const step = end - start <= 8 * DAY_MS ? 3 * 60 * 60 * 1000 : 6 * DAY_MS
   let previousInstant = start
   let previousOffset = offsetAtMilliseconds(zoneId, previousInstant)
   for (let cursor = Math.min(end, start + step); cursor <= end; cursor = Math.min(end, cursor + step)) {

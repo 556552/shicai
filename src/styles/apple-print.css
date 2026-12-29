@@ -83,16 +83,14 @@
     backdrop-filter: none;
   }
 
-  /* 分页：标题不与正文分家，图表、代码块、表格行不从中间裁断。 */
+  /* 分页：标题不与正文分家，仅避免拆分图表与单行，允许长表格、代码和正文跨页。 */
   .display-markdown :is(h1, h2, h3, h4, h5, h6) {
     break-after: avoid-page;
     break-inside: avoid;
   }
 
-  .display-markdown :is(pre, blockquote, figure, table, img),
-  .display-code-block,
-  .display-mermaid,
-  .result-document-item {
+  .display-markdown :is(figure, tr, img),
+  .display-mermaid {
     break-inside: avoid;
   }
 

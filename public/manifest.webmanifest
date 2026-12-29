@@ -1,7 +1,7 @@
 {
   "name": "蓍蔡",
   "short_name": "蓍蔡",
-  "description": "本地素材抽签和管理工具",
+  "description": "个人素材管理、随机生成与持续学习工作台",
   "start_url": ".",
   "scope": ".",
   "display": "standalone",

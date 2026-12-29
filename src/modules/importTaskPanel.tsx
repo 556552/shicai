@@ -14,6 +14,7 @@ import {
   NativeButton,
   NativeEmptyState,
   NativeMenu,
+  NativeProgressBar,
 } from '../ui/native'
 
 export type ImportTaskPanelProps = {
@@ -114,7 +115,7 @@ export function ImportTaskPanel({
                   {session.heartbeatAt ? ` · 心跳 ${session.heartbeatAt}` : ''}
                 </small>
                 {session.errorMessage ? <small role="alert">{session.errorMessage}</small> : null}
-                <progress value={session.savedCount + session.skippedCount} max={Math.max(1, session.totalCount)} />
+                <NativeProgressBar aria-label="导入进度" value={(session.savedCount + session.skippedCount) / Math.max(1, session.totalCount)} />
               </div>
               <div className="button-row">
                 <NativeMenu

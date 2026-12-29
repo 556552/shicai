@@ -519,7 +519,7 @@ export function writeImportReport(report: ImportReport) {
 
 export function downloadJson(value: unknown, fileName: string) {
   const blob = new Blob([JSON.stringify(value, null, 2)], { type: 'application/json;charset=utf-8' })
-  downloadBlob(blob, withImageExtension(fileName, 'application/json').replace(/\.webp$/, '.json'))
+  downloadBlob(blob, fileName.replace(/(?:\.[^.]+)?$/, '.json'))
 }
 
 export function padNumber(value: number) {

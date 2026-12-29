@@ -166,6 +166,7 @@ function materialOutlineFocusTarget(target: MaterialOutlineTarget) {
 function MaterialTextOutline({
   activeId,
   entries,
+  onClose,
   onScrollTop,
   onSelect,
   scanLimited,
@@ -173,6 +174,7 @@ function MaterialTextOutline({
 }: {
   activeId: string
   entries: MaterialOutlineEntry[]
+  onClose?: () => void
   onScrollTop: () => void
   onSelect: (entry: MaterialOutlineEntry) => void
   scanLimited: boolean
@@ -210,10 +212,17 @@ function MaterialTextOutline({
     <nav className="material-text-outline" aria-label="正文目录">
       <header className="material-text-outline-header">
         <span><ListTree size={15} />目录 · <small title={outlineLimitTitle}>{entries.length} 项{truncated ? '+' : ''}{scanLimited && !truncated ? '*' : ''}</small></span>
-        <NativeButton className="material-text-outline-top" type="button" onClick={onScrollTop}>
-          <ArrowUp size={14} />
-          <span>顶部</span>
-        </NativeButton>
+        <span className="material-text-outline-actions">
+          <NativeButton className="material-text-outline-top" type="button" onClick={onScrollTop}>
+            <ArrowUp size={14} />
+            <span>顶部</span>
+          </NativeButton>
+          {onClose ? (
+            <NativeButton className="material-text-outline-close" type="button" aria-label="收起目录" title="收起目录（Esc）" onClick={onClose}>
+              <span>收起</span>
+            </NativeButton>
+          ) : null}
+        </span>
       </header>
       <ol className="material-text-outline-list" ref={listRef}>
         {entries.map((entry) => (
@@ -892,7 +901,7 @@ export function MaterialDetailDialog({
           </div>
 
         {findOpen && findAvailable ? (
-          <Suspense fallback={<div className="display-find-bar" role="status">正在打开正文查找…</div>}>
+          <Suspense fallback={<div className="display-find-bar native-loading-status" role="status">正在打开正文查找…</div>}>
             <FindInPageBar
               containerRef={findContainerRef}
               contentKey={`${outlineSourceKey}:${mode}:${textViewMode}`}
@@ -910,6 +919,7 @@ export function MaterialDetailDialog({
               <MaterialTextOutline
                 activeId={activeOutlineId}
                 entries={outlineEntries}
+                onClose={() => setOpenOutlineSheetKey(null)}
                 onScrollTop={scrollMaterialToTop}
                 onSelect={selectOutlineEntry}
                 scanLimited={outlineScanLimited}
@@ -1282,7 +1292,7 @@ function MaterialMetaPanel({
             ) : null}
           </div>
           {sourceSnapshotOpen && sourceArtifactVerified && viewer.sourceArtifact.schemaVersion === 2 ? (
-            <Suspense fallback={<small role="status">正在加载原文下载…</small>}>
+            <Suspense fallback={<small className="native-loading-status" role="status">正在加载原文下载…</small>}>
               <SourceArtifactDownloads artifact={viewer.sourceArtifact} />
             </Suspense>
           ) : null}

@@ -7,7 +7,7 @@ import type { MaterialNodeDrawRequest } from './materialHierarchyTypes'
 import type { GenerationHierarchyWorkspaceProps } from './GenerationHierarchyWorkspace'
 import type { CurrentGenerationCommand } from './useCurrentGenerationCommand'
 import type { GeneratorInspectorProps, GeneratorWorkspaceOverviewProps } from './generatorInspector'
-import { DialogPortal, NativeButton, NativeDialog, NativeEmptyState, NativeTextField } from '../ui/native'
+import { DialogPortal, NativeButton, NativeDialog, NativeEmptyState, NativeProgressBar, NativeTextField } from '../ui/native'
 import { AmbientSurface } from './AmbientSurface'
 import { DeferredComponent } from '../ui/DeferredComponent'
 import {
@@ -185,7 +185,7 @@ export function AppGeneratorRoute({ active, hierarchy, onGenerationCommandChange
               <strong>{progress.label}</strong>
               <em>{progress.detail}</em>
             </span>
-            <progress value={progress.current} max={progress.total} />
+            <NativeProgressBar aria-label="生成进度" value={progress.current / Math.max(1, progress.total)} />
             <NativeButton className="native-action-button" onClick={progress.onCancel} disabled={progress.cancelDisabled}>
               <X size={15} /><span>取消</span>
             </NativeButton>
@@ -260,19 +260,17 @@ export function AppGeneratorRoute({ active, hierarchy, onGenerationCommandChange
               <LoadMoreButton {...result.loadMore} />
             </div>
           ) : (
-            <>
-              <TextResultPreview
-                {...result.presentation.text.preview}
-                emptyText={generatorEmptyGuideText(
-                  result.presentation.text.libraryEmpty,
-                  result.presentation.text.currentGroupEmpty,
-                )}
-                emptyAction={result.presentation.text.emptyGuide
-                  ? <GeneratorEmptyGuide {...result.presentation.text.emptyGuide} />
-                  : undefined}
-              />
-              <LoadMoreButton {...result.loadMore} />
-            </>
+            <TextResultPreview
+              {...result.presentation.text.preview}
+              emptyText={generatorEmptyGuideText(
+                result.presentation.text.libraryEmpty,
+                result.presentation.text.currentGroupEmpty,
+              )}
+              emptyAction={result.presentation.text.emptyGuide
+                ? <GeneratorEmptyGuide {...result.presentation.text.emptyGuide} />
+                : undefined}
+              footer={<LoadMoreButton {...result.loadMore} />}
+            />
           )}
         </div>
         {readyToGenerate ? <p className="generator-home-result-hint">生成后，可复制、导出或收藏结果。</p> : null}

@@ -9,6 +9,7 @@ import {
 import {
   Component,
   lazy,
+  memo,
   type ReactNode,
   Suspense,
   useCallback,
@@ -83,6 +84,7 @@ const DISPLAY_WORKER_TIMEOUT_MS = 4000
 const FAILED_IMAGE_SRC_CACHE_LIMIT = 300
 const failedImageSrcCache = new Set<string>()
 const emptyVirtualHeights = new Map<number, number>()
+const EMPTY_EXPANDED_KEYS = new Set<string>()
 export type ResultTextViewMode = 'auto' | 'markdown' | 'raw'
 const LazyMarkdownDisplay = lazy(() =>
   import('./MarkdownDisplay').then((module) => ({ default: module.MarkdownDisplay })),
@@ -114,7 +116,7 @@ export function MediaResultGrid({
   sourceGroupNames,
   richTextPreview = false,
   textViewMode = 'auto',
-  expandedKeys = new Set<string>(),
+  expandedKeys = EMPTY_EXPANDED_KEYS,
   fullscreen = false,
   renderMarker,
   showMediaDetails = true,
@@ -204,36 +206,52 @@ export function MediaResultGrid({
   const displayInputs = useMemo(() => entrySources.map((source) => source.displayInput), [entrySources])
   const displayInputKey = useMemo(() => displayInputsRuntimeKey(displayInputs), [displayInputs])
   const displayItems = useDisplayItems(displayInputs)
-  const resultImages: PreviewImage[] = []
-  const entryModels = entrySources.map((source, sourceIndex) => {
-    const display = displayItems[sourceIndex] ?? buildPendingDisplayItem(source.displayInput)
-    let itemImageIndex = 0
-    const imageIndexes = source.assetSlots.map((asset) => {
-      if (!asset) return -1
-      const src = materialAssetImageSrc(asset, 'full')
-      if (!src) return -1
-      const imageIndex = resultImages.length
-      const currentItemImageIndex = itemImageIndex
-      itemImageIndex += 1
-      resultImages.push({
-        src,
-        thumbnailSrc: materialAssetImageSrc(asset, 'thumbnail') || src,
-        fileName: asset.fileName,
-        fileSize: asset.fileSize,
-        caption: `${source.index + 1}. ${display.title || asset.fileName}`,
-        resultIndex: source.index,
-        imageIndex: currentItemImageIndex,
-        imageCount: source.availableImageCount,
+  const { entryModels, resultImages } = useMemo(() => {
+    const images: PreviewImage[] = []
+    const models = entrySources.map((source, sourceIndex) => {
+      const display = displayItems[sourceIndex] ?? buildPendingDisplayItem(source.displayInput)
+      let itemImageIndex = 0
+      const imageIndexes = source.assetSlots.map((asset) => {
+        if (!asset) return -1
+        const src = materialAssetImageSrc(asset, 'full')
+        if (!src) return -1
+        const imageIndex = images.length
+        const currentItemImageIndex = itemImageIndex
+        itemImageIndex += 1
+        images.push({
+          src,
+          thumbnailSrc: materialAssetImageSrc(asset, 'thumbnail') || src,
+          fileName: asset.fileName,
+          fileSize: asset.fileSize,
+          caption: `${source.index + 1}. ${display.title || asset.fileName}`,
+          resultIndex: source.index,
+          imageIndex: currentItemImageIndex,
+          imageCount: source.availableImageCount,
+        })
+        return imageIndex
       })
-      return imageIndex
-    })
+      const itemDisplayConfig = normalizeDisplayConfig(source.displayInput.config)
+      const itemMarkdownConfig = itemDisplayConfig.markdown
+      const resolvedMarkdownConfig = {
+        ...(textViewMode === 'markdown'
+          ? forcedMarkdownDisplayConfig(itemMarkdownConfig)
+          : richTextPreview
+            ? richTextPreviewMarkdownConfig(itemMarkdownConfig)
+            : itemMarkdownConfig),
+        linkify: itemDisplayConfig.reader.linkify !== false,
+      }
 
-    return {
-      ...source,
-      display,
-      imageIndexes,
-    }
-  })
+      return {
+        ...source,
+        display,
+        imageIndexes,
+        itemDisplayConfig,
+        resolvedMarkdownConfig,
+        plainPresentation: !fullscreen && displayMode === 'auto' && !source.displayInput.config?.presetId && !source.displayInput.config?.fieldMappings?.length && (!source.displayInput.config?.defaultMode || source.displayInput.config.defaultMode === 'auto'),
+      }
+    })
+    return { entryModels: models, resultImages: images }
+  }, [displayItems, displayMode, entrySources, fullscreen, richTextPreview, textViewMode])
   const resolvedMode = resolveResultViewMode(
     displayMode,
     entryModels.map((model) => model.display),
@@ -273,20 +291,11 @@ export function MediaResultGrid({
       : textViewMode === 'markdown'
         ? 'reader'
         : resolveItemDisplayMode(displayMode, resolvedMode, model.display)
-    const itemDisplayConfig = normalizeDisplayConfig(model.displayInput.config)
-    const itemMarkdownConfig = itemDisplayConfig.markdown
-    const resolvedMarkdownConfig = {
-      ...(textViewMode === 'markdown'
-        ? forcedMarkdownDisplayConfig(itemMarkdownConfig)
-        : richTextPreview
-          ? richTextPreviewMarkdownConfig(itemMarkdownConfig)
-          : itemMarkdownConfig),
-      linkify: itemDisplayConfig.reader.linkify !== false,
-    }
 
     const card = (
       <ResultDisplayCard
-        plainPresentation={!fullscreen && displayMode === 'auto' && !model.displayInput.config?.presetId && !model.displayInput.config?.fieldMappings?.length && (!model.displayInput.config?.defaultMode || model.displayInput.config.defaultMode === 'auto')}
+        cardKey={cardKey}
+        plainPresentation={model.plainPresentation}
         fullscreen={fullscreen}
         renderMarker={renderMarker}
         // 详情复用全屏布局，但显式 Markdown 和富文本预览仍按用户选择渲染。
@@ -298,21 +307,18 @@ export function MediaResultGrid({
         display={model.display}
         mode={itemMode}
         isExpanded={isExpanded}
-        readerConfig={itemDisplayConfig.reader}
-        markdownConfig={resolvedMarkdownConfig}
+        readerConfig={model.itemDisplayConfig.reader}
+        markdownConfig={model.resolvedMarkdownConfig}
         forceMarkdown={textViewMode === 'markdown'}
         allowComplexMarkdown={richTextPreview || textViewMode === 'markdown'}
-        safeRenderer={itemDisplayConfig.featureFlags.safeRenderer !== false}
+        safeRenderer={model.itemDisplayConfig.featureFlags.safeRenderer !== false}
         showDiagnostics={showDiagnostics}
-        onFeedback={
-          onFeedback ? () => onFeedback(model.display) : undefined}
-        onCopyDisplay={
-          onCopyDisplay ? () => onCopyDisplay(model.display) : undefined}
+        onFeedback={onFeedback}
+        onCopyDisplay={onCopyDisplay}
         assetSlots={model.assetSlots}
         imageIndexes={model.imageIndexes}
         resultImages={resultImages}
-        onToggleExpanded={
-          () => onToggleExpanded?.(cardKey, model.display)}
+        onToggleExpanded={onToggleExpanded}
         onOpenImage={onOpenImage}
       />
     )
@@ -356,9 +362,10 @@ export function TextResultPreview({
   columnCount,
   displayMode = 'auto',
   displayConfig = null,
-  expandedKeys = new Set<string>(),
+  expandedKeys = EMPTY_EXPANDED_KEYS,
   emptyText = '还没有生成结果',
   emptyAction,
+  footer,
   fullscreen = false,
   renderMarker,
   showDiagnostics = false,
@@ -375,6 +382,7 @@ export function TextResultPreview({
   expandedKeys?: Set<string>
   emptyAction?: ReactNode
   emptyText?: ReactNode
+  footer?: ReactNode
   fullscreen?: boolean
   renderMarker?: (index: number) => ReactNode
   showDiagnostics?: boolean
@@ -418,16 +426,18 @@ export function TextResultPreview({
   }, [setColumnContainer, setVirtualContainer])
   const visibleDisplayItems = displayItems.slice(virtualStart * virtualColumns, virtualEnd * virtualColumns)
   const virtualRows = virtualEnabled ? chunkResultRows(visibleDisplayItems, virtualColumns) : []
+  const plainPresentation = !fullscreen && displayMode === 'auto' && !displayConfig?.presetId && !displayConfig?.fieldMappings?.length && (!displayConfig?.defaultMode || displayConfig.defaultMode === 'auto')
   const renderDisplay = (display: DisplayItem) => {
     const cardKey = `text-${display.index}`
     const isExpanded = expandedKeys.has(cardKey)
     const itemMode = resolveItemDisplayMode(displayMode, resolvedMode, display)
     const card = (
       <ResultDisplayCard
+        cardKey={cardKey}
         fullscreen={fullscreen}
         renderMarker={renderMarker}
         showFullSource={fullscreen}
-        plainPresentation={!fullscreen && displayMode === 'auto' && !displayConfig?.presetId && !displayConfig?.fieldMappings?.length && (!displayConfig?.defaultMode || displayConfig.defaultMode === 'auto')}
+        plainPresentation={plainPresentation}
         display={display}
         mode={itemMode}
         isExpanded={isExpanded}
@@ -435,13 +445,10 @@ export function TextResultPreview({
         markdownConfig={markdownConfig}
         safeRenderer={displayConfig?.featureFlags?.safeRenderer !== false}
         showDiagnostics={showDiagnostics}
-        onFeedback={
-          onFeedback ? () => onFeedback(display) : undefined}
-        onCopyDisplay={
-          onCopyDisplay ? () => onCopyDisplay(display) : undefined}
+        onFeedback={onFeedback}
+        onCopyDisplay={onCopyDisplay}
         key={`${display.index}-${display.id}`}
-        onToggleExpanded={
-          () => onToggleExpanded?.(cardKey, display)}
+        onToggleExpanded={onToggleExpanded}
       />
     )
     return fullscreen && resolvedMode === 'table' ? <ResultTableRow key={display.id} display={display}>{card}</ResultTableRow> : card
@@ -477,6 +484,7 @@ export function TextResultPreview({
       ) : (
         <NativeEmptyState className="text-result-empty" title="准备好，开始生成" description={emptyText} action={emptyAction} />
       )}
+      {footer}
     </div>
   )
 }
@@ -614,6 +622,13 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
     () => buildVirtualOffsets(total, estimatedRowHeight, measuredHeights),
     [estimatedRowHeight, measuredHeights, total],
   )
+  const offsetsRef = useRef(offsets)
+  const scheduleSyncRef = useRef<(() => void) | null>(null)
+
+  useEffect(() => {
+    offsetsRef.current = offsets
+    scheduleSyncRef.current?.()
+  }, [offsets])
 
   useEffect(() => {
     measuredHeightsRef.current = { key: resetKey, values: measuredHeights }
@@ -668,20 +683,21 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
     let frame = 0
     const update = () => {
       frame = 0
+      const activeOffsets = offsetsRef.current
       const containerTop = container.getBoundingClientRect().top
       const scrollerRect = scroller.getBoundingClientRect()
       const scrollTop = Math.max(0, scrollerRect.top - containerTop)
       const viewportHeight = scroller.clientHeight || window.innerHeight
-      const firstVisible = findVirtualIndex(offsets, scrollTop)
-      const lastVisible = findVirtualIndex(offsets, scrollTop + viewportHeight)
+      const firstVisible = findVirtualIndex(activeOffsets, scrollTop)
+      const lastVisible = findVirtualIndex(activeOffsets, scrollTop + viewportHeight)
       const start = Math.max(0, firstVisible - VIRTUAL_OVERSCAN)
       const end = Math.min(total, lastVisible + VIRTUAL_OVERSCAN + 1)
       const nextRange = {
         key: resetKey,
         start,
         end,
-        before: offsets[start] ?? 0,
-        after: Math.max(0, (offsets[total] ?? 0) - (offsets[end] ?? 0)),
+        before: activeOffsets[start] ?? 0,
+        after: Math.max(0, (activeOffsets[total] ?? 0) - (activeOffsets[end] ?? 0)),
       }
       scrollStateRef.current = { element: scroller, firstVisible }
       setRange((current) => {
@@ -701,11 +717,13 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
       if (frame) return
       frame = window.requestAnimationFrame(update)
     }
+    scheduleSyncRef.current = scheduleUpdate
 
     scheduleUpdate()
     scroller.addEventListener('scroll', scheduleUpdate, { passive: true })
     window.addEventListener('resize', scheduleUpdate)
     return () => {
+      if (scheduleSyncRef.current === scheduleUpdate) scheduleSyncRef.current = null
       if (frame) window.cancelAnimationFrame(frame)
       scroller.removeEventListener('scroll', scheduleUpdate)
       window.removeEventListener('resize', scheduleUpdate)
@@ -713,7 +731,7 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
         scrollStateRef.current = { element: null, firstVisible: 0 }
       }
     }
-  }, [containerElement, enabled, offsets, resetKey, total])
+  }, [containerElement, enabled, resetKey, total])
 
   const effectiveRange = enabled
     ? (range.key === resetKey ? range : initialRange)
@@ -756,7 +774,8 @@ function nearestScrollableParent(element: HTMLElement) {
   return document.documentElement
 }
 
-function ResultDisplayCard({
+const ResultDisplayCard = memo(function ResultDisplayCard({
+  cardKey,
   display,
   mode,
   isExpanded,
@@ -782,6 +801,7 @@ function ResultDisplayCard({
   onOpenImage,
   measureRef,
 }: {
+  cardKey?: string
   display: DisplayItem
   mode: ResultItemDisplayMode
   isExpanded: boolean
@@ -801,15 +821,21 @@ function ResultDisplayCard({
   assetSlots?: Array<MaterialAsset | null>
   imageIndexes?: number[]
   resultImages?: PreviewImage[]
-  onFeedback?: () => void
-  onCopyDisplay?: () => void
-  onToggleExpanded?: () => void
+  onFeedback?: (display: DisplayItem) => void
+  onCopyDisplay?: (display: DisplayItem) => void
+  onToggleExpanded?: (key: string, display?: DisplayItem) => void
   onOpenImage?: (images: PreviewImage[], index: number) => void
   measureRef?: (element: HTMLElement | null) => void
 }) {
   const [actionsOpen, setActionsOpen] = useState(false)
   const [forcedMarkdownText, setForcedMarkdownText] = useState('')
   const [mediaDimensions, setMediaDimensions] = useState<Record<number, string>>({})
+  const handleCopyDisplay = useCallback(() => {
+    onCopyDisplay?.(display)
+  }, [display, onCopyDisplay])
+  const handleFeedback = useCallback(() => {
+    onFeedback?.(display)
+  }, [display, onFeedback])
   const hasMedia = Boolean(assetSlots.length || display.kind === 'media' || display.kind === 'mixed')
   const rawText = visibleRawText(display)
   const normalizedTitle = normalizeDisplayFragment(display.title)
@@ -892,8 +918,8 @@ function ResultDisplayCard({
         safeRenderer={safeRenderer}
         actionsOpen={actionsOpen}
         onActionsOpenChange={setActionsOpen}
-        onCopyDisplay={onCopyDisplay}
-        onFeedback={onFeedback}
+        onCopyDisplay={onCopyDisplay ? handleCopyDisplay : undefined}
+        onFeedback={onFeedback ? handleFeedback : undefined}
         measureRef={measureRef}
       >
         {showDiagnostics ? <DisplayDiagnosticsPanel display={display} /> : null}
@@ -963,14 +989,14 @@ function ResultDisplayCard({
                   )}
                 >
                   <div className="display-card-menu">
-                    {onCopyDisplay ? <NativeButton type="button" onClick={() => { setActionsOpen(false); onCopyDisplay() }}>复制</NativeButton> : null}
+                    {onCopyDisplay ? <NativeButton type="button" onClick={() => { setActionsOpen(false); onCopyDisplay(display) }}>复制</NativeButton> : null}
                     {/* 复制排版取这张卡渲染后的 DOM，粘到文档里保留标题、列表与表格。 */}
                     <NativeButton type="button" onClick={(event) => {
                       const card = event.currentTarget.closest(DISPLAY_CARD_SELECTOR)
                       setActionsOpen(false)
                       runUiAction(() => copyRenderedElement(card, rawText))
                     }}>复制排版</NativeButton>
-                    {onFeedback ? <NativeButton type="button" onClick={() => { setActionsOpen(false); onFeedback() }}>展示反馈</NativeButton> : null}
+                    {onFeedback ? <NativeButton type="button" onClick={() => { setActionsOpen(false); onFeedback(display) }}>展示反馈</NativeButton> : null}
                   </div>
                 </NativePopover>
               </span>
@@ -1040,7 +1066,7 @@ function ResultDisplayCard({
               className="result-expand-button"
               type="button"
               aria-expanded={isExpanded}
-              onClick={onToggleExpanded}
+              onClick={() => onToggleExpanded?.(cardKey ?? `${display.index}`, display)}
             >
               {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
               <span>{isExpanded ? '收起原文' : '查看原文'}</span>
@@ -1074,8 +1100,8 @@ function ResultDisplayCard({
     markdownConfig?.maxHighlightChars,
     markdownConfig?.linkify,
   ].join(':')
-  return safeRenderer ? <DisplayCardBoundary display={display} resetKey={rendererResetKey} onCopy={onCopyDisplay}>{card}</DisplayCardBoundary> : card
-}
+  return safeRenderer ? <DisplayCardBoundary display={display} resetKey={rendererResetKey} onCopy={onCopyDisplay ? handleCopyDisplay : undefined}>{card}</DisplayCardBoundary> : card
+})
 
 function normalizeDisplayFragment(value: string) {
   return value.normalize('NFKC').toLocaleLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '')
@@ -1152,6 +1178,7 @@ function ResultImageThumb({
   const imageRef = useRef<HTMLImageElement>(null)
   const [requestedFullSrc, setRequestedFullSrc] = useState('')
   const [failedSrc, setFailedSrc] = useState(() => (failedImageSrcCache.has(src) ? src : ''))
+  const [retryKey, setRetryKey] = useState(0)
   const thumbnailFailed = failedSrc === src || failedImageSrcCache.has(src)
   const fullFailed = failedSrc === fullSrc || failedImageSrcCache.has(fullSrc)
   const displaySrc = fullSrc && !fullFailed && (requestedFullSrc === fullSrc || thumbnailFailed) ? fullSrc : src
@@ -1166,7 +1193,20 @@ function ResultImageThumb({
   if (thumbnailFailed && displaySrc === src) {
     return (
       <div className="material-image-missing" title={asset.fileName}>
-        图片文件缺失
+        <span>图片文件缺失</span>
+        <NativeButton
+          className="native-action-button compact"
+          type="button"
+          onClick={() => {
+            failedImageSrcCache.delete(src)
+            if (fullSrc) failedImageSrcCache.delete(fullSrc)
+            setFailedSrc('')
+            setRequestedFullSrc('')
+            setRetryKey((key) => key + 1)
+          }}
+        >
+          重试
+        </NativeButton>
       </div>
     )
   }
@@ -1192,6 +1232,7 @@ function ResultImageThumb({
         disabled={imageIndex < 0}
       >
         <img
+          key={retryKey}
           ref={imageRef}
           src={displaySrc}
           alt={asset.fileName}

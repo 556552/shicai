@@ -39,13 +39,11 @@
 .import-task-panel-head .native-search-input { height: max(34px, var(--apple-control-height)); min-height: 0; padding-left: var(--apple-space-2); }
 .import-task-panel-head .native-field-icon,
 .import-report-tools .native-field-icon { display: none; }
-.import-tasks-sheet .import-task-item[data-status='completed'] progress::-webkit-progress-value { background: var(--apple-selected-soft); }
-.import-tasks-sheet .import-task-item[data-status='completed'] progress::-moz-progress-bar { background: var(--apple-selected-soft); }
 .import-tasks-sheet .import-task-item { overflow-wrap: anywhere; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
 .import-tasks-sheet .import-task-item > div:first-child { gap: var(--apple-space-1-25); }
 .import-tasks-sheet .import-task-item strong { font-size: var(--apple-type-section); line-height: var(--apple-leading-form); font-weight: var(--apple-weight-medium); }
 .import-tasks-sheet .import-task-item small { font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
-.import-tasks-sheet .import-task-item progress { width: 150px; }
+.import-tasks-sheet .import-task-item .native-progress-bar { max-width: 150px; }
 .import-tasks-sheet .import-task-item .native-action-button { min-width: 76px; }
 .import-tasks-sheet .import-task-item .native-action-button > svg { display: none; }
 

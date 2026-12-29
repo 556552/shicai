@@ -7,12 +7,15 @@ type Subscriber = {
 }
 
 type SharedJob = {
+  timer: number
   inputKey: string
   jobId: number
   messages: DisplayWorkerResponse[]
   subscribers: Set<Subscriber>
 }
 
+// 按批次续期，持续返回结果的长文档不受总处理时长限制。
+const DISPLAY_STALL_MS = 60_000
 const jobsByKey = new Map<string, SharedJob>()
 const jobsById = new Map<number, SharedJob>()
 let worker: Worker | null = null
@@ -41,11 +44,13 @@ function failAllJobs() {
   if (worker) {
     worker.onmessage = null
     worker.onerror = null
+    worker.onmessageerror = null
   }
   worker?.terminate()
   worker = null
   // 先释放旧任务，再通知订阅者；错误回调可能立即启动替代任务。
   for (const job of failedJobs) {
+    window.clearTimeout(job.timer)
     job.messages.length = 0
     for (const subscriber of job.subscribers) subscriber.onError()
     job.subscribers.clear()
@@ -64,11 +69,15 @@ function displayWorker() {
     const message = event.data
     const job = jobsById.get(message.jobId)
     if (!job) return
+    window.clearTimeout(job.timer)
     if (message.done) {
       job.messages.length = 0
       jobsById.delete(job.jobId)
       jobsByKey.delete(job.inputKey)
-    } else job.messages.push(message)
+    } else {
+      job.timer = window.setTimeout(failAllJobs, DISPLAY_STALL_MS)
+      job.messages.push(message)
+    }
     for (const subscriber of job.subscribers) subscriber.onMessage(message)
     if (message.done) {
       job.subscribers.clear()
@@ -76,6 +85,7 @@ function displayWorker() {
     }
   }
   worker.onerror = failAllJobs
+  worker.onmessageerror = failAllJobs
   return worker
 }
 
@@ -88,12 +98,13 @@ export function subscribeDisplayWorker(
   let job = jobsByKey.get(inputKey)
   if (!job) {
     nextJobId += 1
-    job = { inputKey, jobId: nextJobId, messages: [], subscribers: new Set() }
+    job = { timer: window.setTimeout(failAllJobs, DISPLAY_STALL_MS), inputKey, jobId: nextJobId, messages: [], subscribers: new Set() }
     jobsByKey.set(inputKey, job)
     jobsById.set(job.jobId, job)
     try {
       displayWorker().postMessage({ jobId: job.jobId, inputs, batchSize })
     } catch {
+      window.clearTimeout(job.timer)
       jobsByKey.delete(inputKey)
       jobsById.delete(job.jobId)
       subscriber.onError()
@@ -119,6 +130,7 @@ export function subscribeDisplayWorker(
       if (jobsById.get(job.jobId) !== job) return
       jobsByKey.delete(inputKey)
       jobsById.delete(job.jobId)
+      window.clearTimeout(job.timer)
       worker?.postMessage({ type: 'cancel', jobId: job.jobId })
       closeWorkerWhenIdle()
     },

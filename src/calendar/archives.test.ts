@@ -29,6 +29,14 @@ describe('bazi archives', () => {
     expect(second.map((archive) => archive.name)).toEqual(['档案 B', '档案 A'])
     expect(JSON.parse(storage.values.get(BAZI_ARCHIVE_STORAGE_KEY) ?? '[]')).toHaveLength(2)
     expect(deleteBaziArchive(first[0].id, storage).map((archive) => archive.name)).toEqual(['档案 B'])
+    const broken = ['trace', 'warnings', 'snapshot', 'rule', 'certainty'].map((key) => ({
+      ...first[0], result: { ...result, [key]: null },
+    }))
+    storage.setItem(BAZI_ARCHIVE_STORAGE_KEY, JSON.stringify([...broken, second[0]]))
+    expect(readBaziArchives(storage)).toEqual([second[0]])
+    storage.setItem = () => { throw new DOMException('full', 'QuotaExceededError') }
+    expect(() => saveBaziArchive('档案 C', result, storage)).toThrow('存储空间不足')
+    expect(() => deleteBaziArchive(second[0].id, storage)).toThrow('存储空间不足')
   })
 
   it('ignores malformed persisted data', () => {

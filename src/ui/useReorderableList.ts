@@ -39,7 +39,13 @@ export function useReorderableList(
     pointerRef.current = null
     if (pointer) {
       window.cancelAnimationFrame(pointer.frame)
-      if (pointer.handle.hasPointerCapture(pointer.pointerId)) pointer.handle.releasePointerCapture(pointer.pointerId)
+      const { handle, pointerId } = pointer
+      try {
+        if (handle.isConnected && handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId)
+      } catch (error) {
+        // 取消拖拽时浏览器可能已回收指针。
+        if (!(error instanceof DOMException && error.name === 'NotFoundError')) throw error
+      }
     }
     sourceRef.current = null
     setDraggingKey(null)

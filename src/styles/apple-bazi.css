@@ -136,7 +136,7 @@
 .bazi-evidence,
 .bazi-explanation,
 .bazi-trace {
-  border-top: 1px solid var(--apple-divider);
+  border-top: 0.5px solid var(--apple-divider);
 }
 
 :is(.bazi-advanced, .bazi-evidence, .bazi-explanation, .bazi-trace) summary {
@@ -193,7 +193,7 @@
 
 .bazi-form-dirty {
   margin-top: var(--apple-space-3-5);
-  padding: var(--apple-space-2-5) var(--apple-space-2-5);
+  padding: var(--apple-space-2-5);
   border-radius: var(--apple-radius-control);
 }
 
@@ -367,14 +367,14 @@
   gap: var(--apple-space-1-5);
   color: var(--apple-link);
   font-size: var(--apple-type-caption);
-  font-weight: var(--apple-weight-bold);
+  font-weight: var(--apple-weight-semibold);
 }
 
 .bazi-candidate-detail > header h3 {
   margin: 0;
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption-2);
-  font-weight: var(--apple-weight-bold);
+  font-weight: var(--apple-weight-semibold);
   letter-spacing: .04em;
 }
 
@@ -400,7 +400,7 @@
 .bazi-interval-list > small {
   color: var(--apple-text-tertiary);
   font-size: var(--apple-type-caption-2);
-  font-weight: var(--apple-weight-bold);
+  font-weight: var(--apple-weight-semibold);
   letter-spacing: .03em;
 }
 
@@ -417,7 +417,7 @@
   gap: var(--apple-space-px);
   margin: 0 var(--apple-space-2-5);
   overflow: hidden;
-  border: 1px solid var(--apple-separator);
+  border: 0.5px solid var(--apple-separator);
   border-radius: var(--apple-radius-card);
   background: var(--apple-separator);
 }
@@ -439,7 +439,7 @@
   display: grid;
   gap: var(--apple-space-px);
   color: var(--apple-text);
-  font-family: "Songti SC", "STSong", serif;
+  font-family: var(--apple-serif-font);
   font-size: var(--apple-type-title-1);
   font-weight: var(--apple-weight-semibold);
   line-height: var(--apple-leading-display);
@@ -544,13 +544,13 @@
   grid-template-columns: minmax(180px, 1.3fr) minmax(100px, .8fr) minmax(70px, .5fr);
   gap: var(--apple-space-2);
   padding-bottom: var(--apple-space-2);
-  border-bottom: 1px solid var(--apple-separator);
+  border-bottom: 0.5px solid var(--apple-separator);
   font-size: var(--apple-type-caption-2);
 }
 
 .bazi-boundary-list time {
   color: var(--apple-text-secondary);
-  font-family: var(--apple-mono, ui-monospace, monospace);
+  font-family: var(--apple-mono);
 }
 
 .bazi-place-heading {
@@ -603,7 +603,7 @@
   display: grid;
   grid-template-columns: auto 1fr;
   gap: var(--apple-space-0-5) var(--apple-space-2);
-  padding: var(--apple-space-2-5) var(--apple-space-2-5);
+  padding: var(--apple-space-2-5);
   border: 0;
   border-radius: var(--apple-radius-control);
   color: var(--apple-text);
@@ -764,8 +764,8 @@
 }
 
 .bazi-comparison :is(th, td) {
-  padding: var(--apple-space-2-5) var(--apple-space-2-5);
-  border-bottom: 1px solid var(--apple-separator);
+  padding: var(--apple-space-2-5);
+  border-bottom: 0.5px solid var(--apple-separator);
   color: var(--apple-text);
   text-align: left;
   vertical-align: top;
@@ -917,10 +917,9 @@
 .bazi-input-card :is(.bazi-lunar-fields,.bazi-time-fields,.bazi-place-search){margin:0}
 .bazi-input-card :is(.bazi-zone-description,.bazi-range-helper){font-size:var(--apple-type-caption);line-height:var(--apple-leading-caption)}
 .bazi-page :is(.bazi-advanced,.bazi-evidence,.bazi-explanation,.bazi-trace){margin:0;padding-top:var(--apple-space-3)}
-.bazi-page :is(.bazi-advanced,.bazi-evidence,.bazi-explanation,.bazi-trace)>summary{min-height:max(36px,var(--apple-control-height));justify-content:flex-start;gap:0;padding:0 var(--apple-space-3);border:1px solid var(--apple-separator);border-radius:var(--apple-radius-control);background:var(--apple-control);color:var(--apple-text);font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption)}
-.bazi-page :is(.bazi-advanced,.bazi-evidence,.bazi-explanation,.bazi-trace)>summary:before{content:'▸ ';white-space:pre}
-.bazi-page :is(.bazi-advanced,.bazi-evidence,.bazi-explanation,.bazi-trace)[open]>summary:before{content:'▾ '}
-.bazi-page :is(.bazi-advanced,.bazi-evidence,.bazi-explanation,.bazi-trace)>summary>svg{display:none}
+.bazi-page :is(.bazi-advanced,.bazi-evidence,.bazi-explanation,.bazi-trace)>summary{min-height:max(36px,var(--apple-control-height));display:flex;align-items:center;justify-content:flex-start;gap:var(--apple-space-1-5);padding:0 var(--apple-space-3);border:0.5px solid var(--apple-separator);border-radius:var(--apple-radius-control);background:var(--apple-control);color:var(--apple-text);font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption)}
+.bazi-page :is(.bazi-advanced,.bazi-evidence,.bazi-explanation,.bazi-trace)>summary>svg{flex:0 0 auto;color:var(--apple-text-secondary);transition:transform var(--apple-motion-fast) var(--apple-ease)}
+.bazi-page :is(.bazi-advanced,.bazi-evidence,.bazi-explanation,.bazi-trace)[open]>summary>svg{transform:rotate(180deg)}
 .bazi-page :is(.bazi-advanced,.bazi-evidence,.bazi-explanation,.bazi-trace)>summary>span{color:inherit}
 .bazi-input-card .bazi-submit-row{margin:0;gap:var(--apple-space-2-5);align-items:flex-start}
 .bazi-input-card .bazi-submit-row p{font-size:var(--apple-type-caption);line-height:var(--apple-leading-caption)}
@@ -950,7 +949,7 @@
 @container(width < 20em){.bazi-pillars{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .bazi-results .bazi-pillar{justify-items:start;gap:var(--apple-space-2);padding:var(--apple-space-2);background:var(--apple-surface-secondary);box-shadow:none}
 .bazi-results .bazi-pillar small{font-size:var(--apple-type-caption);font-weight:var(--apple-weight-regular);line-height:var(--apple-leading-caption)}
-.bazi-results .bazi-pillar strong{display:flex;gap:0;font-family:var(--apple-font);font-size:var(--apple-type-title-1);font-weight:var(--apple-weight-bold);line-height:var(--apple-leading-page-title)}
+.bazi-results .bazi-pillar strong{display:flex;gap:0;font-family:var(--apple-font);font-size:var(--apple-type-title-1);font-weight:var(--apple-weight-semibold);line-height:var(--apple-leading-page-title)}
 .bazi-results .bazi-interval-list{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:0 var(--apple-space-1);padding:0;font-size:var(--apple-type-body);line-height:var(--apple-leading-caption)}
 .bazi-results .bazi-interval-list>div{display:block}
 .bazi-results .bazi-interval-list>div>small{display:block;font-size:inherit;line-height:inherit}

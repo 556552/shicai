@@ -1,3 +1,4 @@
+import { parse, serialize, type DefaultTreeAdapterMap } from 'parse5'
 import { unzip, type UnzipFileInfo } from 'fflate'
 import { configuredReaderLimit } from './configuredReaderLimit'
 import { chatExportSections, type ChatDocumentSection } from './documentChatExport'
@@ -453,7 +454,8 @@ export function documentSnapshotMetadata(
 function prepareHtmlDocumentContent(html: string, baseUrl: string) {
   const source = `${html ?? ''}`.replace(/^\uFEFF/, '')
   const metadata = htmlMetadata(source, baseUrl)
-  const bookmarks = browserBookmarkMarkdown(source)
+  const mainHtml = extractContentHtml(source)
+  const bookmarks = browserBookmarkMarkdown(mainHtml)
   if (bookmarks.length) {
     return {
       kind: 'bookmarks' as const,
@@ -462,11 +464,10 @@ function prepareHtmlDocumentContent(html: string, baseUrl: string) {
       content: bookmarks.join('\n---\n'),
     }
   }
-  const mainHtml = firstHtmlSection(source, ['article', 'main']) || htmlBody(source) || source
   return {
     kind: 'html' as const,
     metadata,
-    cleaned: rewriteRelativeUrls(removeNonContentHtml(mainHtml), metadata.canonicalUrl || baseUrl),
+    cleaned: rewriteRelativeUrls(mainHtml, metadata.canonicalUrl || baseUrl),
   }
 }
 
@@ -732,23 +733,23 @@ function epubManifest(xml: string) {
   return manifest
 }
 
-function firstHtmlSection(html: string, tags: string[]) {
-  for (const tag of tags) {
-    const match = new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i').exec(html)
-    if (match?.[1]?.trim()) return match[1]
+// 用与浏览器一致的 HTML 树区分正文和脚本中的伪标签，Worker 内也不需要 DOM。
+function extractContentHtml(html: string) {
+  const root = parse(html)
+  const excluded = new Set(['head', 'script', 'style', 'noscript', 'template', 'svg', 'canvas', 'iframe', 'object', 'embed', 'form', 'nav', 'header', 'footer', 'input', 'button'])
+  const sections = new Map<string, DefaultTreeAdapterMap['element']>()
+  const pending: DefaultTreeAdapterMap['parentNode'][] = [root]
+  for (const parent of pending) {
+    parent.childNodes = parent.childNodes.filter((node) => {
+      if (!('tagName' in node)) return node.nodeName !== '#comment'
+      if (excluded.has(node.tagName)) return false
+      node.attrs = node.attrs.filter(({ name }) => !name.startsWith('on'))
+      if (node.childNodes.length && ['article', 'main', 'body'].includes(node.tagName) && !sections.has(node.tagName)) sections.set(node.tagName, node)
+      pending.push(node)
+      return true
+    })
   }
-  return ''
-}
-
-function htmlBody(html: string) {
-  return /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(html)?.[1] ?? ''
-}
-
-function removeNonContentHtml(html: string) {
-  return html
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<(script|style|noscript|template|svg|canvas|iframe|form|nav|header|footer)\b[\s\S]*?<\/\1>/gi, '')
-    .replace(/<(?:input|button)\b[^>]*\/?>/gi, '')
+  return serialize(sections.get('article') ?? sections.get('main') ?? sections.get('body') ?? root)
 }
 
 function rewriteRelativeUrls(html: string, baseUrl: string) {

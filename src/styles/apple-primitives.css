@@ -100,7 +100,8 @@
   line-height: 0;
 }
 
-.native-button-spinner {
+.native-button-spinner,
+.native-loading-status::before {
   width: var(--apple-space-3-5);
   height: var(--apple-space-3-5);
   flex: 0 0 auto;
@@ -110,6 +111,16 @@
   opacity: 0.72;
   animation: apple-spin var(--apple-motion-ambient) linear infinite;
 }
+
+.native-loading-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--apple-space-2);
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-subheadline);
+}
+
+.native-loading-status::before { content: ''; }
 
 /* 带图标或忙碌状态的按钮也允许完整换行，文字放大后不能省略操作后半句。 */
 .native-button-label,
@@ -187,7 +198,7 @@ kbd,
   font-weight: var(--apple-weight-medium);
   color: var(--apple-text-secondary);
   background: var(--apple-control);
-  border: 1px solid var(--apple-separator);
+  border: 0.5px solid var(--apple-separator);
   border-radius: var(--apple-radius-inner);
   box-shadow: var(--apple-kbd-shadow);
 }
@@ -222,7 +233,7 @@ kbd,
 
 .native-search-input {
   flex: 1 1 auto;
-  padding-left: 0;
+  padding-inline: 0;
 }
 
 /* Search clear button — macOS NSSearchField xmark.circle.fill. */
@@ -235,12 +246,15 @@ kbd,
   border-radius: 50%;
   color: var(--apple-text-tertiary);
   background: transparent;
-  transition: color var(--apple-motion-fast) var(--apple-ease);
+  transition:
+    color var(--apple-motion-fast) var(--apple-ease),
+    background var(--apple-motion-fast) var(--apple-ease);
 }
 
 @media (hover: hover) {
   .native-search-clear:hover:enabled {
     color: var(--apple-text-secondary);
+    background: var(--apple-control-hover);
   }
 }
 
@@ -273,17 +287,24 @@ kbd,
 }
 
 .native-checkbox-input,
-:is(.select-box, .native-toggle, .check-option) input[type='checkbox'] {
+:is(.select-box, .native-toggle, .check-option) input[type='checkbox'],
+input[type='radio'] {
   -webkit-appearance: none;
   appearance: none;
   width: var(--apple-checkbox-size);
   height: var(--apple-checkbox-size);
   flex: 0 0 auto;
   margin: 0;
-  border: 1px solid var(--apple-text-secondary);
+  border: 1px solid var(--apple-separator-strong);
   border-radius: var(--apple-radius-inner);
   background: var(--apple-surface);
   box-shadow: none;
+}
+
+@media (hover: hover) {
+  :is(.native-checkbox-input, input[type='radio']):hover:enabled:not(:checked) {
+    border-color: var(--apple-accent);
+  }
 }
 
 .native-checkbox-input {
@@ -342,7 +363,7 @@ kbd,
 .native-context-menu,
 .native-popover {
   z-index: var(--apple-z-popover);
-  border: 1px solid var(--apple-separator);
+  border: 0.5px solid var(--apple-functional-glass-border);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface-popover);
   box-shadow: var(--apple-shadow-strong);
@@ -368,6 +389,7 @@ kbd,
   width: 100%;
   justify-content: flex-start;
 }
+.native-context-menu > .danger { color: var(--apple-danger); }
 
 .native-popover {
   min-width: 220px;
@@ -421,7 +443,7 @@ kbd,
 .native-table-shell {
   min-width: 0;
   overflow: auto;
-  border: 1px solid var(--apple-separator);
+  border: 0.5px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface);
 }
@@ -436,12 +458,15 @@ kbd,
 .native-table th,
 .native-table td {
   padding: var(--apple-space-2) var(--apple-space-2-5);
-  border-bottom: 1px solid var(--apple-separator);
+  border-bottom: 0.5px solid var(--apple-separator);
   text-align: left;
   vertical-align: top;
 }
 
 .native-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   color: var(--apple-text-secondary);
   background: var(--apple-surface-secondary);
   font-weight: var(--apple-weight-semibold);
@@ -513,7 +538,7 @@ kbd,
   /* 仅裁切滑块，不创建会把分段栏最小高度归零的滚动容器。 */
   overflow: clip;
   border: 0;
-  border-radius: var(--apple-radius-control);
+  border-radius: calc(var(--apple-radius-field) + var(--apple-segment-padding));
   background: var(--apple-surface-secondary);
 }
 
@@ -591,7 +616,7 @@ kbd,
   align-items: center;
   gap: var(--apple-space-2);
   padding: 0 0 0 var(--apple-space-2-5);
-  border: 1px solid var(--apple-separator);
+  border: 0.5px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   color: var(--apple-text);
   background: var(--apple-surface-secondary);
@@ -610,8 +635,8 @@ kbd,
   width: var(--apple-space-1-5);
   height: var(--apple-space-1);
   pointer-events: none;
-  border-right: 1.25px solid currentColor;
-  border-bottom: 1.25px solid currentColor;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
   opacity: 0.68;
 }
 
@@ -904,7 +929,8 @@ kbd,
 
 .native-date-display { display: grid; min-width: 0; }
 .native-date-display > * { grid-area: 1 / 1; }
-.native-date-display > span { align-self: center; padding-left: var(--apple-space-2-5); color: var(--apple-text); pointer-events: none; }
+.native-date-display > span { align-self: center; padding-left: var(--apple-space-2); color: var(--apple-text); pointer-events: none; }
+.native-date-display[data-empty] > span { color: var(--apple-text-tertiary); }
 .native-date-display > input:not(:focus) { color: transparent; }
 .native-date-display > input:focus + span { display: none; }
 
@@ -930,7 +956,6 @@ kbd,
   border: 0;
   border-radius: var(--apple-radius-card);
   color: var(--apple-text-secondary);
-  background: var(--semantic-canvas-raised);
   text-align: center;
 }
 
@@ -992,10 +1017,45 @@ kbd,
 }
 
 .native-toast-host { position: fixed; right: var(--apple-space-4); bottom: max(var(--apple-space-4), calc(var(--mobile-nav-height, 0px) + var(--apple-safe-area-bottom, 0px))); z-index: var(--apple-z-toast); pointer-events: none; }
-.native-toast { display: flex; gap: var(--apple-space-2); pointer-events: auto; }
+.native-toast {
+  display: flex;
+  align-items: center;
+  gap: var(--apple-space-2);
+  padding: var(--apple-space-2) var(--apple-space-3);
+  border: 0.5px solid var(--apple-functional-glass-border);
+  border-radius: var(--apple-radius-panel);
+  color: var(--apple-text);
+  background: var(--apple-functional-glass);
+  box-shadow: var(--apple-shadow-overlay);
+  backdrop-filter: var(--apple-material-regular);
+  pointer-events: auto;
+}
+.native-toast[role='alert'] { border-color: var(--semantic-status-danger-border); }
 .native-toast-body { min-width: 0; flex: 1 1 auto; }
 .native-tooltip { position: relative; display: inline-flex; }
-.native-tooltip .native-popover { min-width: 0; width: max-content; max-width: min(22rem, calc(100vw - 16px)); padding: var(--apple-space-1) var(--apple-space-2); border-radius: var(--apple-radius-control); background: var(--apple-text); color: var(--apple-bg); font-size: var(--apple-type-caption); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.native-tooltip .native-popover { min-width: 0; width: max-content; max-width: min(22rem, calc(100vw - 16px)); padding: var(--apple-space-1) var(--apple-space-2); border-radius: var(--apple-radius-control); font-size: var(--apple-type-caption); }
 .native-slider, .native-slider-label { min-width: 0; display: grid; gap: var(--apple-space-1); }
+
+summary::-webkit-details-marker { display: none; }
+:where(details:not(.material-add-disclosure,.exam-publication-row,.feedback-archive-settings,.behavior-directory-row > details)) {
+  & > summary:not([hidden],.native-action-button,:has(> svg,> .native-asset-icon)) {
+    list-style: none;
+    &::before {
+      content: '';
+      display: inline-block;
+      flex: none;
+      width: 13px;
+      height: 13px;
+      margin-right: var(--apple-space-1-5);
+      vertical-align: -0.16em;
+      background: currentColor;
+      opacity: 0.72;
+      mask: url('../assets/generator/chevron-right.svg') center / contain no-repeat;
+      transition: transform var(--apple-motion-fast) var(--apple-ease);
+      @media (prefers-reduced-motion: reduce) { transition: none; }
+    }
+  }
+  &[open] > summary::before { transform: rotate(90deg); }
+}
 
 .native-icon-button.native-button-plain { color: var(--apple-text-secondary); background: transparent; }

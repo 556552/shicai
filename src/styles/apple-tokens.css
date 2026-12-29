@@ -17,7 +17,7 @@
   --semantic-surface-muted: var(--user-appearance-surface-muted, light-dark(#efeff1, #39393b));
   --semantic-surface-sidebar: var(--user-appearance-surface-sidebar, light-dark(#f9f9fa, #252526));
   --semantic-surface-toolbar: var(--user-appearance-surface-toolbar, light-dark(#fafafc, #252526));
-  --semantic-surface-overlay: rgba(0, 0, 0, 0.36);
+  --semantic-surface-overlay: light-dark(rgba(0, 0, 0, 0.24), rgba(0, 0, 0, 0.54));
   --semantic-functional-glass: var(--user-appearance-functional-glass, light-dark(rgba(250, 250, 252, 0.88), rgba(36, 36, 38, 0.88)));
   --semantic-functional-glass-border: light-dark(rgba(60, 60, 67, 0.18), rgba(235, 235, 245, 0.16));
   --semantic-functional-glass-shadow: 0 8px 26px light-dark(rgba(0, 0, 0, 0.09), rgba(0, 0, 0, 0.32));
@@ -252,7 +252,7 @@
   --apple-shadow-strong: var(--semantic-shadow-floating);
   --apple-shadow-dialog: 0 12px 30px rgba(0, 0, 0, 0.14);
   --apple-shadow-action-inset: inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  --apple-dialog-backdrop: rgba(0, 0, 0, 0.36);
+  --apple-dialog-backdrop: var(--semantic-surface-overlay);
   /* macOS 焦点是干净的 3px 色环，不再叠 8px 光晕。 */
   --apple-focus-ring: 0 0 0 2px var(--apple-surface), 0 0 0 4px var(--semantic-focus-ring);
   /* 0.45 叠到浅色画布只有约 2.7:1，禁用态虽豁免对比度，仍应能辨认控件本身。 */
@@ -432,8 +432,8 @@
   --apple-material-chrome: blur(32px) saturate(1.8);
   --apple-material-immersive: blur(22px) saturate(1.1);
   /* Scrollbar — one system tint across every overflow surface. */
-  --apple-scrollbar: rgba(118, 118, 128, 0.36);
-  --apple-scrollbar-hover: rgba(118, 118, 128, 0.55);
+  --apple-scrollbar: color-mix(in srgb, var(--apple-text-secondary) 38%, transparent);
+  --apple-scrollbar-hover: color-mix(in srgb, var(--apple-text-secondary) 64%, transparent);
   /* 长列表的滚动槽。原先历史列表另写了一套偏蓝的灰（rgba(114,128,145,…)），和这里的中性灰并存，
      两个列表并排滚动时能看出一条偏蓝一条偏灰。 */
   --apple-scrollbar-track: rgba(118, 118, 128, 0.12);

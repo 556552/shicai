@@ -1,6 +1,7 @@
 const patternResults = new Map()
 const atomDomains = new Map()
 const MAX_CACHE_ENTRIES = 256
+const MAX_EXPLICIT_REPEAT = 65_535
 const asciiCandidates = Array.from({ length: 128 }, (_, index) => String.fromCharCode(index)).concat('\u017f', '\u212a')
 
 function remember(cache, key, value) {
@@ -101,6 +102,8 @@ function analyzePattern(source) {
         const token = repeat[0]
         const minimum = token === '*' || token === '?' ? 0 : token === '+' ? 1 : Number(repeat[1])
         const maximum = token === '?' ? 1 : token === '*' || token === '+' || repeat[2] === '' ? Infinity : Number(repeat[2] ?? repeat[1])
+        // 同时限制显式上下界，保留 *、+ 与 {n,} 原有的路径检查。
+        if (minimum > MAX_EXPLICIT_REPEAT || Number(repeat[2]) > MAX_EXPLICIT_REPEAT) unsafe()
         if (maximum > 1 && (atom.quantified || atom.branching)) unsafe()
         if (maximum > 1 && maximum !== minimum) {
           // 每条可变重复路径都需起点约束，防止失败后在正文每个位置重新回溯。

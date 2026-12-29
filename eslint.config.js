@@ -37,8 +37,11 @@ export default defineConfig([
         tsconfigRootDir: import.meta.dirname,
       },
     },
-    // 先让存量问题全部可见且不阻断交付；新代码应逐步消除告警，再按规则提升为 error。
-    rules: typeCheckedWarningRules,
+  },
+  {
+    // 仅测试替身保留存量类型告警，未处理的 Promise 在测试中也要阻断。
+    files: ['src/**/*.test.{ts,tsx}'],
+    rules: { ...typeCheckedWarningRules, '@typescript-eslint/no-floating-promises': 'error' },
   },
   {
     // 纯重导出入口没有组件状态；Fast Refresh 的组件边界规则在 barrel 文件上属于误报。

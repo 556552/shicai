@@ -55,6 +55,7 @@ function terminateWorker() {
   if (!worker) return
   worker.onmessage = null
   worker.onerror = null
+  worker.onmessageerror = null
   worker.terminate()
   worker = null
 }
@@ -91,9 +92,11 @@ function acquireWorker() {
     if (worker !== current || message?.jobId !== activeJob?.id) return
     finishJob(message.html, message.error)
   }
-  current.onerror = () => {
+  const fail = () => {
     if (worker === current) failActiveJob('公式渲染失败，请重试')
   }
+  current.onerror = fail
+  current.onmessageerror = fail
   return current
 }
 

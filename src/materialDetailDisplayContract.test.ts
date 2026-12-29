@@ -63,6 +63,8 @@ describe('material detail display contract', () => {
 
   it('centers the outline sheet instead of pinning it to the bottom edge', () => {
     expect(materialDetailSource).toContain('placement="center"')
+    expect(materialDetailSource).toContain('material-text-outline-close')
+    expect(materialDetailSource).toContain('onClose={() => setOpenOutlineSheetKey(null)}')
     const centerBlock = primitiveStyles.slice(
       primitiveStyles.indexOf('.native-sheet-overlay.native-sheet-overlay-center'),
       primitiveStyles.indexOf('.native-dialog,', primitiveStyles.indexOf('.native-sheet-overlay.native-sheet-overlay-center')),

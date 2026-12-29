@@ -340,6 +340,7 @@ function SpiderVerseShowcaseContent({ config, onClose, onApplyPreferences, open 
   }, [])
 
   const moveScene = useCallback((direction: 1 | -1) => {
+    if (!reel.length) return
     setShotIndex((current) => (current + reel.length + direction) % reel.length)
     setCycle((value) => value + 1)
   }, [reel.length, setCycle, setShotIndex])
@@ -388,7 +389,7 @@ function SpiderVerseShowcaseContent({ config, onClose, onApplyPreferences, open 
   })
 
   useEffect(() => {
-    if (!open || !playing || stageEngaged || !documentVisible) return
+    if (!open || !playing || stageEngaged || !documentVisible || !reel.length) return
     const active = reel[shotIndex] ?? reel[0]
     const timer = window.setInterval(() => {
       setShotIndex((current) => (current + 1) % reel.length)

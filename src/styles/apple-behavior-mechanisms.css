@@ -221,10 +221,6 @@
   list-style: none;
 }
 
-.behavior-directory-row summary::-webkit-details-marker {
-  display: none;
-}
-
 .behavior-directory-row > details[open],
 .behavior-mechanism-more[open] {
   display: grid;

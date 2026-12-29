@@ -144,14 +144,18 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
   const [mediaDetailsVisible, setMediaDetailsVisible] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   const [extensionOpen, setExtensionOpen] = useState(false)
-  // 每次打开先按 40 列预览；实际列数随屏宽与内容调整，保留本次手动选择。
-  const [columnCount, setColumnCount] = useState<number | undefined>(DEFAULT_RESULT_COLUMNS)
+  const [extensionSlot, setExtensionSlot] = useState<HTMLDivElement | null>(null)
+  // 默认/卡片模式下打开全屏先按 40 列预览；显式选择的阅读/表格/清单/原文模式保持原样。
+  const [columnCount, setColumnCount] = useState<number | undefined>(() =>
+    props.displayMode === 'auto' || props.displayMode === 'card' ? DEFAULT_RESULT_COLUMNS : undefined,
+  )
   const density = columnCount === undefined ? props.density : 'compact'
   const displayMode = columnCount === undefined ? props.displayMode : 'card'
   const [advancedMenu, setAdvancedMenu] = useState(false)
   const [diagnosticsExpanded, setDiagnosticsExpanded] = useState(false)
   const [backgroundState, setBackgroundState] = useState<BackgroundEngineState | 'loading'>('loading')
   const controlsTimerRef = useRef<number | null>(null)
+  const moreRef = useRef<HTMLSpanElement>(null)
   const toolbarRef = useRef<HTMLDivElement>(null)
   const controlsAutoHideMs = props.controlsAutoHideMs ?? DEFAULT_CONTROLS_AUTO_HIDE_MS
   const chromeInset = useMobileChromeInset()
@@ -180,17 +184,31 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
   }
 
   const changeDisplayMode = (mode: ResultDisplayMode) => {
-    props.onDensityChange(density)
     setColumnCount(undefined)
     props.onDisplayModeChange(mode)
   }
-  const changeDensity = (density: ResultDensity) => {
-    props.onDisplayModeChange(displayMode)
+  const changeDensity = (nextDensity: ResultDensity) => {
     setColumnCount(undefined)
-    props.onDensityChange(density)
+    props.onDensityChange(nextDensity)
   }
 
   const { closing, requestClose } = useDismissTransition(props.onClose)
+  // 窄屏把列数放进展示设置，切换窗口尺寸时沿用同一份选择。
+  const rowLayout = (
+    <NativeSelectField
+      className="result-display-mode"
+      label={null}
+      aria-label="每行展示数量"
+      title="每行展示数量上限，实际列数随窗口和内容调整"
+      value={columnCount === undefined ? density === 'compact' && displayMode === 'card' ? 'compact' : 'auto' : String(columnCount)}
+      options={RESULT_ROW_LAYOUT_OPTIONS}
+      onChange={(value) => {
+        setColumnCount(value === 'compact' || value === 'auto' ? undefined : Number(value))
+        if (value === 'compact') { props.onDensityChange('compact'); props.onDisplayModeChange('card') }
+        else if (value === 'auto') changeDisplayMode('auto')
+      }}
+    />
+  )
 
   return (
     <DialogPortal>
@@ -222,38 +240,26 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
           <header className="result-fullscreen-header">
             <div><span className="eyebrow">结果预览</span><strong>{props.resultCount} 条</strong></div>
             {/* 横向滚动时将键盘焦点完整带入视野，保留控件的自然触控宽度。 */}
-            <div ref={toolbarRef} className="button-row result-fullscreen-toolbar" role="toolbar" aria-label="结果预览工具栏" onFocus={(event) => {
+            <div ref={toolbarRef} className="button-row result-fullscreen-toolbar" role="toolbar" aria-label="结果预览工具栏" onKeyDown={(event) => {
+              // 第一次 Escape 只退出展示选项，再次按键才由全屏处理。
+              if (event.key !== 'Escape' || !moreOpen) return
+              event.preventDefault()
+              event.stopPropagation()
+              setMoreOpen(false)
+              moreRef.current?.querySelector<HTMLButtonElement>('button[aria-expanded]')?.focus()
+            }} onBlur={(event) => {
+              if (moreOpen && !moreRef.current?.contains(event.relatedTarget)) setMoreOpen(false)
+            }} onFocus={(event) => {
               // 浮层管理自己的滚动，避免按下按钮时焦点冒泡把按钮移出原点击位置。
               if (!event.target.closest('[popover]')) event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
             }}>
-              <NativeSelectField
-                className="result-display-mode"
-                label={null}
-                aria-label="每行展示数量"
-                title="每行展示数量"
-                value={columnCount === undefined ? density === 'compact' && displayMode === 'card' ? 'compact' : 'auto' : String(columnCount)}
-                options={RESULT_ROW_LAYOUT_OPTIONS}
-                onChange={(value) => {
-                  setColumnCount(value === 'compact' || value === 'auto' ? undefined : Number(value))
-                  if (value === 'compact') { props.onDensityChange('compact'); props.onDisplayModeChange('card') }
-                  else if (value === 'auto') changeDisplayMode('auto')
-                }}
-              />
+              {chromeInset.mobile ? null : rowLayout}
               <NativeButton className="native-action-button" type="button" title="复制结果" aria-label="复制结果" onClick={props.onCopy} disabled={!props.resultText}>
                 <Copy size={16} aria-hidden="true" />
                 <span>复制</span>
               </NativeButton>
-              <PreviewExtensionControl store={marking.store} count={props.resultCount} visibleLimit={props.visibleLimit} onLoadMore={props.onLoadMore} open={extensionOpen} onOpenChange={setExtensionOpen} alignmentRef={toolbarRef} />
-              <span className="result-fullscreen-more-anchor" data-dialog-escape={moreOpen ? 'local' : undefined} onKeyDown={(event) => {
-                // 第一次 Escape 只退出展示选项，再次按键才由全屏处理。
-                if (event.key !== 'Escape' || !moreOpen) return
-                event.preventDefault()
-                event.stopPropagation()
-                setMoreOpen(false)
-                event.currentTarget.querySelector<HTMLButtonElement>('button[aria-expanded]')?.focus()
-              }} onBlur={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget)) setMoreOpen(false)
-              }}>
+              <PreviewExtensionControl store={marking.store} count={props.resultCount} visibleLimit={props.visibleLimit} onLoadMore={props.onLoadMore} open={extensionOpen} onOpenChange={setExtensionOpen} alignmentRef={toolbarRef} menuSlot={chromeInset.mobile ? extensionSlot : undefined} />
+              <span ref={moreRef} className="result-fullscreen-more-anchor" data-dialog-escape={moreOpen ? 'local' : undefined}>
                 <NativePopover
                   open={moreOpen}
                   alignmentRef={toolbarRef}
@@ -285,8 +291,9 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
                       </section>
                       <section aria-label="布局密度">
                         <strong>布局密度</strong>
+                        {chromeInset.mobile ? rowLayout : null}
                         <ResultDensityToggle density={density} onChange={changeDensity} />
-                        <small>内容完整显示，列数随窗口和内容调整。</small>
+                        <small>每行数量为上限，实际列数随窗口和内容调整。</small>
                       </section>
                       <section aria-label="背景外观">
                         <strong>背景</strong>
@@ -296,6 +303,7 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
                           <NativeButton aria-pressed={props.backgroundMotionActive} onClick={props.onToggleMotion} disabled={props.backgroundViewportFallback}>动态背景</NativeButton>
                         </div>
                       </section>
+                      {chromeInset.mobile ? <div ref={setExtensionSlot} /> : null}
                       <NativeButton onClick={() => closeMenuAndRun(props.onExport)} disabled={!props.resultText}>导出</NativeButton>
                     </>}
                   </div>

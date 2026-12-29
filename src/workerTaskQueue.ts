@@ -93,6 +93,7 @@ export function createWorkerTaskQueue<Request, Response extends { jobId: number 
   return (request: Request, signal?: AbortSignal): Promise<Result> => {
     if (signal?.aborted) return Promise.reject(new DOMException('操作已取消', 'AbortError'))
     const size = options.size(request)
+    if (!Number.isFinite(size) || size < 0) return Promise.reject(new Error('任务大小无效'))
     if (pending.length + Number(active !== null) >= options.maxPending || queuedSize + size > options.maxSize) {
       return Promise.reject(new Error(`${options.label}任务较多，请稍后重试`))
     }

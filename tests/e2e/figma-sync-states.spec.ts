@@ -57,7 +57,7 @@ for (const width of [1440, 390]) {
     await expect(dialog.getByRole('button', { name: '批量采用服务器', exact: true })).toBeDisabled()
     failed = false
     response = Promise.resolve()
-    await dialog.getByRole('button', { name: '重试所选', exact: true }).click()
+    await dialog.getByRole('button', { name: '重新读取服务器快照', exact: true }).click()
     await expect(dialog.getByRole('button', { name: '预览字段合并', exact: true })).toBeEnabled()
 
     for (const [open, confirm] of [

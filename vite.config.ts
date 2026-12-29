@@ -137,6 +137,7 @@ function minifyPublicServiceWorker(): Plugin {
       const source = injectServiceWorkerShell(readFileSync(filePath, 'utf8'), shellAssets, indexSha256)
       // public 目录会原样复制，单独压缩 Service Worker 以保持源码可维护性。
       const result = transformSync(source, { legalComments: 'none', minify: true, target: 'es2020' })
+      if (!result.code.trim()) throw new Error('Service Worker 压缩结果为空')
       writeFileSync(filePath, result.code)
     },
   }

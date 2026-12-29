@@ -96,7 +96,7 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
   }
 
   const detail = detailOpen ? (
-    <Suspense fallback={<div className="quote-detail-loading" role="status">正在打开…</div>}>
+    <Suspense fallback={<div className="quote-detail-loading native-loading-status" role="status">正在打开…</div>}>
       <QuoteSpotlightDetail
         {...props}
         copied={copied}

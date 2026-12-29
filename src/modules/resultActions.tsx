@@ -292,7 +292,7 @@ export function ResultDraftEditor({
             className="result-row-editor-list"
             renderRow={(row, index) => (
               <ResultDraftRowEditor
-                key={`${row.key}:${row.value}`}
+                key={row.key}
                 busy={busy}
                 index={index}
                 row={row}
@@ -326,12 +326,19 @@ const ResultDraftRowEditor = memo(function ResultDraftRowEditor({
   onReroll: (index: number) => void | Promise<unknown>
   onToggleLock: (index: number) => void
 }) {
+  const [syncedValue, setSyncedValue] = useState(row.value)
   const [value, setValue] = useState(row.value)
+  if (row.value !== syncedValue) {
+    setSyncedValue(row.value)
+    setValue(row.value)
+  }
   const editRef = useRef({ index, onEdit, source: row.value, value })
   useEffect(() => {
     editRef.current.index = index
     editRef.current.onEdit = onEdit
-  }, [index, onEdit])
+    editRef.current.source = row.value
+    editRef.current.value = value
+  }, [index, onEdit, row.value, value])
   useEffect(() => () => {
     const pending = editRef.current
     if (pending.value !== pending.source) pending.onEdit(pending.index, pending.value)

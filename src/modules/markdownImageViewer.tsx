@@ -1,5 +1,7 @@
-import { Minus, Plus, Scan, X } from 'lucide-react'
-import { useCallback, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react'
+import { Minus, Plus, Scan } from 'lucide-react'
+import { useCallback, useState, type CSSProperties, type WheelEvent as ReactWheelEvent } from 'react'
+import { NativeCloseIcon } from '../ui/NativeAssetIcon'
+import { useImageGestures } from './useImageGestures'
 import { useDialogA11y } from './dialogA11y'
 import { DialogPortal } from '../ui/DialogPortal'
 import { NativeButton } from '../ui/NativeButton'
@@ -14,16 +16,10 @@ export type MarkdownImageViewerProps = {
   onClose: () => void
 }
 
-/**
- * 正文图片的放大预览。
- *
- * 结果卡片早就有完整的图片查看器，但 Markdown 正文里的图片一直点不开——同一个产品里两套图片体验。
- * 这里补齐正文侧：缩放、拖拽、双击复位、Esc 关闭，键盘与指针都能用。
- */
+/** 正文保留滚轮缩放与单图工具栏，触控手势与素材图集一致。 */
 export function MarkdownImageViewer({ src, alt, onClose }: MarkdownImageViewerProps) {
   const [scale, setScale] = useState(1)
   const [offset, setOffset] = useState({ x: 0, y: 0 })
-  const dragOriginRef = useRef<{ pointerX: number; pointerY: number; x: number; y: number } | null>(null)
 
   useDialogA11y({ active: true, activeKey: `markdown-image:${src}`, onEscape: onClose })
 
@@ -39,26 +35,7 @@ export function MarkdownImageViewer({ src, alt, onClose }: MarkdownImageViewerPr
     zoomTo(scale + (event.deltaY > 0 ? -IMAGE_ZOOM_STEP : IMAGE_ZOOM_STEP))
   }
 
-  const handlePointerDown = (event: ReactPointerEvent<HTMLImageElement>) => {
-    if (scale <= IMAGE_ZOOM_MIN || event.button !== 0) return
-    dragOriginRef.current = { pointerX: event.clientX, pointerY: event.clientY, x: offset.x, y: offset.y }
-    event.currentTarget.setPointerCapture(event.pointerId)
-  }
-
-  const handlePointerMove = (event: ReactPointerEvent<HTMLImageElement>) => {
-    const origin = dragOriginRef.current
-    if (!origin) return
-    setOffset({
-      x: origin.x + (event.clientX - origin.pointerX),
-      y: origin.y + (event.clientY - origin.pointerY),
-    })
-  }
-
-  const endDrag = (event: ReactPointerEvent<HTMLImageElement>) => {
-    if (!dragOriginRef.current) return
-    dragOriginRef.current = null
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
-  }
+  const gestures = useImageGestures(scale, offset, zoomTo, setOffset)
 
   const stageStyle = {
     transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})`,
@@ -86,7 +63,7 @@ export function MarkdownImageViewer({ src, alt, onClose }: MarkdownImageViewerPr
             <Scan size={15} aria-hidden="true" />
           </NativeButton>
           <NativeButton className="native-icon-action compact" type="button" aria-label="关闭图片预览" title="关闭（Esc）" onClick={onClose}>
-            <X size={15} aria-hidden="true" />
+            <NativeCloseIcon />
           </NativeButton>
         </div>
         <img
@@ -98,10 +75,7 @@ export function MarkdownImageViewer({ src, alt, onClose }: MarkdownImageViewerPr
           referrerPolicy="no-referrer"
           data-grabbable={scale > IMAGE_ZOOM_MIN ? '' : undefined}
           onDoubleClick={() => zoomTo(scale > IMAGE_ZOOM_MIN ? IMAGE_ZOOM_MIN : 2)}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={endDrag}
-          onPointerCancel={endDrag}
+          {...gestures}
         />
         {alt ? <p className="markdown-image-viewer-caption">{alt}</p> : null}
       </div>

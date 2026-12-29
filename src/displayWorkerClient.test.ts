@@ -11,6 +11,7 @@ class FakeDisplayWorker {
   static instances: FakeDisplayWorker[] = []
 
   onmessage: ((event: MessageEvent<WorkerMessage>) => void) | null = null
+  onmessageerror: (() => void) | null = null
   onerror: (() => void) | null = null
   posts: unknown[] = []
   terminated = false
@@ -60,6 +61,30 @@ class FakeTaskWorker {
 }
 
 describe('display worker client sharing', () => {
+  it('rejects invalid task sizes before starting a worker', async () => {
+    const { createWorkerTaskQueue } = await import('./workerTaskQueue')
+    const createWorker = vi.fn<() => Worker>()
+    const enqueue = createWorkerTaskQueue({
+      createWorker, label: 'test', timeoutMs: 100, maxPending: 2, maxSize: 10,
+      size: (size: number) => size, send: vi.fn(), result: (response) => response.jobId,
+    })
+    for (const size of [-1, Infinity, NaN]) await expect(enqueue(size)).rejects.toThrow('任务大小无效')
+    expect(createWorker).not.toHaveBeenCalled()
+  })
+
+  it.each(['messageerror', 'timeout'])('releases a stalled worker on %s', async (failure) => {
+    const { subscribeDisplayWorker } = await import('./displayWorkerClient')
+    const subscriber = { onError: vi.fn(), onMessage: vi.fn() }
+    subscribeDisplayWorker('key', [], 1, subscriber)
+    const worker = FakeDisplayWorker.instances[0]
+    if (failure === 'timeout') vi.advanceTimersByTime(60_000)
+    else worker.onmessageerror?.()
+    expect(worker.terminated).toBe(true)
+    expect(subscriber.onError).toHaveBeenCalledOnce()
+    subscribeDisplayWorker('key', [], 1, subscriber).cancel()
+    expect(FakeDisplayWorker.instances).toHaveLength(2)
+  })
+
   beforeEach(() => {
     vi.resetModules()
     vi.useFakeTimers()

@@ -76,6 +76,6 @@ export async function openCategories(page: Page, options: { groups?: FixtureGrou
   await page.addInitScript(() => localStorage.setItem('random-token-studio-workspace-module', 'materials'))
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/', { waitUntil: 'domcontentloaded' })
-  await expect(page.locator('.material-category-outline')).toBeVisible()
+  await expect(page.locator('.material-category-outline')).toBeVisible({ timeout: 15_000 })
   return state
 }

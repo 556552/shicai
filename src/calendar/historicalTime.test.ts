@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest'
+import { intlTimeZoneTransitions } from './timezoneFacts'
 import { calculateBazi } from './solver'
 import { civilToInstants, formatInstant, instantToCivil } from './time'
 
 describe('historical short-lived timezone offsets', () => {
+  it('detects both changes even when daylight saving lasted less than a week', () => {
+    const start = BigInt(Date.parse('2000-10-08T03:30:00Z')) * 1_000_000n
+    const end = start + 14n * 86_400_000_000_000n
+    expect(intlTimeZoneTransitions('America/Boa_Vista', { start, end })).toHaveLength(2)
+  })
+
   it.each([
     ['America/Argentina/Tucuman', { year: 2004, month: 6, day: 2 }, '2004-06-02T16:00:00Z'],
     ['Pacific/Honolulu', { year: 1933, month: 5, day: 1 }, '1933-05-01T21:30:00Z'],

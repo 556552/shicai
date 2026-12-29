@@ -18,7 +18,7 @@
 .competition-card header p { font: var(--apple-type-body)/var(--apple-leading-caption) var(--apple-font); }
 .competition-input-panel .competition-card header p, .competition-page > .competition-card > header p, .competition-report-summary header p { font-size: var(--apple-type-caption); }
 /* 卡片共享同一内容节奏；真实配置和报告仍可自然增高，不裁掉业务正文。 */
-.competition-card { display: grid; gap: var(--apple-space-3); padding: var(--apple-space-5) var(--apple-space-4-5) var(--apple-space-5) var(--apple-space-5); margin-bottom: var(--apple-space-3); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-panel); background: var(--apple-surface); }
+.competition-card { display: grid; gap: var(--apple-space-3); padding: var(--apple-space-5) var(--apple-space-4-5) var(--apple-space-5) var(--apple-space-5); margin-bottom: var(--apple-space-3); border: 0.5px solid var(--apple-separator); border-radius: var(--apple-radius-panel); background: var(--apple-surface); }
 .competition-card > header, .competition-section-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--apple-space-3); }
 .competition-card > header > div:first-child { display: grid; gap: var(--apple-space-2); }
 .competition-round-form > header > div:first-child { gap: var(--apple-space-1-25); }
@@ -61,10 +61,7 @@
 .competition-diagnostics article { display: grid; gap: var(--apple-space-3); min-width: 0; padding: var(--apple-space-3); background: var(--apple-bg-elevated); border-radius: var(--apple-radius-card); }
 .competition-diagnostics article > header { display: grid; gap: var(--apple-space-3); }
 .competition-diagnostics article > header > strong { font: var(--apple-type-caption)/var(--apple-leading-caption) var(--apple-font); color: var(--apple-text-secondary); }
-.competition-diagnostics meter { width: 100%; height: 4px; accent-color: var(--semantic-status-success-visual); }
-.competition-diagnostics meter::-webkit-meter-bar { border: 0; background: var(--apple-control); }
-.competition-diagnostics meter::-webkit-meter-optimum-value { background: var(--semantic-status-success-visual); }
-.competition-diagnostics meter::-moz-meter-bar { background: var(--semantic-status-success-visual); }
+.competition-diagnostics .native-progress-bar-fill { background: var(--semantic-status-success-visual); }
 .competition-diagnostics dl { display: grid; gap: var(--apple-space-3); margin: 0; }
 .competition-diagnostics dl > div { display: grid; grid-template-columns: minmax(0, 57fr) minmax(0, 43fr); line-height: var(--apple-leading-form); }
 .competition-diagnostics dt { color: var(--apple-text-secondary); font-size: var(--apple-type-caption); }

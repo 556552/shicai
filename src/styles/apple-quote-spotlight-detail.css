@@ -70,7 +70,7 @@
   display: grid;
   gap: var(--apple-space-2-5);
   padding: var(--apple-space-3);
-  border: 1px solid var(--apple-separator);
+  border: 0.5px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface-secondary);
 }

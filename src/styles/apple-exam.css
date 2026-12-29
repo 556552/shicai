@@ -200,7 +200,7 @@
   width: 100%;
   min-height: var(--exam-filter-control-height);
   padding: 0 var(--apple-space-8) 0 var(--apple-space-2);
-  border: 1px solid var(--apple-separator);
+  border: 0.5px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: var(--apple-surface);
   font-size: var(--apple-type-body);
@@ -234,7 +234,7 @@
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
-  border-right: 1px solid var(--apple-separator);
+  border-right: 0.5px solid var(--apple-separator);
   background: var(--apple-bg-elevated);
 }
 
@@ -242,7 +242,7 @@
   display: grid;
   gap: var(--apple-space-1-25);
   padding: var(--apple-space-4) var(--apple-space-4) var(--apple-space-3);
-  border-bottom: 1px solid var(--apple-divider);
+  border-bottom: 0.5px solid var(--apple-divider);
 }
 
 .exam-index > header > span {
@@ -950,10 +950,6 @@
   list-style: none;
 }
 
-.exam-publication-row > summary::-webkit-details-marker {
-  display: none;
-}
-
 .exam-publication-row > summary:hover {
   background: var(--apple-control);
 }
@@ -1120,7 +1116,7 @@
 .exam-page[data-state='personal'] .exam-index { display: block; border: 0; background: transparent; }
 .exam-page[data-state='personal'] .exam-index > header, .exam-page[data-state='personal'] .exam-custom-badge { display: none; }
 .exam-page[data-state='personal'] .exam-strategy-list { padding: 0; }
-.exam-page[data-state='personal'] .exam-strategy-row { min-height: 62px; margin-bottom: 0; padding: var(--apple-space-2-5); border-bottom: 1px solid var(--apple-separator); border-radius: 0; background: transparent; }
+.exam-page[data-state='personal'] .exam-strategy-row { min-height: 62px; margin-bottom: 0; padding: var(--apple-space-2-5); border-bottom: 0.5px solid var(--apple-separator); border-radius: 0; background: transparent; }
 .exam-page[data-state='personal'] .exam-strategy-row strong { font-size: var(--apple-type-subheadline); line-height: var(--apple-leading-caption); }
 .exam-personal-article { max-width: none; padding: 0; }
 .exam-personal-article > header { display: grid; gap: var(--apple-space-1); }

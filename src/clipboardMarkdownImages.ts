@@ -46,7 +46,9 @@ export async function clipboardMarkdownImageNodes(markdown: string, signal?: Abo
   if (html.some((node) => /<img\b/i.test(node.value))) {
     if (typeof document === 'undefined') throw new Error('当前环境无法安全整理 HTML 图片')
     // template 内容保持惰性；绝不将外部图片、脚本或 iframe 挂到活动文档中。
-    const marker = `clipboard-html-${Math.random().toString(36).slice(2)}-`
+    let marker = `clipboard-html-${globalThis.crypto?.randomUUID?.() ?? Date.now()}-`
+    // 即使没有安全上下文，也不能让正文里的注释冒充内部边界。
+    while (markdown.includes(marker)) marker += marker
     const context = document.createElement('template')
     const markers = new Map<string, number>()
     context.innerHTML = html.map((node, index) => {

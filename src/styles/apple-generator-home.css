@@ -28,7 +28,7 @@
   min-height: 0;
   align-self: start;
   padding: var(--apple-space-4);
-  border: 1px solid var(--apple-separator);
+  border: 0.5px solid var(--apple-separator);
   border-radius: var(--apple-radius-overlay);
   background: var(--apple-surface);
 }
@@ -53,7 +53,7 @@
 .generator-home-page .generator-quick-controls :is(.native-input, .native-menu-field) { min-height: var(--apple-control-height); }
 .generator-home-page .generator-quick-controls .option-grid { background: transparent; }
 .generator-home-page .generator-quick-controls .native-toggle { min-height: 44px; }
-.generator-home-page .generator-home-rules { display: flex; justify-content: space-between; align-items: center; min-height: 52px; padding: var(--apple-space-2) 0; border: 0; border-top: 1px solid var(--apple-separator); border-radius: 0; background: transparent; }
+.generator-home-page .generator-home-rules { display: flex; justify-content: space-between; align-items: center; min-height: 52px; padding: var(--apple-space-2) 0; border: 0; border-top: 0.5px solid var(--apple-separator); border-radius: 0; background: transparent; }
 .generator-home-page .generator-home-settings .generate-button { width: 100%; font-size: var(--apple-type-subheadline); }
 .generator-home-page .generator-home-mobile-rules { display: none; }
 

@@ -178,7 +178,7 @@ export function GeneratorWorkspaceOverview({
               onChange={(value) => { if (value === 'hierarchical') void onHierarchySourceChange?.({ kind: 'library', groupId: scope.groupId });
                 else if (value !== 'children') void onScopeChange({ ...scope, version: 2, contentScope: value === 'subtree' ? 'subtree' : 'self', itemSelection: { mode: 'all' } }) }} /> : null}
             {scope?.kind === 'category' ? <NativeCheckbox label="包含模块内素材" checked={scope.includeModules === true} disabled={!statusOk || busy} onChange={() => { void onScopeChange({ ...scope, includeModules: !scope.includeModules, itemSelection: { mode: 'all' } }) }} /> : null}
-            {itemScopeOpen && scope ? <Suspense fallback={<span role="status">正在打开素材选择…</span>}><GenerationItemScopeDialog scope={scope} groups={groups} categories={categories} onApply={onScopeChange} onClose={() => setItemScopeOpen(false)} /></Suspense> : null}
+            {itemScopeOpen && scope ? <Suspense fallback={<span className="native-loading-status" role="status">正在打开素材选择…</span>}><GenerationItemScopeDialog scope={scope} groups={groups} categories={categories} onApply={onScopeChange} onClose={() => setItemScopeOpen(false)} /></Suspense> : null}
           </> : null}
           <small>{temporary?.items ? `${temporary.items.length} 条临时素材 · 生成记录不保存` : description}</small>
         </>} controls={<>

@@ -1,10 +1,11 @@
 .reading-playback-bar {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--apple-space-2);
   padding: var(--apple-space-2) var(--apple-space-4);
-  background: var(--apple-surface);
-  border-bottom: 1px solid var(--apple-separator);
+  background: var(--apple-toolbar);
+  border-bottom: 0.5px solid var(--apple-separator);
   flex-shrink: 0;
 }
 
@@ -24,6 +25,17 @@
 .reading-playback-copy small {
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.reading-playback-bar::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--apple-space-0-5);
+  background: var(--apple-accent);
+  transform-origin: left;
+  transform: scaleX(var(--p, 0));
 }
 
 .material-library-dialog:has(> .reading-playback-bar) {

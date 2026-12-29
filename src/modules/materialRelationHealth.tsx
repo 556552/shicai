@@ -1,4 +1,5 @@
 import './materialRelationsStyleLoader'
+import { ChevronDown } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { NativeButton, NativeEmptyState, NativeSelectField } from '../ui/native'
 import { useMaterialRelationBackend } from './backendHooks'
@@ -24,7 +25,7 @@ export function MaterialRelationHealth({ groupId, types, onOpen }: HealthProps) 
 
   return (
     <details className="material-relation-help" open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)}>
-      <summary>图谱维护</summary>
+      <summary><ChevronDown size={14} aria-hidden="true" /><span>图谱维护</span></summary>
       {expanded ? <div className="material-graph-stack">
         <p>检查范围使用上方选择的素材库，连接判定包含跨库关系，不受图谱深度和关系类型筛选影响。</p>
         <div className="material-relation-filters">

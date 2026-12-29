@@ -101,11 +101,14 @@ export function dismissOverlayElement(root: HTMLElement, close: () => void) {
     close()
     return
   }
-  root.classList.add('closing')
-  for (const child of Array.from(root.children)) child.classList.add('closing')
-  if (!overlayHasExitAnimation(root)) {
-    close()
-    return
+  const nodes = [root, ...root.children].filter((node) => !node.classList.contains('closing'))
+  for (const node of nodes) node.classList.add('closing')
+  const finish = () => {
+    try { close() } finally {
+      // 有些弹层只隐藏节点，下次打开前释放本次退场标记。
+      for (const node of nodes) node.classList.remove('closing')
+    }
   }
-  setTimeout(close, duration)
+  if (overlayHasExitAnimation(root)) setTimeout(finish, duration)
+  else finish()
 }

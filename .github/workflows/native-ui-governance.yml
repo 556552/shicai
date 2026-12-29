@@ -3,6 +3,9 @@ name: Native UI Governance
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   native-ui-contract:
     runs-on: ubuntu-latest

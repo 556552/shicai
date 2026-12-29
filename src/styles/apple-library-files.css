@@ -41,7 +41,7 @@ body:has(.library-file-viewer-overlay) .library-files-dialog { opacity: 0; }
 .library-file-upload-row small { font: inherit; }
 .library-file-upload-head { padding-block: var(--apple-space-2); color: var(--apple-text-secondary); background: var(--apple-bg-elevated); font: var(--apple-type-caption)/var(--apple-leading-caption) var(--apple-font); }
 .library-file-empty { padding: var(--apple-space-5) var(--apple-space-3); color: var(--apple-text-secondary); font-size: var(--apple-type-callout); }
-.library-file-error { display: flex; flex-wrap: wrap; align-items: center; gap: var(--apple-space-2-5); padding: var(--apple-space-3); color: var(--apple-danger); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-control); overflow-wrap: anywhere; }
+.library-file-error { display: flex; flex-wrap: wrap; align-items: center; gap: var(--apple-space-2-5); padding: var(--apple-space-3); color: var(--apple-danger); border: 0.5px solid var(--apple-separator); border-radius: var(--apple-radius-control); overflow-wrap: anywhere; }
 .library-file-viewer-overlay { position: fixed; inset: 0; z-index: var(--apple-z-library-viewer); display: flex; align-items: center; justify-content: center; padding: var(--apple-space-3); background: var(--apple-dialog-backdrop); }
 /* 独立查看器由外壳统一消费四边安全区，头部与正文不重复留白。 */
 .library-file-viewer { padding: var(--apple-safe-area-top) var(--apple-safe-area-right) var(--apple-safe-area-bottom) var(--apple-safe-area-left); display: grid; grid-template-rows: auto auto minmax(0, 1fr); width: min(1320px, calc(100vw - 24px)); height: min(900px, calc(100dvh - 24px)); background: var(--apple-surface-solid); color: var(--apple-text); border-radius: var(--apple-radius-dialog); box-shadow: var(--apple-shadow-dialog); overflow: hidden; }
@@ -76,7 +76,7 @@ body:has(.library-file-viewer-overlay) .library-files-dialog { opacity: 0; }
 .library-file-content [role="alert"] > .native-button { min-width: 64px; }
 .library-file-preview-warning p { margin: 0 0 var(--apple-space-2); }
 .library-file-image { display: flex; justify-content: center; }
-.library-image-open { padding: 0; background: transparent; border: 0; cursor: zoom-in; }
+.library-image-open { padding: 0; background: transparent; cursor: zoom-in; }
 .library-image-open img { max-width: 100%; max-height: 75dvh; object-fit: contain; }
 .library-file-media { display: block; width: 100%; max-height: 430px; }
 .library-file-media-frame { height: 420px; overflow: hidden; gap: var(--apple-space-3); margin: 0; }
@@ -85,15 +85,13 @@ body:has(.library-file-viewer-overlay) .library-files-dialog { opacity: 0; }
 .library-file-player-frame { height: 480px; }
 .library-file-video-surface { display: grid; width: 100%; }
 .library-file-video-surface > * { grid-area: 1 / 1; }
-.library-file-video-surface > .native-icon-button { place-self: center; z-index: 1; }
-.library-file-video-surface .native-icon-button.native-button-plain { color: var(--semantic-text-on-action); }
-.library-file-player-frame .native-icon-button { border: 0; }
-.library-media-timeline { width: 100%; font: var(--apple-type-body)/var(--apple-leading-form) var(--apple-font); }
-.library-media-timeline input { width: 100px; accent-color: var(--apple-text); }
+.library-file-video-surface > .native-icon-button.native-icon-button { place-self: center; z-index: 1; border-radius: 50%; color: var(--apple-immersive-text); background: var(--apple-immersive-scrim); backdrop-filter: var(--apple-material-thin); }
+.library-media-timeline { width: 100%; font: var(--apple-type-body)/var(--apple-leading-form) var(--apple-font); font-variant-numeric: tabular-nums; }
+.library-media-timeline .native-slider { flex: 1; min-width: 0; }
 .library-file-html { display: block; width: 100%; height: 480px; border: 0; background: var(--apple-bg-elevated); border-radius: var(--apple-radius-control); }
 .library-file-fallback, .library-selected-resource { display: grid; gap: var(--apple-space-3); }
 .library-file-media-frame, .library-file-fallback-message { display: flex; flex-direction: column; align-items: center; justify-content: center; }
-.library-file-fallback-message { gap: var(--apple-space-2); min-height: 200px; padding: var(--apple-space-6); background: var(--apple-bg-elevated); border-radius: var(--apple-radius-card); }
+.library-file-fallback-message { gap: var(--apple-space-2); min-height: 200px; padding: var(--apple-space-6); }
 .library-file-fallback-message > :is(h3,p), .library-resource-heading > :is(h3,p) { margin: 0; width: 100%; }
 .library-resource-heading p { margin-top: var(--apple-space-1); }
 .library-selected-resource > button { justify-self: start; min-width: 80px; }
@@ -107,7 +105,7 @@ body:has(.library-file-viewer-overlay) .library-files-dialog { opacity: 0; }
 .library-file-viewer-actions [data-file-action="snapshot"] { min-width: 276px; }
 .library-file-viewer-actions [data-file-action="source"] { min-width: 220px; }
 .library-pdf-preview { min-width: 0; }
-.library-pdf-toolbar { position: sticky; top: calc(-1 * var(--apple-space-5)); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--apple-space-2); padding: var(--apple-space-2-5); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-control); background: var(--apple-surface-solid); font-size: var(--apple-type-caption); }
+.library-pdf-toolbar { position: sticky; top: calc(-1 * var(--apple-space-5)); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--apple-space-2); padding: var(--apple-space-2-5); border: 0.5px solid var(--apple-separator); border-radius: var(--apple-radius-control); background: var(--apple-surface-solid); font-size: var(--apple-type-caption); }
 .library-pdf-toolbar label { display: flex; align-items: center; gap: var(--apple-space-1-5); }
 .library-pdf-toolbar input { width: 55px; }
 .library-pdf-viewport { overflow: auto; margin: 0; height: 480px; }
@@ -143,7 +141,6 @@ body:has(.library-file-viewer-overlay) .library-files-dialog { opacity: 0; }
   .library-file-viewer-layout { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 3fr); }
 }
 @media (prefers-reduced-motion: reduce) { .library-file-content { scroll-behavior: auto; } }
-@media (pointer: coarse) { .library-media-timeline .native-slider { min-height: var(--apple-touch-height); } }
 .library-file-fallback-message > .native-asset-icon { color: var(--apple-text-secondary); }
 .library-files-panel :where(.library-file-button-row > .native-button:not(.native-icon-button)), .library-file-viewer :where(.library-file-button-row > .native-button:not(.native-icon-button)) { min-width: 64px; }
 .library-files-panel [data-file-action="choose-directory"], .library-files-panel [data-file-action="save-bundle"] { min-width: 122px; }

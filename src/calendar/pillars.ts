@@ -36,8 +36,11 @@ function pillar(stemIndex: number, branchIndex: number, cycleIndex?: number): Pi
 }
 
 function latestTerm(instant: EpochNanoseconds, terms: SolarTermFact[], predicate?: (term: SolarTermFact) => boolean) {
-  const matching = terms.filter((term) => term.instant <= instant && (!predicate || predicate(term)))
-  const term = matching.at(-1)
+  let term: SolarTermFact | undefined
+  for (const candidate of terms) {
+    if (candidate.instant > instant || (term && candidate.instant < term.instant)) continue
+    if (!predicate || predicate(candidate)) term = candidate
+  }
   if (!term) throw calendarError('DATA_PACK_INVALID', '计算范围外缺少节气边界。', {}, false)
   return term
 }

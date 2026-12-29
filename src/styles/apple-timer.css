@@ -14,10 +14,10 @@
   align-items: center;
   gap: var(--apple-space-2-5);
   padding: var(--apple-space-1-5) var(--apple-space-3);
-  border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-chip);
+  border: 0.5px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
   color: var(--apple-text);
-  background: var(--semantic-canvas-raised);
+  background: var(--apple-control);
   text-align: left;
 }
 
@@ -60,6 +60,14 @@
   border-radius: 50%;
   background: var(--apple-accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--apple-accent) 16%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .timer-running-dot { animation: timer-dot-breathe calc(var(--apple-motion-spinner) * 2) var(--apple-ease) infinite alternate; }
+}
+
+@keyframes timer-dot-breathe {
+  to { opacity: 0.38; }
 }
 
 .timer-trigger.target-reached .timer-running-dot {
@@ -164,7 +172,7 @@
 .timer-presets button.is-selected {
   color: var(--apple-text);
   border-color: var(--apple-selected);
-  font-weight: var(--apple-weight-bold);
+  font-weight: var(--apple-weight-semibold);
   background: var(--semantic-selected-bg);
 }
 
@@ -174,7 +182,7 @@
   justify-content: space-between;
   gap: var(--apple-space-3);
   padding: var(--apple-space-4);
-  border-bottom: 1px solid var(--apple-divider, var(--apple-separator));
+  border-bottom: 0.5px solid var(--apple-divider, var(--apple-separator));
 }
 
 .timer-panel-head > strong {

@@ -123,6 +123,17 @@ describe('compact fullscreen text fallback', () => {
     const html = renderToStaticMarkup(<TextResultPreview items={['# 实施结果\n\n- 保留原文\n- 支持链接']} fullscreen density="compact" />)
     expect(html.match(/^<div class="([^"]+)"/)?.[1].split(' ')).toContain('mode-document')
   })
+
+  it('mounts footer inside .text-result-preview so LoadMoreButton uses its scroll root', () => {
+    const html = renderToStaticMarkup(
+      <TextResultPreview
+        items={['# 连续阅读\n\n正文内容']}
+        displayMode="document"
+        footer={<div className="load-more-sentinel">更多</div>}
+      />,
+    )
+    expect(html).toMatch(/^<div class="text-result-preview[^"]*mode-document[^"]*"[^>]*>[\s\S]*<div class="load-more-sentinel">更多<\/div><\/div>$/)
+  })
 })
 
 function hasClickHandler(node: ReactNode, callback: () => void): boolean {

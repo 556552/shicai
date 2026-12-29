@@ -21,15 +21,17 @@
   min-height: 110px;
   overflow: hidden;
   padding: var(--apple-space-4);
-  border: 1px solid var(--apple-separator);
+  border: 0.5px solid var(--apple-separator);
   border-radius: var(--apple-radius-card);
   background: var(--apple-surface-solid);
 }
 
 .material-library-card.selected {
-  /* 选中沿用全局身份色与淡底；操作按钮保持独立墨蓝角色。 */
-  border-color: var(--apple-selected);
   background: var(--apple-selection-soft);
+}
+
+.material-library-card.selected .material-library-card-title-line {
+  color: var(--apple-selected);
 }
 
 /* 子库沿用目录卡片与工具栏；内容区自带边距，避免表单间距渗入浏览布局。 */

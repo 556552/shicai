@@ -163,6 +163,7 @@ const HistoryListRow = memo(function HistoryListRow({
         <div className="button-row" onClick={(event) => event.stopPropagation()}>
           <NativeButton
             className="native-action-button"
+            aria-pressed={isFavorite}
             title={isFavorite ? '取消收藏' : '收藏历史'}
             onClick={() => runUiAction(() => onToggleFavorite(entry))}
           >

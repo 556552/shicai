@@ -18,7 +18,7 @@
 .media-result-images .material-image-missing {
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--apple-separator);
+  border: 0.5px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface-secondary);
 }
@@ -26,6 +26,8 @@
 .media-result-images .material-image-missing {
   display: grid;
   place-items: center;
+  align-content: center;
+  gap: var(--apple-space-2);
   aspect-ratio: 4 / 3;
   color: var(--apple-text-tertiary);
   font-size: var(--apple-type-caption);
@@ -53,6 +55,11 @@
   object-fit: contain;
   background: var(--apple-surface-secondary);
   user-select: none;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .media-result-image-button img { transition: transform var(--apple-motion-standard) var(--apple-ease); }
+  .media-result-image-button:hover img { transform: scale(1.015); }
 }
 
 .media-result-image-button > span {

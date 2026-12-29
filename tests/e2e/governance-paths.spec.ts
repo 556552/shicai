@@ -285,6 +285,36 @@ test('material input keeps state after failed save and succeeds on retry', async
   await expect(page.getByText('导入新增素材').first()).toBeVisible()
 })
 
+test('managed backup actions serialize and failed restore keeps its confirmation', async ({ page }) => {
+  await mockApp(page)
+  const backup = { id: 'one', fileName: 'sample.json', createdAt: '2026-10-01', sizeBytes: 1024, verification: { status: 'valid', message: '已校验' } }
+  await page.route('**/api/list_managed_backups', (route) => route.fulfill({ json: [backup, { ...backup, id: 'two' }] }))
+  let release = () => {}
+  const pending = new Promise<void>((resolve) => { release = resolve })
+  let previews = 0
+  await page.route('**/api/preview_managed_backup', async (route) => {
+    previews += 1
+    await pending
+    await route.fulfill({ json: { backup, checksum: 'verified', differences: [], warnings: [] } })
+  })
+  const restores: unknown[] = []
+  await page.route('**/api/restore_managed_backup', (route) => {
+    restores.push(route.request().postDataJSON())
+    return route.fulfill({ status: 409, json: { error: '恢复点已变更' } })
+  })
+  await openAdvancedSettings(page)
+  const rows = page.locator('.backup-point-row')
+  await rows.first().getByRole('button', { name: '恢复', exact: true }).click()
+  await expect(rows.last().getByRole('button', { name: '校验' })).toBeDisabled()
+  release()
+  const dialog = page.getByRole('dialog', { name: '确认恢复服务端备份' })
+  await dialog.getByRole('button', { name: '确认恢复到此点' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('恢复点已变更')
+  await expect(dialog).toContainText(backup.fileName)
+  expect(previews).toBe(1)
+  expect(restores).toEqual([expect.objectContaining({ backupId: backup.id, expectedChecksum: 'verified' })])
+})
+
 test('backup restore confirms overwrite and refreshes app data', async ({ page }, testInfo) => {
   await mockApp(page)
   await openGovernanceApp(page)
@@ -442,7 +472,7 @@ async function mockPagedRecycleBin(page: Page) {
   return { conn, searches, slowFinished: () => slowFinished, release: () => releaseSlowSearch?.(), fail: (value: boolean) => { failSearch = value } }
 }
 
-async function openRecycleBin(page: Page) {
+async function openAdvancedSettings(page: Page) {
   await openGovernanceApp(page)
   if (await page.locator('.mobile-nav').isVisible()) {
     await page.locator('.mobile-nav').getByRole('button', { name: '更多', exact: true }).click()
@@ -452,6 +482,11 @@ async function openRecycleBin(page: Page) {
   }
   const settings = page.getByRole('dialog', { name: '系统设置' })
   await settings.getByRole('radio', { name: '高级', exact: true }).click()
+  return settings
+}
+
+async function openRecycleBin(page: Page) {
+  const settings = await openAdvancedSettings(page)
   await settings.getByRole('radio', { name: '回收站', exact: true }).click()
   return settings.locator('.governance-center')
 }

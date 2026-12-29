@@ -3,6 +3,8 @@ import { isSafeRegexPattern } from '../shared/safeRegex.mjs'
 
 describe('configurable regular expression safety', () => {
   it.each([
+    'a{999999999}',
+    'a{999999999,999999999}',
     '^((a+))+$',
     '^(?:(?:a|aa))+$',
     '^((a?)){2,}$',

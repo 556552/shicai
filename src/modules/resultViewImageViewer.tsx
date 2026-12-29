@@ -4,7 +4,6 @@ import {
 } from 'lucide-react'
 import {
   type ImgHTMLAttributes,
-  type PointerEvent as ReactPointerEvent,
   type WheelEvent as ReactWheelEvent,
   memo,
   useCallback,
@@ -18,9 +17,7 @@ import { type ImageViewerState, type PreviewImage } from '../resultTypes'
 import { DialogPortal, NativeButton } from '../ui/native'
 import { NativeCloseIcon } from '../ui/NativeAssetIcon'
 import { useDismissTransition } from '../ui/useDismissTransition'
-
-const IMAGE_VIEWER_SWIPE_MIN_DISTANCE = 52
-const IMAGE_VIEWER_SWIPE_AXIS_RATIO = 1.2
+import { useImageGestures } from './useImageGestures'
 
 export type ImagePreviewViewerProps = {
   viewer: ImageViewerState
@@ -39,13 +36,6 @@ export function ImagePreviewViewer({
   const [offset, setOffset] = useState({ x: 0, y: 0 })
   // 详情工具栏按需展开，基础翻页和缩略图独立保留。
   const [toolbarVisible, setToolbarVisible] = useState(false)
-  const dragStartRef = useRef<{
-    x: number
-    y: number
-    offsetX: number
-    offsetY: number
-    pointerType: string
-  } | null>(null)
   // 素材跳转只随图集或索引变化；拖动、缩放时不重复扫描整组图片。
   const [previousResultImageIndex, nextResultImageIndex] = useMemo(
     () => [imageResultJumpIndex(viewer.images, viewer.index, -1), imageResultJumpIndex(viewer.images, viewer.index, 1)],
@@ -123,13 +113,14 @@ export function ImagePreviewViewer({
     scale,
   ])
 
-  if (!image) return null
-
   const updateScale = (nextScale: number) => {
     const clamped = Math.min(5, Math.max(1, nextScale))
     setScale(clamped)
     if (clamped === 1) setOffset({ x: 0, y: 0 })
   }
+
+  const gestures = useImageGestures(scale, offset, updateScale, setOffset, moveBy)
+  if (!image) return null
 
   const handleWheel = (event: ReactWheelEvent) => {
     if (!event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -140,42 +131,6 @@ export function ImagePreviewViewer({
     }
     event.preventDefault()
     updateScale(scale + (event.deltaY > 0 ? -0.2 : 0.2))
-  }
-
-  const handlePointerDown = (event: ReactPointerEvent<HTMLImageElement>) => {
-    if (scale <= 1 && event.pointerType !== 'touch') return
-    dragStartRef.current = {
-      x: event.clientX,
-      y: event.clientY,
-      offsetX: offset.x,
-      offsetY: offset.y,
-      pointerType: event.pointerType,
-    }
-    event.currentTarget.setPointerCapture(event.pointerId)
-  }
-
-  const handlePointerMove = (event: ReactPointerEvent<HTMLImageElement>) => {
-    const start = dragStartRef.current
-    if (!start) return
-    const dx = event.clientX - start.x
-    const dy = event.clientY - start.y
-    if (scale <= 1) return
-    setOffset({ x: start.offsetX + dx, y: start.offsetY + dy })
-  }
-
-  const handlePointerUp = (event: ReactPointerEvent<HTMLImageElement>) => {
-    const start = dragStartRef.current
-    dragStartRef.current = null
-    if (!start || scale > 1 || start.pointerType !== 'touch') return
-    const dx = event.clientX - start.x
-    const dy = event.clientY - start.y
-    // 未放大时仅响应明确的横向滑动，避免手指轻微移动导致误翻页。
-    if (Math.abs(dx) < IMAGE_VIEWER_SWIPE_MIN_DISTANCE || Math.abs(dx) < Math.abs(dy) * IMAGE_VIEWER_SWIPE_AXIS_RATIO) return
-    moveBy(dx < 0 ? 1 : -1)
-  }
-
-  const handlePointerCancel = () => {
-    dragStartRef.current = null
   }
 
   return (
@@ -237,10 +192,7 @@ export function ImagePreviewViewer({
             style={{ transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale})`, cursor: scale > 1 ? 'grab' : 'zoom-in' }}
             onClick={(event) => event.stopPropagation()}
             onDoubleClick={(event) => { event.stopPropagation(); updateScale(scale > 1 ? 1 : 2) }}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            onPointerCancel={handlePointerCancel}
+            {...gestures}
           />
         </div>
         {/* 基础导航始终可见，平移和缩放不触发缩略图条重建。 */}

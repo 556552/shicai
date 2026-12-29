@@ -37,7 +37,7 @@
 .result-action-feedback .native-dialog-body > p { margin: 0; color: var(--apple-text-secondary); font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
 .result-action-feedback .native-dialog-body > button { width: 80px; }
 .history-onboarding { grid-column: 1 / -1; }
-.history-page.history-workspace-page .history-onboarding .native-empty-state { width: 100%; min-height: 180px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: var(--apple-space-2); padding: var(--apple-space-6); border-radius: var(--apple-radius-card); background: var(--apple-bg-elevated); text-align: center; }
+.history-page.history-workspace-page .history-onboarding .native-empty-state { width: 100%; min-height: 180px; }
 .history-onboarding .native-empty-state > .native-empty-state-icon { margin: 0; color: var(--apple-selected); }
 .history-onboarding .native-empty-state > strong { font-size: var(--apple-type-section); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-form); }
 .history-onboarding .native-empty-state > p { width: 100%; max-width: none; margin: 0; font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }

@@ -24,7 +24,7 @@ afterEach(() => {
   vi.resetModules()
 })
 
-async function startGate(response: { required: boolean; authenticated: boolean } | Error, token = '') {
+async function startGate(response: unknown, token = '') {
   const fetch = vi.fn(() => response instanceof Error ? Promise.reject(response) : Promise.resolve(new Response(JSON.stringify(response))))
   vi.stubGlobal('window', { setTimeout, clearTimeout, addEventListener() {}, removeEventListener() {},
     sessionStorage: { getItem: () => token }, __RTS_ACCESS_TOKEN__: '',
@@ -45,6 +45,11 @@ describe('access gate startup boundary', () => {
       credentials: 'include', headers: { 'content-type': 'application/json', 'x-access-token': 'existing-session-token' },
     }))
     await vi.waitFor(() => expect(gate.states).toContain('unlocked'))
+  })
+  it('keeps the gate locked on an invalid successful response', async () => {
+    await startGate({ required: true, authenticated: 'false' })
+    await vi.waitFor(() => expect(gate.states).toContain('locked'))
+    expect(gate.states).not.toContain('unlocked')
   })
   it('keeps cookie authentication available without a JavaScript token', async () => {
     const fetch = await startGate({ required: true, authenticated: true })

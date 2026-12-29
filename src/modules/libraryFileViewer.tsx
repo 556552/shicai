@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react'
+import { Pause } from 'lucide-react'
 import { downloadLibraryFileResource, fetchLibraryFileResource, getLibraryFile, libraryFileResourceUrl, retryLibraryFilePreview } from '../backend'
 import type { LibraryFileCapabilities, LibraryFileDetail, LibraryFileOutlineEntry, LibraryFileResource } from '../libraryFileTypes'
 import { MarkdownDisplay } from '../MarkdownDisplay'
@@ -307,7 +308,7 @@ export function LibraryFileViewer({ fileId, onClose, onNotice, onChanged, onExtr
               <details className="library-file-resource-section" open><summary>原目录资源 · {detail?.resources.length ?? 0} 个</summary>{resourceTree.length ? groupResources ? resourceTree.map(renderResource) : detail?.resources.map(resourceButton) : <p className="library-file-empty">可添加原文引用的图片和配套资源。</p>}</details>
             </aside>
             <div className="library-file-content" ref={content}>
-              {loading ? <p role="status">正在读取文件…</p> : null}
+              {loading ? <p className="native-loading-status" role="status">正在读取文件…</p> : null}
               {error || (selectedResource === null && textError) ? <LibraryPreviewError message={error || textError} onRetry={() => { void reload(true) }} /> : null}
               {processing ? <p className="library-file-processing" role="status">原文件已保存，正在准备预览与完整目录…</p> : null}
               {detail?.preview.error ? <div className="library-file-preview-warning"><p>{detail.preview.error}</p><NativeButton disabled={busy} onClick={retry}>重试预览</NativeButton></div> : null}
@@ -315,7 +316,7 @@ export function LibraryFileViewer({ fileId, onClose, onNotice, onChanged, onExtr
                 {kind === 'markdown' && canReadText ? sourceView ? <pre className="library-file-source">{text}</pre> : <MarkdownDisplay guardComplexity source={text} resourceResolver={resolveResource} headingAnchorPrefix={anchorPrefix} headingTargetLine={headingTargetLine} sourceLineMapping={libraryMarkdownSourceLines} onResourceLink={navigateResourceLink} /> : null}
                 {kind === 'text' && canReadText ? <pre className="library-file-source">{text}</pre> : null}
                 {['markdown', 'text'].includes(kind) && !canReadText && !processing && !detail.preview.error ? <p className="library-file-preview-warning">{LIBRARY_TEXT_BUDGET_ERROR}</p> : null}
-                {kind === 'pdf' && previewUrl ? <Suspense fallback={<p role="status">正在加载 PDF 查看器…</p>}><LibraryPdfPreview key={`${contentKey}:${readRetry}`} url={previewUrl} initialFit="page" showControls={pdfControls} targetPage={pdfTargetPage} onOutline={(entries) => setOutline(entries.length ? entries : detail.outline?.length ? detail.outline : detail.metadata?.documentOutline ?? [])} onPageChange={setPdfTargetPage} /></Suspense> : null}
+                {kind === 'pdf' && previewUrl ? <Suspense fallback={<p className="native-loading-status" role="status">正在加载 PDF 查看器…</p>}><LibraryPdfPreview key={`${contentKey}:${readRetry}`} url={previewUrl} initialFit="page" showControls={pdfControls} targetPage={pdfTargetPage} onOutline={(entries) => setOutline(entries.length ? entries : detail.outline?.length ? detail.outline : detail.metadata?.documentOutline ?? [])} onPageChange={setPdfTargetPage} /></Suspense> : null}
                 {(kind === 'image' || kind === 'audio' || kind === 'video') && previewUrl ? <LibraryMediaPreview key={`${contentKey}:${readRetry}`} kind={kind} nativeControls={mediaControls} url={previewUrl} name={detail.file.fileName} onOpenImage={kind === 'image' ? () => setZoomImage(true) : undefined} /> : null}
                 {/* 版式快照保留同源资源读取，服务端 CSP 与 iframe 双重禁止脚本。 */}
                 {kind === 'html' && previewUrl ? <iframe key={`${contentKey}:${readRetry}`} className="library-file-html" title={`${detail.file.fileName} 隔离预览`} src={previewUrl} sandbox="allow-same-origin" referrerPolicy="no-referrer" /> : null}
@@ -358,7 +359,7 @@ function LibraryMediaPreview({ kind, url, name, onOpenImage, nativeControls = tr
   const events = { onLoadedMetadata: (event: SyntheticEvent<HTMLMediaElement>) => syncPlayback(event.currentTarget), onTimeUpdate: (event: SyntheticEvent<HTMLMediaElement>) => syncPlayback(event.currentTarget), onPlay: (event: SyntheticEvent<HTMLMediaElement>) => syncPlayback(event.currentTarget), onPause: (event: SyntheticEvent<HTMLMediaElement>) => syncPlayback(event.currentTarget), onError }
   // 简洁控件驱动同一个真实媒体元素；切回系统控件不会重建资源或丢失播放位置。
   const player = kind === 'audio' ? <audio className="library-file-media" ref={(element) => { media.current = element }} src={url} controls={nativeControls} hidden={!nativeControls} preload="metadata" {...events} /> : <video className="library-file-media" ref={(element) => { media.current = element }} src={url} controls={nativeControls} preload="metadata" onClick={nativeControls ? undefined : togglePlayback} {...events} />
-  const playButton = <NativeIconButton icon={playback.paused ? <NativeAssetIcon asset={playAsset} size={32} /> : <span aria-hidden="true">Ⅱ</span>} label={playback.paused ? '播放' : '暂停'} onClick={togglePlayback} />
+  const playButton = <NativeIconButton icon={playback.paused ? <NativeAssetIcon asset={playAsset} size={28} /> : <Pause size={24} aria-hidden="true" />} label={playback.paused ? '播放' : '暂停'} onClick={togglePlayback} />
   return <figure className="library-file-media-frame library-file-player-frame">
     {kind === 'video' ? <div className="library-file-video-surface">{player}{!nativeControls ? playButton : null}</div> : <>{player}{!nativeControls ? playButton : null}</>}
     {!nativeControls && kind === 'audio' ? <div className="library-file-button-row library-media-timeline"><NativeSlider className="library-file-button-row" label={libraryPlaybackTime(playback.time)} valueText={`${libraryPlaybackTime(playback.time)} / ${libraryPlaybackTime(playback.duration)}`} aria-label="播放进度" min={0} max={playback.duration || 0} step={0.1} value={playback.time} onChange={(event) => { const element = media.current; if (element) { element.currentTime = Math.max(0, Math.min(playback.duration, event.currentTarget.valueAsNumber || 0)); syncPlayback(element) } }} /><span>{libraryPlaybackTime(playback.duration)}</span></div> : <figcaption>{name} · {libraryPlaybackTime(playback.time)} / {libraryPlaybackTime(playback.duration)}</figcaption>}
@@ -434,6 +435,6 @@ function LibraryResourcePreview({ resource, resources, resourceLinks, documentOu
   if (kind === 'text') return <pre className="library-file-source">{source}</pre>
   if (kind === 'image' || kind === 'audio' || kind === 'video') return <LibraryMediaPreview key={`${resourceKey}:${readRetry}`} kind={kind} nativeControls={mediaControls} url={url} name={resource.fileName} />
   if (kind === 'html') return <iframe key={`${resourceKey}:${readRetry}`} className="library-file-html" title={resource.fileName} src={url} sandbox="allow-same-origin" referrerPolicy="no-referrer" />
-  if (kind === 'pdf') return <Suspense fallback={<p role="status">正在加载 PDF…</p>}><LibraryPdfPreview key={`${resourceKey}:${readRetry}`} url={url} initialFit="page" showControls={pdfControls} targetPage={targetPage} onPageChange={onPageChange} onOutline={onOutline} /></Suspense>
+  if (kind === 'pdf') return <Suspense fallback={<p className="native-loading-status" role="status">正在加载 PDF…</p>}><LibraryPdfPreview key={`${resourceKey}:${readRetry}`} url={url} initialFit="page" showControls={pdfControls} targetPage={targetPage} onPageChange={onPageChange} onOutline={onOutline} /></Suspense>
   return <p>资源已完整保存，可在更多文件操作中下载资源。</p>
 }

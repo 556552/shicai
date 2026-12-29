@@ -46,6 +46,12 @@ async function accessRequest<T>(command: 'access_status' | 'verify_access', payl
       ? (body as { error?: unknown }).error
       : undefined
     if (!response.ok) throw new Error(typeof errorValue === 'string' ? errorValue : '访问验证失败')
+    // 代理也可能返回 200，只有符合当前命令协议的响应才可解锁。
+    if (!body || typeof body !== 'object' || (command === 'access_status'
+      ? !('required' in body && typeof body.required === 'boolean' && 'authenticated' in body && typeof body.authenticated === 'boolean')
+      : !('token' in body && typeof body.token === 'string' && body.token.trim()))) {
+      throw new Error('访问验证响应异常，请重试')
+    }
     return body as T
   } catch (error) {
     if (timedOut) throw new Error('访问验证超时，请检查网络后重试', { cause: error })

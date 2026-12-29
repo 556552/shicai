@@ -3,6 +3,9 @@ name: Display Regression
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   display-quality:
     runs-on: ubuntu-latest

@@ -80,7 +80,7 @@
 .material-graph-canvas[data-node-shape="rect"] .material-graph-node.highlight rect{stroke:var(--apple-accent)}
 .material-graph-canvas[data-node-shape="rect"] .material-graph-node text{fill:var(--apple-text);font-size:var(--apple-type-subheadline);paint-order:normal;stroke:none}
 .material-graph-workbench-dialog .material-graph-node-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));overflow:visible}
-.material-graph-workbench-dialog .material-graph-node-list .material-relation-card{min-width:0;min-height:61px;padding:var(--apple-space-2-5);border:0;border-bottom:1px solid var(--apple-divider);background:var(--apple-control-hover)}
+.material-graph-workbench-dialog .material-graph-node-list .material-relation-card{min-width:0;min-height:61px;padding:var(--apple-space-2-5);border:0;border-bottom:0.5px solid var(--apple-divider);background:var(--apple-control-hover)}
 .material-graph-workbench-dialog .material-graph-node-list .material-relation-card>span{gap:var(--apple-space-1)}
 .material-graph-workbench-dialog .material-graph-node-list strong{font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption);color:var(--apple-accent)}
 .material-graph-workbench-dialog .material-graph-node-list small{font-size:var(--apple-type-caption);line-height:var(--apple-leading-caption)}
@@ -110,7 +110,7 @@
 .material-relations-subview .material-relation-switch>.native-segmented-option span{white-space:normal}
 .material-relations-subview .material-relation-overview-filters{gap:var(--apple-space-3);padding:0;border:0;border-radius:0;background:transparent}
 .material-relations-subview :is(.material-relation-overview-filters,.material-relation-editor,.material-relation-type-editor,.material-relation-type-options) .native-select-field>label{display:grid;width:100%;gap:var(--apple-space-1);padding:0;border:0;background:transparent}
-.material-relations-subview :is(.material-relation-overview-filters,.material-relation-editor,.material-relation-type-editor,.material-relation-type-options) :is(select.native-select,input.native-text-field){width:100%;min-width:0;min-height:var(--relation-control-height);padding:var(--apple-space-1) var(--apple-space-2);border:1px solid var(--apple-separator);border-radius:var(--apple-radius-field);background:var(--apple-surface);color:var(--apple-text);font-size:var(--apple-type-body);font-weight:var(--apple-weight-regular);line-height:var(--apple-leading-form)}
+.material-relations-subview :is(.material-relation-overview-filters,.material-relation-editor,.material-relation-type-editor,.material-relation-type-options) :is(select.native-select,input.native-text-field){width:100%;min-width:0;min-height:var(--relation-control-height);padding:var(--apple-space-1) var(--apple-space-2);border:0.5px solid var(--apple-separator);border-radius:var(--apple-radius-field);background:var(--apple-surface);color:var(--apple-text);font-size:var(--apple-type-body);font-weight:var(--apple-weight-regular);line-height:var(--apple-leading-form)}
 .material-graph-workbench-filters select.native-select,.material-relations-subview .native-select-control select.native-select{padding-inline-end:var(--apple-space-8)}
 .material-relations-subview :is(.native-select-label,.material-relation-search>span,.material-relation-type-editor>label>span,.material-relation-type-color-field>span){color:var(--apple-text-secondary);font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption)}
 .material-relations-subview :is(.material-relation-editor,.material-relation-type-editor){grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--apple-space-3);margin:0;padding:0;border:0;border-radius:0;background:transparent}
@@ -120,10 +120,10 @@
 .material-relations-subview .material-relation-editor>.native-select-field{grid-column:auto}
 .material-relations-subview .material-relation-editor>.material-relation-search{grid-column:1;gap:var(--apple-space-1)}
 .material-relations-subview .material-relation-targets{grid-template-columns:1fr;gap:0}
-.material-relations-subview .material-relation-target{min-height:61px;gap:var(--apple-space-1);padding:var(--apple-space-2-5);border:0;border-bottom:1px solid var(--apple-divider);border-radius:0;background:transparent}
+.material-relations-subview .material-relation-target{min-height:61px;gap:var(--apple-space-1);padding:var(--apple-space-2-5);border:0;border-bottom:0.5px solid var(--apple-divider);border-radius:0;background:transparent}
 .material-relations-subview .material-relation-target.selected{background:var(--apple-control)}
 .material-relations-subview .material-relation-target strong{font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption)}
-.material-relations-subview .material-relation-target.selected strong{color:var(--semantic-action-primary)}
+.material-relations-subview .material-relation-target.selected strong{color:var(--apple-selected)}
 .material-relations-subview .material-relation-target small{font-size:var(--apple-type-caption);line-height:var(--apple-leading-caption)}
 .material-relations-subview :is(.material-relation-context-options,.material-relation-editor-tools){grid-column:1/-1}
 .material-relations-subview :is(.material-relation-context-options,.material-relation-type-options){display:grid;gap:var(--apple-space-3)}
@@ -139,7 +139,7 @@
 .material-relations-subview .material-relation-list>header{padding:0;color:var(--apple-text)}
 .material-relations-subview .material-relation-list>header>svg,
 .material-relations-subview .material-relation-open>svg{display:none}
-.material-relations-subview .material-relation-card{border:0;border-bottom:1px solid var(--apple-divider);border-radius:0;background:transparent}
+.material-relations-subview .material-relation-card{border:0;border-bottom:0.5px solid var(--apple-divider);border-radius:0;background:transparent}
 .material-relations-subview .material-relation-open{min-height:61px;padding:var(--apple-space-2-5)}
 .material-relations-subview .material-relation-open>span{gap:var(--apple-space-1)}
 .material-relations-subview .material-relation-open strong{font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption)}
@@ -151,9 +151,9 @@
 .material-relations-subview .material-relation-empty>p{max-width:none}
 .material-relations-subview .material-relation-empty>.native-empty-state-action{margin-top:0}
 .material-relations-subview .material-relation-help{border:0;border-radius:0;background:transparent}
-.material-relations-subview .material-relation-help>summary{padding:0;font-size:var(--apple-type-caption)}
-.material-relations-subview .material-relation-help>summary::before{content:'▸ ';white-space:pre}
-.material-relations-subview .material-relation-help[open]>summary::before{content:'▾ '}
+.material-relations-subview .material-relation-help>summary{display:flex;align-items:center;gap:var(--apple-space-1);padding:0;color:var(--apple-text-secondary);font-size:var(--apple-type-caption);cursor:pointer;list-style:none}
+.material-relations-subview .material-relation-help>summary>svg{flex:0 0 auto;transition:transform var(--apple-motion-fast) var(--apple-ease)}
+.material-relations-subview .material-relation-help[open]>summary>svg{transform:rotate(180deg)}
 .material-relations-subview .material-relation-help>p{margin:var(--apple-space-3) 0}
 @media(hover:none){.material-relations-subview .material-relation-card>.native-icon-action{opacity:1}}
 @media(max-width:760px){

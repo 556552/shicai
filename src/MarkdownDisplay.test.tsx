@@ -570,3 +570,20 @@ it('schedules the next Markdown segment after every progress advance', () => {
   const effect = source.slice(source.indexOf('const pending = visibleCount'), source.indexOf('if (segments.length === 1)'))
   expect(effect).toMatch(/\[pending, revision, segments\.length, visibleCount\]/)
 })
+
+it('wraps standalone images in a real button and avoids interactive nesting inside links', () => {
+  const standalone = renderToStaticMarkup(createElement(MarkdownDisplay, {
+    source: '![图](https://example.com/chart.png)',
+  }))
+  expect(standalone).toContain('<button')
+  expect(standalone).toContain('display-markdown-image-frame')
+  expect(standalone).not.toContain('role="button"')
+
+  const linked = renderToStaticMarkup(createElement(MarkdownDisplay, {
+    source: '[![封面](https://example.com/cover.png)](https://example.com/post)',
+  }))
+  expect(linked).toContain('<a href="https://example.com/post"')
+  expect(linked).toContain('<span class="display-markdown-image-frame is-loading">')
+  expect(linked).not.toContain('<button')
+  expect(linked).not.toContain('role="button"')
+})

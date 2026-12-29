@@ -6,6 +6,7 @@ import {
   AppShell,
   ContentPane,
   NativeButton,
+  NativeProgressBar,
   Workspace,
 } from '../ui/native'
 import { AppGeneratorRoute, type AppGeneratorRouteProps } from './appGeneratorRoute'
@@ -264,7 +265,7 @@ export function AppWorkspaceView({
             {upload.progress.phase ?? '正在处理图片'} {upload.progress.done} / {upload.progress.total}
             {upload.progress.label ? `：${upload.progress.label}` : ''}
           </span>
-          <progress value={upload.progress.done} max={Math.max(1, upload.progress.total)} />
+          <NativeProgressBar aria-label="上传进度" value={upload.progress.done / Math.max(1, upload.progress.total)} />
           {upload.progress.cancelable ? (
             <NativeButton className="native-action-button quiet" onClick={upload.onCancel}>
               <X size={15} />

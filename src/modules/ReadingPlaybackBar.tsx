@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { type CSSProperties, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Pause, Play, Square, Volume2 } from 'lucide-react'
 import { NativeButton } from '../ui/NativeButton'
@@ -15,9 +15,10 @@ export function ReadingPlaybackBar() {
     return () => observer.disconnect()
   }, [])
   if (playback.status === 'idle' && !playback.progressError) return null
-  const percent = playback.textLength ? Math.round(playback.currentOffset / playback.textLength * 100) : 0
+  const ratio = playback.textLength ? Math.min(1, Math.max(0, playback.currentOffset / playback.textLength)) : 0
+  const percent = Math.round(ratio * 100)
   const controls = (
-    <section className="reading-playback-bar" aria-label="持续朗读">
+    <section className="reading-playback-bar" aria-label="持续朗读" style={{ '--p': String(ratio) } as CSSProperties}>
       <Volume2 size={17} aria-hidden="true" />
       <span className="reading-playback-copy"><strong title={playback.title}>{playback.title}</strong><small>{playback.progressError ? '朗读进度未保存' : `${playback.status === 'paused' ? '已暂停' : '正在朗读'} · ${percent}%`}</small></span>
       {playback.progressError ? <NativeButton className="native-action-button compact" onClick={retryReadingProgress} aria-label="重试保存进度" title={playback.progressError}>重试保存进度</NativeButton> : null}

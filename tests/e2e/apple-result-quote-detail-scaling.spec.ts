@@ -146,8 +146,37 @@ test('fullscreen toolbar keeps controls separate and keyboard reachable while sc
   const toolbar = page.getByRole('toolbar', { name: '结果预览工具栏', exact: true })
   const layout = toolbar.getByRole('combobox', { name: '每行展示数量', exact: true })
   await layout.selectOption('50')
+  const more = toolbar.getByRole('button', { name: '更多结果操作', exact: true })
+  // 窄屏三个常用操作不横滚，标题和数量不被工具条遮盖，原设置仍可用。
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    await more.focus()
+    await expect(layout).toBeHidden()
+    await expect(toolbar.getByRole('button')).toHaveCount(3)
+    await expect.poll(() => toolbar.evaluate(root => {
+      const summary = root.previousElementSibling!.getBoundingClientRect()
+      const box = root.getBoundingClientRect()
+      return summary.right <= box.left && root.scrollWidth <= root.clientWidth + 1 && box.right <= innerWidth
+    })).toBe(true)
+    await page.screenshot({ path: info.outputPath(`fullscreen-toolbar-${width}.png`) })
+    await more.click()
+    await expect(layout).toHaveValue('50')
+    await layout.selectOption('compact')
+    await expect(layout).toHaveValue('compact')
+    await layout.selectOption('50')
+    const extension = toolbar.getByRole('button', { name: '浏览器扩展：未连接' })
+    await extension.focus()
+    await extension.press('Enter')
+    await expect(toolbar.getByRole('group', { name: '浏览器扩展控制' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(extension).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(layout).toBeHidden()
+  }
+  // 桌面工具条仍支持在空间受限时滚动到焦点。
   for (const width of [1440, 320]) for (const fontSize of [16, 32]) {
-    await page.setViewportSize({ width, height: 900 })
+    await page.setViewportSize({ width: Math.max(1024, width), height: 900 })
+    await toolbar.evaluate((root, size) => { root.style.maxWidth = `${size}px` }, width)
     await page.evaluate(async size => { document.documentElement.style.fontSize = `${size}px`; await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))) }, fontSize)
     await layout.focus()
     const geometry = await toolbar.evaluate(root => {
@@ -192,7 +221,6 @@ test('fullscreen toolbar keeps controls separate and keyboard reachable while sc
   await expect(layout).toBeFocused()
   await layout.selectOption('compact')
   await expect(layout).toHaveValue('compact')
-  const more = toolbar.getByRole('button', { name: '更多结果操作', exact: true })
   await more.focus()
   await page.keyboard.press('Enter')
   const menu = page.getByRole('group', { name: '更多结果操作', exact: true })

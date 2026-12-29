@@ -1,5 +1,5 @@
 import { Code2, Minimize2, Minus, Network, Plus, Scan, StretchHorizontal } from 'lucide-react'
-import { Children, createElement, isValidElement, memo, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type AudioHTMLAttributes, type CSSProperties, type ImgHTMLAttributes, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type VideoHTMLAttributes } from 'react'
+import { Children, createContext, createElement, isValidElement, memo, useCallback, useContext, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type AudioHTMLAttributes, type CSSProperties, type ImgHTMLAttributes, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type VideoHTMLAttributes } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize'
@@ -140,6 +140,8 @@ export const MarkdownDisplay = memo(function MarkdownDisplay(props: MarkdownDisp
   return <MarkdownContent {...props} />
 })
 
+const MarkdownInsideLinkContext = createContext(false)
+
 const MarkdownContent = memo(function MarkdownContent({ source, config, resourceResolver, headingAnchorPrefix, headingTargetLine, sourceLineMapping, onResourceLink }: MarkdownDisplayProps) {
   const deferredSource = useDeferredValue(source)
   const markdownConfig = useMemo(() => normalizeMarkdownConfig(config), [config])
@@ -158,15 +160,17 @@ const MarkdownContent = memo(function MarkdownContent({ source, config, resource
       if (!safeHref) return <span>{children}</span>
       const samePageFragment = safeHref.startsWith('#')
       return (
-        <a
-          {...props}
-          href={safeHref}
-          target={samePageFragment ? undefined : '_blank'}
-          rel={samePageFragment ? undefined : 'noreferrer'}
-          onClick={(event) => { if (onResourceLink?.(safeHref)) event.preventDefault(); else if (samePageFragment) handleMarkdownFragmentClick(event) }}
-        >
-          {children}
-        </a>
+        <MarkdownInsideLinkContext.Provider value={true}>
+          <a
+            {...props}
+            href={safeHref}
+            target={samePageFragment ? undefined : '_blank'}
+            rel={samePageFragment ? undefined : 'noreferrer'}
+            onClick={(event) => { if (onResourceLink?.(safeHref)) event.preventDefault(); else if (samePageFragment) handleMarkdownFragmentClick(event) }}
+          >
+            {children}
+          </a>
+        </MarkdownInsideLinkContext.Provider>
       )
     },
     img({ node, ...props }) {
@@ -360,40 +364,49 @@ function sameMarkdownConfig(previous?: DisplayMarkdownConfig | null, next?: Disp
 }
 
 function MarkdownImage({ alt, ...props }: ImgHTMLAttributes<HTMLImageElement>) {
+  const insideLink = useContext(MarkdownInsideLinkContext)
   const [retryKey, setRetryKey] = useState(0)
   const [failedRequest, setFailedRequest] = useState<{ src: string | undefined; retryKey: number } | null>(null)
-  const [loaded, setLoaded] = useState(false)
+  const [loadedKey, setLoadedKey] = useState('')
   const [zoomed, setZoomed] = useState(false)
   // 作者没写 alt 时给空串而不是漏掉这个属性：漏掉时读屏会把整串文件名念出来。
   const description = alt ?? ''
+  const requestKey = `${props.src ?? ''}:${retryKey}`
+  const loaded = loadedKey === requestKey
 
   // 受控文件资源尚未上传或地址被拒绝时，不用空 src 请求整个页面；补充资源后自动恢复。
   if (!props.src) return <MarkdownMediaFallback label="图片地址不可用" />
   if (failedRequest && failedRequest.src === props.src && failedRequest.retryKey === retryKey) {
     return <MarkdownMediaFallback label="图片加载失败" onRetry={() => setRetryKey((key) => key + 1)} />
   }
+  const frameClass = loaded ? 'display-markdown-image-frame is-loaded' : 'display-markdown-image-frame is-loading'
+  const imageNode = (
+    <img
+      {...props}
+      alt={description}
+      key={retryKey}
+      className="display-markdown-image"
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onLoad={(event) => { props.onLoad?.(event); setLoadedKey(requestKey) }}
+      onError={(event) => { props.onError?.(event); setFailedRequest({ src: props.src, retryKey }) }}
+    />
+  )
+  // 带外链的图片 [![alt](img)](url) 保持外链语义，避免 <a> 内再嵌套交互按钮。
+  if (insideLink) {
+    return <span className={frameClass}>{imageNode}</span>
+  }
   return (
     <>
-      <img
-        {...props}
-        alt={description}
-        key={retryKey}
-        className={loaded ? 'display-markdown-image is-loaded' : 'display-markdown-image is-loading'}
-        loading="lazy"
-        decoding="async"
-        referrerPolicy="no-referrer"
-        role="button"
-        tabIndex={0}
+      <NativeButton
+        className={frameClass}
+        type="button"
         aria-label={description ? `放大图片：${description}` : '放大图片'}
         onClick={() => setZoomed(true)}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter' && event.key !== ' ') return
-          event.preventDefault()
-          setZoomed(true)
-        }}
-        onLoad={(event) => { props.onLoad?.(event); setLoaded(true) }}
-        onError={(event) => { props.onError?.(event); setFailedRequest({ src: props.src, retryKey }) }}
-      />
+      >
+        {imageNode}
+      </NativeButton>
       {zoomed && props.src ? (
         <MarkdownImageViewer src={props.src} alt={description} onClose={() => setZoomed(false)} />
       ) : null}
