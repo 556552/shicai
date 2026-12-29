@@ -56,9 +56,11 @@ body,
   white-space: nowrap;
 }
 
-.site-compliance-link:hover {
-  color: var(--apple-text-secondary);
-  text-decoration: underline;
+@media (hover: hover) {
+  .site-compliance-link:hover {
+    color: var(--apple-text-secondary);
+    text-decoration: underline;
+  }
 }
 
 .site-compliance-icon {
@@ -198,8 +200,10 @@ html[data-desktop-platform='macos'] .app-toolbar {
   cursor: default;
 }
 
-.quote-click-target:hover:not(:disabled) {
-  background: var(--apple-control-hover);
+@media (hover: hover) {
+  .quote-click-target:hover:not(:disabled) {
+    background: var(--apple-control-hover);
+  }
 }
 
 .quote-click-target:active:not(:disabled) {
@@ -289,8 +293,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   background: transparent;
 }
 
-.image-drop-zone > svg,
-.display-card-tools button {
+.image-drop-zone > svg {
   color: var(--apple-link);
 }
 
@@ -305,7 +308,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
   color: var(--apple-text-secondary);
 }
 
-.result-expand-button:hover:not(:disabled),
 .result-expand-button:focus-visible {
   color: var(--apple-link);
 }
@@ -360,12 +362,11 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .workspace.inspector-visible:not(.inspector-sheet) {
   grid-template-areas: "library content inspector";
-  grid-template-columns: var(--apple-sidebar-width) minmax(0, 1fr) minmax(320px, 390px);
+  grid-template-columns: var(--apple-sidebar-width) minmax(0, 1fr) var(--inspector-width, minmax(320px, 390px));
 }
 
-.workspace.inspector-hidden > .inspector-pane {
-  display: none;
-}
+/* 生成页同时展示设置和结果，检查器在原宽度范围内按可用空间收紧。 */
+.workspace-module-generator { --inspector-width: clamp(320px, 22vw, 390px); }
 
 .workspace.inspector-sheet > .inspector-pane {
   position: fixed;
@@ -460,13 +461,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--apple-space-0-5);
-}
-
-.topbar-more-menu > button {
-  min-width: 0;
-  min-height: var(--apple-control-height);
-  justify-content: flex-start;
-  gap: var(--apple-space-2);
 }
 
 /* 计时器和计数器是功能控件，不能被中间语录条 flex-shrink 挤扁。轨道本身在首屏，
@@ -1376,9 +1370,11 @@ html[data-desktop-platform='macos'] .app-toolbar {
   text-align: left;
 }
 
-.module-nav-more-toggle:hover {
-  color: var(--apple-text);
-  background: var(--apple-control);
+@media (hover: hover) {
+  .module-nav-more-toggle:hover {
+    color: var(--apple-text);
+    background: var(--apple-control);
+  }
 }
 
 .workspace-module-nav .module-nav-more-chevron {
@@ -1606,15 +1602,10 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .system-settings-nav {
   display: grid;
   align-content: start;
-  gap: var(--apple-space-1);
   padding: var(--apple-space-3);
   overflow: auto;
   border-right: 1px solid var(--apple-separator);
   background: var(--apple-sidebar);
-}
-
-.system-settings-nav .native-sidebar-row {
-  min-height: max(var(--apple-space-8), var(--apple-control-height));
 }
 
 .system-settings-advanced-content {
@@ -3175,12 +3166,14 @@ html[data-desktop-platform='macos'] .app-toolbar {
   background-clip: content-box;
 }
 
-.workspace-module-history .history-list.virtualized::-webkit-scrollbar-thumb:hover {
-  background: var(--apple-scrollbar-hover);
-  background-clip: content-box;
+@media (hover: hover) {
+  .workspace-module-history .history-list.virtualized::-webkit-scrollbar-thumb:hover {
+    background: var(--apple-scrollbar-hover);
+    background-clip: content-box;
+  }
 }
 
-.module-inspector :is(.preset-panel, .form-grid, .rule-panel, .display-config-panel, .random-diagnostic-panel, .simulation-panel, .mixed-panel, .generation-options) {
+.module-inspector :is(.preset-panel, .form-grid, .rule-panel, .display-config-panel, .random-diagnostic-panel) {
   border-color: var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface-secondary);
@@ -4426,7 +4419,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .system-settings-personalization-content { display: flex; flex: 0 0 auto; flex-direction: column; gap: var(--apple-space-3); }
 
 @media (min-width: 781px) and (min-height: 521px) {
-  .system-settings-drawer[data-settings-level='basic'] { width: min(880px, calc(100vw - var(--apple-space-16))); max-height: min(660px, calc(100dvh - var(--apple-space-16))); }
   .system-settings-drawer[data-settings-level='basic'] > .system-settings-body { grid-template-columns: calc(var(--apple-sidebar-width) - var(--apple-space-16)) minmax(0, 1fr); }
 }
 
@@ -4606,10 +4598,12 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .native-dialog.topbar-more-dialog { width: min(280px, 100%); max-height: min(640px, calc(100dvh - 32px)); }
 .topbar-more-dialog > .native-dialog-body { padding: var(--apple-space-3); }
 .topbar-more-dialog .topbar-more-menu { gap: var(--apple-space-3); }
-.topbar-more-menu > .topbar-more-action { display: flex; align-items: center; width: 100%; min-height: 40px; gap: var(--apple-space-2-5); padding: var(--apple-space-2-5); border: 0; border-radius: var(--apple-radius-control); color: var(--apple-text); background: var(--apple-bg-elevated); font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-caption); text-align: left; }
+.topbar-more-menu > .topbar-more-action { display: flex; min-width: 0; align-items: center; justify-content: flex-start; width: 100%; min-height: 40px; gap: var(--apple-space-2-5); padding: var(--apple-space-2-5); border: 0; border-radius: var(--apple-radius-control); color: var(--apple-text); background: var(--apple-bg-elevated); font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-caption); text-align: left; }
 /* 自定义菜单类不继承按钮底座，显式共享交互色；当前项在悬停和按下时仍保留选中身份。 */
-.topbar-more-menu > button:hover:enabled:where(:not([aria-pressed='true'])) {
-  background: var(--apple-control-hover);
+@media (hover: hover) {
+  .topbar-more-menu > button:hover:enabled:where(:not([aria-pressed='true'])) {
+    background: var(--apple-control-hover);
+  }
 }
 
 .topbar-more-menu > button:active:enabled:where(:not([aria-pressed='true'])) {
@@ -4655,7 +4649,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 /* 素材库入口沿用中性图标与等宽动作，保留其它工作台身份色。 */
 .material-library-page :is(.workspace-identity-page, .workspace-identity-card) { color: var(--apple-text-secondary); background: transparent; }
 /* 同组按钮按完整标签分配宽度，长名称不再换成两行造成边缘错位。 */
-.material-library-page .material-library-header-actions > .native-action-button { flex: 0 0 auto; min-width: 7.5rem; max-width: 100%; min-height: max(36px, var(--apple-control-height)); padding-block: 0; white-space: nowrap; }
+.material-library-page .material-library-header-actions > .native-action-button { flex: 0 0 auto; min-width: var(--apple-touch-height); max-width: 100%; min-height: max(36px, var(--apple-control-height)); padding-block: 0; white-space: nowrap; }
 .material-library-page .material-library-header-actions > .native-action-button > svg { display: none; }
 
 .native-dialog[data-material-filter] { width: min(720px, 100%); height: min(560px, calc(100dvh - 32px)); border: 0; border-radius: var(--apple-radius-dialog); }
@@ -4691,7 +4685,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .command-palette-dialog .command-palette-empty strong{font-size:var(--apple-type-section);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-form)}
 .command-palette-dialog .command-palette-empty p{font-size:var(--apple-type-body);line-height:var(--apple-leading-form)}
 
-@media(min-width:761px){.native-dialog-overlay.command-palette-overlay{align-items:center;padding:var(--apple-space-5)}}
+@media(min-width:781px){.native-dialog-overlay.command-palette-overlay{align-items:center;padding:var(--apple-space-5)}}
 
 .native-dialog[data-material-filter] .material-filter-primary-fields select.native-select { padding: var(--apple-space-1) var(--apple-space-8) var(--apple-space-1) var(--apple-space-2); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-field); background: var(--apple-input); font-weight: var(--apple-weight-regular); }
 .material-filter-actions > button:first-child { border: 0; white-space: nowrap; }

@@ -649,6 +649,7 @@ export function MaterialToolsPanel({
           fieldClassName="search-box"
           value={searchTerm}
           onValueChange={onSearchTermChange}
+          aria-label="搜索素材"
           placeholder="搜索素材"
         />
         {mobile ? (

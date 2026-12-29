@@ -1,5 +1,5 @@
 import {
-  Clipboard, BookOpen, Command as CommandIcon, Download, MessageCircleHeart, Moon, PanelRight, Quote, RefreshCw, Settings, Sun,
+  Clipboard, Command as CommandIcon, MessageCircleHeart,
   Search,
   X,
 } from 'lucide-react'
@@ -170,67 +170,16 @@ export function WorkspaceTopbar({
   )
 
   const moreMenu = (
-    compactEntry ? (
-    <div className={`topbar-more-menu${compactEntry ? ' topbar-entry-menu' : ''}`}>
-      {compactEntry ? (
-        <>
-          <NativeButton aria-pressed={globalSearchOpen} onClick={() => { setMoreOpen(false); onOpenGlobalSearch() }}>
-            <Search size={17} /><span>{globalSearchOpen ? '关闭全局搜索' : '全局搜索'}</span>
-          </NativeButton>
-          {clipboard ? (
-            <NativeButton onClick={() => { setMoreOpen(false); clipboard.onOpen() }}>
-              <Clipboard size={17} /><span>读取并保存剪贴板内容</span>
-              {clipboard.pendingCount ? <small className="topbar-menu-badge">{clipboard.pendingCount > 99 ? '99+' : clipboard.pendingCount}</small> : null}
-            </NativeButton>
-          ) : null}
+    <Suspense fallback={<p role="status">正在打开更多操作…</p>}>
+      <WorkspaceMoreMenu {...{ clipboard, globalSearchOpen, onOpenGlobalSearch, module, inspectorVisible, onToggleInspector, onOpenCommandPalette, onOpenSystemSettings, busy, resolvedThemeMode, onToggleThemeMode, statusOk, onOpenQuoteManager, feedback, quoteSpotlight, browserMode, onInstallPwa, onRefreshData, setMoreOpen }} onOpenBrowserExtension={openExtensionDownload}>
+        {compactEntry ? (
           <section className="topbar-entry-tools" aria-label="计时与计数">
             <h3>计时与计数</h3>
             {activityRail}
           </section>
-        </>
-      ) : null}
-      <NativeButton
-          aria-pressed={inspectorVisible}
-          onClick={() => { setMoreOpen(false); onToggleInspector() }}
-        >
-          <PanelRight size={17} /><span>检查器</span>
-        </NativeButton>
-      <NativeButton onClick={() => { setMoreOpen(false); onOpenCommandPalette() }}>
-        <CommandIcon size={17} /><span>命令面板</span>
-      </NativeButton>
-      <NativeButton onClick={() => { setMoreOpen(false); onOpenSystemSettings() }} disabled={busy}>
-        <Settings size={17} /><span>设置</span>
-      </NativeButton>
-      <NativeButton aria-label={resolvedThemeMode === 'dark' ? '切换到浅色模式' : '切换到深色模式'} onClick={() => { setMoreOpen(false); onToggleThemeMode() }} disabled={!statusOk || busy}>
-        {resolvedThemeMode === 'dark' ? <Sun size={17} /> : <Moon size={17} />}<span>{resolvedThemeMode === 'dark' ? '浅色模式' : '深色模式'}</span>
-      </NativeButton>
-      <NativeButton onClick={() => { setMoreOpen(false); onOpenQuoteManager() }} disabled={!statusOk || busy}>
-        <BookOpen size={17} /><span>语录管理</span>
-      </NativeButton>
-      <NativeButton onClick={() => { setMoreOpen(false); feedback.onOpen() }} disabled={busy}>
-        <MessageCircleHeart size={17} /><span>反馈中心</span>
-        {feedback.pendingCount ? <small className="topbar-menu-badge">{feedback.pendingCount > 99 ? '99+' : feedback.pendingCount}</small> : null}
-      </NativeButton>
-      {quoteSpotlight.visibility === 'hidden' ? (
-        <NativeButton onClick={() => { setMoreOpen(false); quoteSpotlight.onVisibilityChange('auto') }}>
-          <Quote size={17} /><span>显示顶栏语录</span>
-        </NativeButton>
-      ) : null}
-      <NativeButton onClick={openExtensionDownload}><Download size={17} /><span>下载安装浏览器扩展</span></NativeButton>
-      {browserMode ? (
-        <NativeButton onClick={() => { setMoreOpen(false); void onInstallPwa() }}>
-          <Download size={17} /><span>安装</span>
-        </NativeButton>
-      ) : null}
-      <NativeButton onClick={() => { setMoreOpen(false); void onRefreshData() }} disabled={busy}>
-        <RefreshCw size={17} /><span>刷新</span>
-      </NativeButton>
-    </div>
-    ) : (
-    <Suspense fallback={<p role="status">正在打开更多操作…</p>}>
-      <WorkspaceMoreMenu {...{ clipboard, globalSearchOpen, onOpenGlobalSearch, module, inspectorVisible, onToggleInspector, onOpenCommandPalette, onOpenSystemSettings, busy, resolvedThemeMode, onToggleThemeMode, statusOk, onOpenQuoteManager, feedback, quoteSpotlight, browserMode, onInstallPwa, onRefreshData, setMoreOpen }} onOpenBrowserExtension={openExtensionDownload} />
+        ) : null}
+      </WorkspaceMoreMenu>
     </Suspense>
-    )
   )
 
   return (

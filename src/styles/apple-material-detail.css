@@ -616,7 +616,7 @@
   margin-top: 0;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 780px) {
   .material-detail-dialog .material-version-layout {
     grid-template-columns: 1fr;
   }
@@ -638,7 +638,7 @@
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 780px) {
   .material-detail-actions {
     flex-wrap: wrap;
   }

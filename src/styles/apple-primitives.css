@@ -21,8 +21,10 @@
     transform var(--apple-motion-standard) var(--apple-spring-real);
 }
 
-.native-button:hover:enabled:where(:not(.native-button-danger)) {
-  background: var(--apple-control-hover);
+@media (hover: hover) {
+  .native-button:hover:enabled:where(:not(.native-button-danger)) {
+    background: var(--apple-control-hover);
+  }
 }
 
 .native-button-primary,
@@ -34,8 +36,10 @@
   background: var(--apple-accent);
 }
 
-.native-button-primary:hover:enabled {
-  background: var(--apple-accent-hover);
+@media (hover: hover) {
+  .native-button-primary:hover:enabled {
+    background: var(--apple-accent-hover);
+  }
 }
 
 .native-button-primary:active:enabled {
@@ -54,8 +58,10 @@
 }
 
 /* 危险操作保留自己的底色（包括业务填充变体），用描边加深反馈悬停。 */
-.native-button-danger:hover:enabled {
-  border-color: var(--semantic-status-danger);
+@media (hover: hover) {
+  .native-button-danger:hover:enabled {
+    border-color: var(--semantic-status-danger);
+  }
 }
 
 /* 不可逆操作的确认按钮共用深红填充；深色主题也不能拿浅红文字色作底。 */
@@ -63,8 +69,10 @@
   background: var(--semantic-destructive-fill);
 }
 
-.native-button-danger-filled:hover:enabled {
-  background: var(--semantic-destructive-fill-hover);
+@media (hover: hover) {
+  .native-button-danger-filled:hover:enabled {
+    background: var(--semantic-destructive-fill-hover);
+  }
 }
 
 .native-button-danger-filled:active:enabled {
@@ -230,8 +238,10 @@ kbd,
   transition: color var(--apple-motion-fast) var(--apple-ease);
 }
 
-.native-search-clear:hover:enabled {
-  color: var(--apple-text-secondary);
+@media (hover: hover) {
+  .native-search-clear:hover:enabled {
+    color: var(--apple-text-secondary);
+  }
 }
 
 /* WebKit 原生 menulist 会忽略指定高度，共用箭头保持可配置主题与原生选择行为。 */
@@ -556,8 +566,10 @@ kbd,
     transform var(--apple-motion-standard) var(--apple-spring-real);
 }
 
-.native-segmented-option:hover:enabled:where(:not(.active)) {
-  background: var(--apple-control-hover);
+@media (hover: hover) {
+  .native-segmented-option:hover:enabled:where(:not(.active)) {
+    background: var(--apple-control-hover);
+  }
 }
 
 /* 未测得滑块位置时用选项自身兜底；滑块接管后不再重复绘制选中背景。 */
@@ -732,8 +744,10 @@ kbd,
     transform var(--apple-motion-fast) var(--apple-ease);
 }
 
-.native-sidebar-row:hover:enabled:where(:not(.active)) {
-  background: var(--apple-control);
+@media (hover: hover) {
+  .native-sidebar-row:hover:enabled:where(:not(.active)) {
+    background: var(--apple-control);
+  }
 }
 
 .native-sidebar-row.active {
@@ -887,6 +901,12 @@ kbd,
   overflow: auto;
   padding: var(--apple-space-3-5);
 }
+
+.native-date-display { display: grid; min-width: 0; }
+.native-date-display > * { grid-area: 1 / 1; }
+.native-date-display > span { align-self: center; padding-left: var(--apple-space-2-5); color: var(--apple-text); pointer-events: none; }
+.native-date-display > input:not(:focus) { color: transparent; }
+.native-date-display > input:focus + span { display: none; }
 
 .native-date-field {
   min-width: 0;

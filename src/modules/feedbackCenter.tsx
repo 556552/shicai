@@ -34,6 +34,8 @@ import {
   isFeedbackLoopDue,
   latestFeedbackCheckIns,
   type FeedbackActionRequest,
+  type FeedbackActor,
+  type FeedbackVerificationStatus,
   type FeedbackContext,
   type FeedbackEvidenceReference,
   type FeedbackEvent,
@@ -191,6 +193,12 @@ export type FeedbackCenterProps = {
   summary: FeedbackSummary
 }
 
+const FEEDBACK_SOURCE_LABELS: Record<FeedbackActor | 'explicit', string> = {
+  ai: '人工智能', expert: '专家', sensor: '传感器', system: '系统', user: '用户', explicit: '用户填写',
+}
+const VERIFICATION_LABELS: Record<FeedbackVerificationStatus, string> = {
+  disputed: '有争议', unverified: '未验证', 'user-confirmed': '用户已确认', verified: '已验证',
+}
 const TRAINING_STEP_LABELS = ['捕捉', '预测', '行动', '证据', '校准', '迁移'] as const
 const TRAINING_STATUS_LABELS: Readonly<Record<FeedbackTrainingStatus, string>> = Object.freeze({
   adjusting: '待写调整',
@@ -1114,7 +1122,7 @@ export function FeedbackCenter({
             <NativeTable className="feedback-evidence-table"><thead><tr><th>版本</th><th>内容</th><th>时间</th></tr></thead><tbody>{selectedVersions.map((version) => <tr key={version.eventId}><td>v{version.version}</td><td>{version.note || (version.contentWithheld ? '内容未保存（敏感模式）' : '未填写内容')}</td><td><time dateTime={version.createdAt} title={formatFeedbackTime(version.createdAt)}>{new Date(version.createdAt).toLocaleDateString()}</time></td></tr>)}</tbody></NativeTable>
             <header className="feedback-section-heading"><strong>证据与数据质量</strong><p>记录来源、是否敏感、是否完整、证据引用和不确定性。</p></header>
             <p className="feedback-focus-notice">敏感模式下不保存正文修订；只保留结构。</p>
-            <details className="feedback-evidence-details"><summary>查看证据来源、推断与忽略项</summary><div className="feedback-insight-list">{selectedRecord.events.map((event) => <article data-tone="neutral" key={event.id}><strong>{event.source === 'system' ? '系统推断' : event.phase === 'assessment' ? '用户解释' : '用户事实'} · {event.label}</strong><small>来源 {event.envelope?.provenance.source ?? event.source} · 验证 {event.envelope?.provenance.verificationStatus ?? '旧事件未标记'} · 不确定性 {event.envelope?.provenance.uncertainty === undefined ? '未量化' : `${Math.round(event.envelope.provenance.uncertainty * 100)}%`} · 证据引用 {event.envelope?.evidenceReferences.length ?? 0} 条</small></article>)}</div><small>二元效果与校准忽略无法判定、部分有效、缺失指标和主动跳过步骤。</small></details>
+            <details className="feedback-evidence-details"><summary>查看证据来源、推断与忽略项</summary><div className="feedback-insight-list">{selectedRecord.events.map((event) => <article data-tone="neutral" key={event.id}><strong>{event.source === 'system' ? '系统推断' : event.phase === 'assessment' ? '用户解释' : '用户事实'} · {event.label}</strong><small>来源 {FEEDBACK_SOURCE_LABELS[event.envelope?.provenance.source ?? event.source]} · 验证 {event.envelope ? VERIFICATION_LABELS[event.envelope.provenance.verificationStatus] : '旧事件未标记'} · 不确定性 {event.envelope?.provenance.uncertainty === undefined ? '未量化' : `${Math.round(event.envelope.provenance.uncertainty * 100)}%`} · 证据引用 {event.envelope?.evidenceReferences.length ?? 0} 条</small></article>)}</div><small>二元效果与校准忽略无法判定、部分有效、缺失指标和主动跳过步骤。</small></details>
             <NativeButton className="native-action-button" type="button" onClick={() => setView('history')}>返回历史</NativeButton>
           </div>
         ) : null}

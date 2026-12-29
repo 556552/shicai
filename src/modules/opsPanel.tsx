@@ -866,7 +866,7 @@ export function OpsGovernancePanel({
               <div>
                 <span>异地备份</span>
                 <strong>{remoteBackupStatus?.enabled ? (remoteBackupStatus.ok ? '正常' : '待检查') : '未配置'}</strong>
-                <span>{remoteBackupStatus?.enabled ? `${remoteBackupStatus.destination || '远端'} · ${remoteBackupStatus.successfulAt?.slice(0, 16) ?? '未成功'}` : remoteBackupStatus?.message ?? '可通过 BACKUP_REMOTE_DEST 配置'}</span>
+                <span>{remoteBackupStatus?.enabled ? `${remoteBackupStatus.destination || '远端'} · ${remoteBackupStatus.successfulAt?.slice(0, 16) ?? '未成功'}` : remoteBackupStatus?.message ?? '可由管理员配置远程备份地址'}</span>
               </div>
               <div>
                 <span>版本升级</span>

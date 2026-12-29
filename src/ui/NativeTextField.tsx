@@ -27,7 +27,12 @@ export const NativeTextField = forwardRef<HTMLInputElement, NativeTextFieldProps
     : undefined
   if (type === 'password' && !leadingIcon && !trailing) return <NativePasswordField className={inputClassName} ref={ref} {...props} />
   if (!leadingIcon && !trailing) {
-    return <input className={inputClassName} ref={ref} type={type} inputMode={inputMode} {...props} />
+    const input = <input className={inputClassName} ref={ref} type={type} inputMode={inputMode} {...props} />
+    // 原生日期按浏览器地区显示。中文受控字段仅在非编辑态展示统一格式，聚焦后仍用系统选择器。
+    if (type === 'date' && props.lang === 'zh-CN' && typeof props.value === 'string') {
+      return <span className="native-date-display">{input}<span aria-hidden="true">{props.value || '年 / 月 / 日'}</span></span>
+    }
+    return input
   }
 
   return (

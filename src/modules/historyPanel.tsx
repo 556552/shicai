@@ -308,6 +308,7 @@ export function HistoryPanel({
           <NativeTextField
             className="filter-select"
             type="date"
+            lang="zh-CN"
             value={dateFilter}
             onChange={
               (event) => onDateFilterChange(event.target.value)}

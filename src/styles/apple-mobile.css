@@ -133,6 +133,12 @@
     -webkit-box-orient: vertical;
   }
 
+  /* 生成通知从顶部出现，避开下方正在阅读的结果卡。 */
+  body:has(.topbar-entry) .system-status-notice[role='status'] {
+    top: calc(var(--apple-safe-area-top) + var(--apple-space-2));
+    bottom: auto;
+  }
+
   .system-status-notice.notice {
     top: auto;
     right: calc(var(--apple-space-2-5) + env(safe-area-inset-right));
@@ -585,6 +591,10 @@
     padding: var(--apple-safe-area-top) var(--apple-safe-area-right) 0 var(--apple-safe-area-left);
   }
 
+  /* 手机单列预览沿用最近背景的尺寸，给下方操作留出空间。 */
+  .background-workspace-card .background-workspace-preview { height: 160px; }
+  .background-workspace-preview .background-workspace-preview-button { height: 110px; }
+
   .system-settings-header {
     flex-wrap: wrap;
     padding: var(--apple-space-2-5) var(--apple-space-3);
@@ -863,12 +873,6 @@
     max-width: 100%;
   }
 
-  .generator-library-select,
-  .generator-library-select label {
-    max-width: 100%;
-    min-width: 0;
-  }
-
   .ambient-workbench .content-pane,
   .ambient-workbench .side-panel,
   .module-inspector,
@@ -879,7 +883,7 @@
     overflow-x: hidden;
   }
 
-  .module-inspector :is(.form-grid, .rule-panel, .display-config-grid, .generation-options) {
+  .module-inspector :is(.form-grid, .rule-panel, .display-config-grid) {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -1277,8 +1281,7 @@
     padding: var(--apple-space-3);
   }
 
-  .material-version-toolbar,
-  .material-version-detail-head {
+  .material-version-toolbar {
     align-items: flex-start;
   }
 
@@ -1294,14 +1297,6 @@
 
   .material-version-detail {
     overflow: visible;
-  }
-
-  .material-version-compare {
-    grid-template-columns: 1fr;
-  }
-
-  .material-version-field {
-    grid-template-columns: 58px minmax(0, 1fr);
   }
 
   .document-import-body {
@@ -1568,7 +1563,7 @@
     flex-wrap: wrap;
     /* 独立触控按钮居中对齐带内边距的工具组，避免轨道拉伸计数器、计时器仍留在顶边。 */
     align-items: center;
-    gap: var(--apple-space-1-5);
+    gap: var(--apple-space-1);
     padding-right: calc(var(--apple-space-2-5) + max(var(--apple-safe-area-right), env(safe-area-inset-right, 0px)));
     padding-bottom: var(--apple-space-2);
     padding-left: calc(var(--apple-space-2-5) + max(var(--apple-safe-area-left), env(safe-area-inset-left, 0px)));
@@ -1577,11 +1572,11 @@
   }
 
   .topbar > .topbar-context {
-    flex: 1 0 30px;
+    flex: 1 0 max-content;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
-    gap: var(--apple-space-2);
+    gap: var(--apple-space-1);
   }
 
   .topbar-context .workspace-identity-icon {
@@ -1625,9 +1620,11 @@
     gap: 0;
   }
 
-  .topbar-activity-rail {
+  /* 标题按全称占位，空间不足时工具组换行后仍靠右。 */
+  .topbar > .topbar-activity-rail {
     width: auto;
     flex: none;
+    margin-left: auto;
   }
 
   .topbar-actions {
@@ -1637,7 +1634,7 @@
     flex-wrap: nowrap;
     gap: var(--apple-space-1);
     min-width: 0;
-    margin-left: 0;
+    margin-left: auto;
   }
 
   .topbar-actions .native-icon-action,
@@ -1704,7 +1701,7 @@
 @media (max-width: 360px) {
   /* 极窄屏将标题放到首行并把右侧操作对齐到次行末尾，避免标题被挤成单字。 */
   .topbar > .topbar-context { flex: 1 0 100%; }
-  .topbar-activity-rail { margin-left: auto; }
+  .topbar-actions { margin-left: 0; }
 }
 
 @media (max-width: 480px) {
@@ -1833,7 +1830,7 @@
   /* 全屏弹层的背景延伸到屏幕边缘，重要内容只在头部消费一次系统安全区。
      NativeDialog 的完整结构选择器保证具体业务 padding 简写不会盖掉安全区。 */
   body :where(:not([data-dialog-layout='compact'])) > .native-dialog-header,
-  body :is(.material-detail-header, .document-import-header, .import-report-header, .material-editor-header, .quote-manager-header, .memory-dialog-header, .material-library-dialog-header),
+  body :is(.material-detail-header, .document-import-header, .material-editor-header, .quote-manager-header, .memory-dialog-header, .material-library-dialog-header),
   body .native-dialog-overlay > .native-dialog:where(:not([data-dialog-layout='compact'])) > .native-dialog-header,
   body .native-sheet:not(.mobile-more-sheet):not(.topbar-more-sheet) > .native-sheet-header {
     padding-top: calc(var(--apple-space-2) + var(--apple-safe-area-top));

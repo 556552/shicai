@@ -532,6 +532,7 @@ export function TagCenterPanel({
           />
           <NativeTextField
             aria-label="优先级"
+            leadingIcon={<small>优先级</small>}
             min={0}
             max={10000}
             onChange={(event) => setRuleDraft((current) => ({ ...current, priority: Number(event.target.value) || 100 }))}

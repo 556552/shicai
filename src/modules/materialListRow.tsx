@@ -121,6 +121,7 @@ export const MaterialListRow = memo(function MaterialListRow({
       {editing ? (
         <NativeTextField
           className="native-inline-input material-edit"
+          aria-label="编辑素材内容"
           value={draftValue}
           onChange={(event) => setDraftValue(event.target.value)}
           onPaste={(event) => {

@@ -60,12 +60,6 @@
   background: transparent;
 }
 
-.result-fullscreen-toolbar .result-density-toggle button.active {
-  color: var(--apple-immersive-text);
-  background: var(--apple-accent);
-  box-shadow: none;
-}
-
 .result-fullscreen-toolbar .native-action-button {
   min-width: 76px;
   padding: 0 var(--apple-space-3);
@@ -75,18 +69,6 @@
   width: var(--apple-control-height);
   min-height: var(--apple-control-height);
   flex: 0 0 var(--apple-control-height);
-}
-
-.result-fullscreen-toolbar .result-display-mode label:hover,
-.result-fullscreen-toolbar .result-density-toggle button:hover:not(:disabled),
-.result-fullscreen-toolbar :is(.native-action-button, .native-icon-action):hover:not(:disabled) {
-  color: var(--apple-immersive-text);
-  border-color: var(--apple-immersive-border);
-  background: var(--apple-immersive-fill-vivid);
-}
-
-.result-fullscreen-toolbar .result-density-toggle button.active:hover:not(:disabled) {
-  background: var(--apple-accent-hover);
 }
 
 .result-fullscreen-toolbar .result-display-mode label:focus-within,
@@ -264,15 +246,10 @@
   .ambient-surface > .ambient-field {
     animation: ambient-field-drift 18s var(--apple-ease) infinite alternate;
   }
-
-  .result-fullscreen .media-result-card::before {
-    animation: ambient-card-flow 12s var(--apple-ease) infinite alternate;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ambient-surface > .ambient-field,
-  .result-fullscreen .media-result-card::before {
+  .ambient-surface > .ambient-field {
     animation: none;
   }
 }
@@ -299,16 +276,6 @@
 
   to {
     transform: translate3d(1.8%, 1.2%, 0) scale(1.06);
-  }
-}
-
-@keyframes ambient-card-flow {
-  from {
-    transform: translate3d(-5%, -3%, 0) scale(1);
-  }
-
-  to {
-    transform: translate3d(5%, 3%, 0) scale(1.08);
   }
 }
 
@@ -777,8 +744,10 @@
   background: var(--semantic-canvas-raised);
 }
 
-.background-library-card:hover {
-  box-shadow: var(--apple-shadow-card);
+@media (hover: hover) {
+  .background-library-card:hover {
+    box-shadow: var(--apple-shadow-card);
+  }
 }
 
 .background-library-card > * {
@@ -818,8 +787,10 @@
   transition: filter var(--apple-motion-fast) var(--apple-ease);
 }
 
-.background-library-preview:hover img {
-  filter: saturate(1.04) contrast(1.02);
+@media (hover: hover) {
+  .background-library-preview:hover img {
+    filter: saturate(1.04) contrast(1.02);
+  }
 }
 
 .background-library-detail-hint,
@@ -1598,19 +1569,23 @@
 }
 
 .result-fullscreen .result-fullscreen-toolbar .result-density-toggle button.active {
+  box-shadow: none;
   color: var(--apple-immersive-text);
   background: var(--apple-accent);
 }
 
-.result-fullscreen .result-fullscreen-toolbar .result-display-mode label:hover,
-.result-fullscreen .result-fullscreen-toolbar .result-density-toggle button:hover:not(:disabled),
-.result-fullscreen .result-fullscreen-toolbar :is(.native-action-button, .native-icon-action):hover:not(:disabled) {
-  color: var(--apple-immersive-text);
-  background: var(--apple-immersive-fill-strong);
-}
+@media (hover: hover) {
+  .result-fullscreen .result-fullscreen-toolbar .result-display-mode label:hover,
+  .result-fullscreen .result-fullscreen-toolbar .result-density-toggle button:hover:not(:disabled),
+  .result-fullscreen .result-fullscreen-toolbar :is(.native-action-button, .native-icon-action):hover:not(:disabled) {
+    color: var(--apple-immersive-text);
+    border-color: var(--apple-immersive-border);
+    background: var(--apple-immersive-fill-strong);
+  }
 
-.result-fullscreen .result-fullscreen-toolbar .result-density-toggle button.active:hover:not(:disabled) {
-  background: var(--apple-accent-hover);
+  .result-fullscreen .result-fullscreen-toolbar .result-density-toggle button.active:hover:not(:disabled) {
+    background: var(--apple-accent-hover);
+  }
 }
 
 .result-fullscreen-body {
@@ -1725,9 +1700,11 @@
   transform: none;
 }
 
-.result-fullscreen .media-result-card:hover {
-  border-color: var(--apple-immersive-separator);
-  transform: none;
+@media (hover: hover) {
+  .result-fullscreen .media-result-card:hover {
+    border-color: var(--apple-immersive-separator);
+    transform: none;
+  }
 }
 
 .result-fullscreen .media-result-card:focus-within {
@@ -1870,8 +1847,7 @@
   transition: opacity var(--apple-motion-fast) var(--apple-ease);
 }
 
-.result-fullscreen.controls-hidden .result-fullscreen-header:not(:focus-within) > :not(.result-fullscreen-toolbar),
-.result-fullscreen.controls-hidden .result-fullscreen-header:not(:focus-within) .result-fullscreen-toolbar > :not([data-result-close]) {
+.result-fullscreen.controls-hidden .result-fullscreen-header:not(:focus-within) > :not(.result-fullscreen-toolbar) {
   opacity: 0;
   pointer-events: none;
 }
@@ -2037,8 +2013,11 @@
 .result-fullscreen .result-collection:is(.collection-document, .collection-raw) .result-virtual-row { margin: 0; padding: 0; border: 0; }
 .result-fullscreen .result-document-heading { margin: 0; font-size: var(--apple-type-title-2); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-section); }
 .result-fullscreen .result-collection .result-document-raw { margin: 0; color: var(--apple-immersive-text-secondary); font-family: var(--apple-font); font-size: var(--apple-type-body); line-height: var(--apple-leading-form); white-space: pre-wrap; }
-.result-fullscreen .result-collection .display-document-menu-anchor { position: absolute; inset: 0 0 auto auto; margin: 0; opacity: 0; }
-.result-fullscreen .result-document-item:is(:hover, :focus-within) .display-document-menu-anchor { opacity: 1; }
+.result-fullscreen .result-collection .display-document-menu-anchor { position: absolute; inset: 0 0 auto auto; margin: 0; }
+@media (hover: hover) and (pointer: fine) {
+  .result-fullscreen .result-collection .display-document-menu-anchor { opacity: 0; }
+  .result-fullscreen .result-document-item:is(:hover, :focus-within) .display-document-menu-anchor { opacity: 1; }
+}
 .result-fullscreen .media-result-grid.result-collection.collection-table,
 .result-fullscreen .text-result-preview.result-collection.collection-table .text-result-list { display: block; width: 100%; padding: 0; background: var(--fullscreen-stage-surface); border-radius: var(--apple-radius-panel); }
 .result-fullscreen .result-collection.collection-table .result-virtual-row { display: block; padding: 0; }

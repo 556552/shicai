@@ -812,6 +812,7 @@ export function LearningWorkspace({
                 title={!source.sourceTitle.trim() ? '请先填写本次要学习的内容' : undefined}
               >
                 <span>开始学习</span>
+                {!source.sourceTitle.trim() ? <small aria-hidden="true">（请先填写学习内容）</small> : null}
               </NativeButton>
             </section>
             <section className="learning-recommended">

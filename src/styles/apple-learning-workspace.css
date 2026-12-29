@@ -275,7 +275,6 @@
 .learning-today-summary strong em, .learning-progress-hero strong em { color: var(--apple-text-secondary); font-size: var(--apple-type-section); font-style: normal; line-height: 1; }
 .learning-progress .memory-stat { padding: var(--apple-space-3); background: var(--apple-surface); }
 .learning-progress .learning-skill-states article { padding: 0; background: transparent; }
-.memory-curve-caption { fill: var(--apple-text-secondary); font-size: var(--apple-type-caption); }
 
 .learning-scheduled-reviews {
   padding: var(--apple-space-4);
@@ -318,6 +317,11 @@
 }
 
 /* 练习配置复用表单节奏，正文与输入控件保持原有行高。 */
+.learning-practice {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
+  align-items: start;
+}
+
 .learning-practice-builder {
   gap: var(--apple-space-3);
   padding: var(--apple-space-4);
@@ -773,7 +777,7 @@
 
 .learning-method-editor p, .learning-method-card p, .learning-session article h2, .learning-skill-states article :is(strong, p) { overflow-wrap: anywhere; }
 
-@media (max-width: 760px) {
+@media (max-width: 780px) {
   .learning-workspace {
     gap: var(--apple-space-3);
   }

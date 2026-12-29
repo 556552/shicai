@@ -478,8 +478,7 @@
 }
 
 .material-section-random-candidate small,
-.material-section-random-candidate em,
-.material-section-random-more {
+.material-section-random-candidate em {
   color: var(--apple-text-secondary);
 }
 
@@ -490,11 +489,6 @@
   line-height: var(--apple-leading-body);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
-}
-
-.material-section-random-more {
-  padding: var(--apple-space-2) var(--apple-space-2-5);
-  text-align: center;
 }
 
 .material-section-random-results {
@@ -2124,7 +2118,7 @@
 .material-series-dialog .material-series-advanced:not([open]) { position: absolute; right: 0; bottom: 0; }
 .material-series-dialog .material-series-advanced summary { font-size: var(--apple-type-caption); color: var(--apple-text-secondary); }
 .material-series-dialog[data-series-state='invalid'] .material-series-parameters:not(:has(.material-series-advanced[open])) .material-series-secondary-parameter { display: none; }
-@media (max-width: 760px) {
+@media (max-width: 780px) {
   .material-series-dialog { width: 100%; height: calc(100dvh - 40px); max-height: calc(100dvh - 40px); }
   .material-series-dialog .form-grid { grid-template-columns: minmax(0, 1fr); }
   .material-series-dialog :is(input, select, textarea) { font-size: var(--apple-type-section); }
@@ -2424,7 +2418,7 @@
 .smart-separator-dialog > .native-dialog-footer { flex: 0 0 auto; min-height: 68px; justify-content: flex-end; gap: var(--apple-space-2); padding: var(--apple-space-4); border: 0; background: var(--apple-surface-solid); }
 .smart-separator-dialog .native-dialog-footer > button { min-height: max(36px, var(--apple-control-height)); min-width: 80px; padding: 0 var(--apple-space-3); }
 .smart-separator-dialog .native-dialog-footer > button:first-child { min-width: 64px; }
-@media (max-width: 760px) {
+@media (max-width: 780px) {
   .native-dialog.smart-separator-dialog { width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0; }
   .smart-separator-dialog .smart-separator-controls { grid-template-columns: minmax(0, 1fr); }
 }

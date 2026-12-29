@@ -55,6 +55,21 @@ test('Apple shell keeps tab labels below icons and tablet tools in their own row
   await page.screenshot({ path: testInfo.outputPath('shell-landscape.png') })
 })
 
+test('phone toolbar keeps the complete competition title and actions in view', async ({ context, page }) => {
+  await mockFeedbackApp(context)
+  await context.route('**/api/list_competition_runs', (route) => route.fulfill({ json: { items: [], hasMore: false } }))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/?workspace=competition')
+  const title = page.locator('.topbar-context-copy small')
+  await expect(title).toHaveText('模拟排行榜')
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(title).toBeVisible()
+    expect(await title.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+    await expect(page.locator('.topbar-actions')).toBeInViewport({ ratio: 1 })
+  }
+})
+
 test('Apple more menu icons inherit the action color in both themes', async ({ context, page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockFeedbackApp(context)

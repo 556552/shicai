@@ -77,7 +77,9 @@ test('desktop settings expose every section and preserve keyboard focus across l
   const labels = dialog.getByRole('radiogroup', { name: '设置层级', exact: true }).locator('.native-segmented-option > span')
   expect(await labels.evaluateAll((elements) => elements.every((element) => element.scrollWidth <= element.clientWidth))).toBe(true)
   await expect(dialog.getByRole('combobox', { name: '基础设置分区' })).toBeHidden()
-  expect(await drawer.evaluate((element) => [element.clientWidth, element.clientHeight])).toEqual([880, 660])
+  // 短分区随内容收高，切换层级时保持相同的桌面宽度。
+  await expect(drawer).toHaveCSS('width', '1120px')
+  expect(await drawer.evaluate((element) => element.clientHeight)).toBeLessThanOrEqual(660)
   const sections = [
     ['theme', '主题模式'], ['appearance', '自定义配色'], ['icons', '图标偏好'],
     ['database', '数据库配置档案'], ['access', '界面与访问'],
@@ -107,6 +109,7 @@ test('desktop settings expose every section and preserve keyboard focus across l
     const selected = level.getByRole('radio', { name, exact: true })
     await expect(selected).toBeChecked()
     await expect(selected).toBeFocused()
+    await expect(drawer).toHaveCSS('width', '1120px')
     await expect(dialog.getByRole('radiogroup', { name: '设置层级', exact: true })).toHaveCount(1)
   }
   await page.keyboard.press('Escape')

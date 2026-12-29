@@ -474,7 +474,21 @@ function splitByBlankLines(
   sourceLabel: string,
   sourceType: DocumentSourceType,
 ): RawDocumentBlock[] {
-  return buildRawBlocks(text.split(/\n\s*\n+/), sourceLabel, sourceType)
+  if (!/^ {0,3}(?:```|~~~)/m.test(text)) return buildRawBlocks(text.split(/\n\s*\n+/), sourceLabel, sourceType)
+
+  // 自动模式也会走空行拆分，代码围栏内的空行必须保留在原段。
+  const blocks: string[] = []
+  const lines = text.split('\n')
+  let fence: MarkdownFence | null = null
+  let start = 0
+  lines.forEach((line, index) => {
+    fence = nextMarkdownFence(line, fence)
+    if (fence || line.trim()) return
+    if (index > start) blocks.push(lines.slice(start, index).join('\n'))
+    start = index + 1
+  })
+  blocks.push(lines.slice(start).join('\n'))
+  return buildRawBlocks(blocks, sourceLabel, sourceType)
 }
 
 function splitBySmartText(

@@ -79,22 +79,25 @@ const FORMAT_FILTER_OPTIONS = [
 ] satisfies Array<{ value: FormatFilter; label: string }>
 
 function readBookmarks() {
-  if (typeof window === 'undefined') return new Set<string>()
+  const empty = new Set<string>()
+  if (typeof window === 'undefined') return { bookmarks: empty, error: '' }
   try {
     const stored: unknown = JSON.parse(window.localStorage.getItem(BOOKMARK_STORAGE_KEY) ?? '[]')
-    return new Set(Array.isArray(stored)
-      ? stored.filter((value): value is string => typeof value === 'string' && (EXAM_STRATEGY_IDS.has(value) || value.startsWith('custom-')))
-      : [])
+    if (!Array.isArray(stored)) throw new Error('收藏格式无效')
+    const bookmarks = new Set(stored.filter((value): value is string => typeof value === 'string' && (EXAM_STRATEGY_IDS.has(value) || value.startsWith('custom-'))))
+    return { bookmarks, error: '' }
   } catch {
-    return new Set<string>()
+    return { bookmarks: empty, error: '无法读取本机应试收藏，请检查浏览器存储。' }
   }
 }
 
 function writeBookmarks(bookmarks: Set<string>) {
   try {
     window.localStorage.setItem(BOOKMARK_STORAGE_KEY, JSON.stringify([...bookmarks]))
+    return { bookmarks, error: '' }
   } catch {
-    // 中文注释：隐私模式或存储配额失败时仍保留当前会话收藏，不阻断知识库阅读。
+    // 隐私模式或配额不足时保留本次收藏，并明确告知保存范围。
+    return { bookmarks, error: '应试收藏未能保存到本机，仅在本次打开期间有效。' }
   }
 }
 
@@ -489,7 +492,7 @@ export function ExamWorkspace() {
   const [evidenceFilter, setEvidenceFilter] = useState<EvidenceFilter>('all')
   const [formatFilter, setFormatFilter] = useState<FormatFilter>('all')
   const [bookmarkedOnly, setBookmarkedOnly] = useState(false)
-  const [bookmarks, setBookmarks] = useState(readBookmarks)
+  const [{ bookmarks, error: bookmarkError }, setBookmarks] = useState(readBookmarks)
   const [selectedStrategyId, setSelectedStrategyId] = useState(EXAM_STRATEGIES[0]?.id ?? '')
   const [editorOpen, setEditorOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<CustomExamKnowledge>()
@@ -533,13 +536,10 @@ export function ExamWorkspace() {
   }
 
   function toggleBookmark(item: ExamKnowledgeItem) {
-    setBookmarks((current) => {
-      const next = new Set(current)
-      if (next.has(item.id)) next.delete(item.id)
-      else next.add(item.id)
-      writeBookmarks(next)
-      return next
-    })
+    const next = new Set(bookmarks)
+    if (next.has(item.id)) next.delete(item.id)
+    else next.add(item.id)
+    setBookmarks(writeBookmarks(next))
   }
 
   function openCategory(nextCategoryId: string) {
@@ -571,12 +571,8 @@ export function ExamWorkspace() {
   function handleKnowledgeDeleted(itemId: string) {
     setEditorOpen(false)
     setEditingItem(undefined)
-    setBookmarks((current) => {
-      const next = new Set(current)
-      next.delete(itemId)
-      writeBookmarks(next)
-      return next
-    })
+    const next = new Set(bookmarks)
+    if (next.delete(itemId)) setBookmarks(writeBookmarks(next))
     setSelectedStrategyId(EXAM_STRATEGIES[0]?.id ?? '')
   }
 
@@ -614,6 +610,7 @@ export function ExamWorkspace() {
           </div>
         )}
       />
+      {bookmarkError ? <p className="exam-knowledge-error" role="alert">{bookmarkError}</p> : null}
       <LocalKnowledgeTransfer storage={examKnowledgeStorage} localOnlyNote="应试收藏仍保存在当前浏览器，不随个人知识同步或导出。" name="应试知识" fileName="exam-knowledge.json" exportData={exportCustomExamKnowledge} importData={importCustomExamKnowledge} />
       <div className="exam-toolbar">
         <label className="exam-search-field"><span className="visually-hidden">搜索应试知识库</span><BufferedSearchField

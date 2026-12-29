@@ -189,6 +189,12 @@ describe('document import splitting', () => {
     expect(result.blocks[1]).toContain('问题：如何导入素材？')
   })
 
+  it.each(['auto', 'blank'] as const)('keeps blank lines inside fenced code in %s mode', (mode) => {
+    const code = '```js\nconst x = 1\n\n```'
+    const blocks = splitDocumentText(`前言\n\n${code}\n\n正文`, 'test.md', { ...baseOptions, mode })
+    expect(blocks.map((block) => block.text)).toEqual(['前言', code, '正文'])
+  })
+
   it('smart does not split markdown headings inside fenced code', () => {
     const result = smartInsertSeparators(
       '# 第一章\n内容一\n```ts\n# not a heading\nconst value = 1\n```\n# 第二章\n内容二',

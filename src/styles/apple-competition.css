@@ -15,7 +15,8 @@
 /* 配置卡片间距只由父级网格提供，不再叠加卡片外边距。 */
 .competition-input-panel > .competition-card { margin-bottom: 0; }
 .competition-input-panel > .competition-card > header { align-items: flex-start; }
-.competition-input-panel .competition-card header p, .competition-page > .competition-card > header p { font-size: var(--apple-type-caption); }
+.competition-card header p { font: var(--apple-type-body)/var(--apple-leading-caption) var(--apple-font); }
+.competition-input-panel .competition-card header p, .competition-page > .competition-card > header p, .competition-report-summary header p { font-size: var(--apple-type-caption); }
 /* 卡片共享同一内容节奏；真实配置和报告仍可自然增高，不裁掉业务正文。 */
 .competition-card { display: grid; gap: var(--apple-space-3); padding: var(--apple-space-5) var(--apple-space-4-5) var(--apple-space-5) var(--apple-space-5); margin-bottom: var(--apple-space-3); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-panel); background: var(--apple-surface); }
 .competition-card > header, .competition-section-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--apple-space-3); }
@@ -26,13 +27,10 @@
 .competition-card p, .competition-what-if p, .competition-report-details > summary { margin: 0; line-height: var(--apple-leading-form); }
 .competition-card header p, .competition-muted, .competition-card small, .competition-submit-row small, .competition-field > span { color: var(--apple-text-secondary); }
 .competition-card small, .competition-submit-row small, .competition-diagnostics + .competition-report-details > summary, .competition-round-form .competition-muted { font: var(--apple-type-caption)/var(--apple-leading-caption) var(--apple-font); }
-.competition-card header p { font: var(--apple-type-body)/var(--apple-leading-caption) var(--apple-font); }
-.competition-report-summary header p { font-size: var(--apple-type-caption); }
 .competition-report-summary > header { padding-right: calc(var(--apple-space-7) - var(--apple-space-px)); }
 .competition-field { display: grid; gap: var(--apple-space-1); margin: 0; }
 .competition-field > span { font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
-.competition-field textarea { resize: vertical; }
-.competition-form-grid, .competition-diagnostics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--apple-space-3); }
+.competition-form-grid, .competition-diagnostics, .competition-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--apple-space-3); }
 .competition-section-inputs { display: grid; gap: var(--apple-space-3); }
 .competition-section-editor { padding: var(--apple-space-3); }
 .competition-section-heading { align-items: flex-end; flex-wrap: nowrap; gap: var(--apple-space-2-5); margin-bottom: var(--apple-space-3); }
@@ -49,13 +47,14 @@
 .competition-advanced[open] > summary, .competition-report-details[open] > summary, .competition-report-assumptions[open] > summary { margin-bottom: var(--apple-space-3); }
 .competition-assumption { padding: var(--apple-space-2-5); border-radius: var(--apple-radius-control); background: var(--apple-bg-elevated); font: var(--apple-type-caption)/var(--apple-leading-caption) var(--apple-font); color: var(--apple-text-secondary); }
 .competition-error { padding: var(--apple-space-3); border: 1px solid var(--apple-danger); border-radius: var(--apple-radius-control); color: var(--apple-danger); overflow-wrap: anywhere; }
-.competition-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--apple-space-3); }
+/* 长表单保留原提交位置，滚动时让操作栏停在可视区域。 */
+.competition-submit-row { position: sticky; bottom: 0; background: var(--apple-bg); padding: var(--apple-space-2); }
 .competition-metrics > div { display: grid; align-content: start; gap: var(--apple-space-1); min-width: 0; padding: var(--apple-space-3); border-radius: var(--apple-radius-chip); }
 .competition-metrics strong { font: var(--apple-weight-medium) var(--apple-type-score)/var(--apple-leading-score) var(--apple-font); white-space: nowrap; }
 /* 小字号单位沿基线显示，不能把整行继承的 40px 行框再次撑高。 */
 .competition-metrics strong > span { font-size: var(--apple-type-section); line-height: 1; color: var(--apple-text-secondary); }
 /* 四列沿用原顺序，窄屏只在指标内部滚动。 */
-.competition-metrics-scroll { overflow-x: auto; }
+.competition-metrics-scroll, .competition-table-scroll { overflow-x: auto; }
 .competition-report-summary .competition-metrics { min-width: 888px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .competition-report-summary .competition-metrics > div:last-child strong { font-size: var(--apple-type-statistic-small); }
 .competition-card .competition-report-note { display: flex; align-items: center; gap: var(--apple-space-2); color: var(--apple-text-secondary); font: var(--apple-type-body)/var(--apple-leading-caption) var(--apple-font); }
@@ -72,14 +71,13 @@
 .competition-diagnostics dd { margin: 0; }
 .competition-rank-interval { display: block; }
 .competition-table-tools { align-items: flex-end; }
-.competition-table-scroll { overflow-x: auto; }
 .competition-table { width: 100%; border-collapse: collapse; font: var(--apple-type-body)/var(--apple-leading-form) var(--apple-font); }
 .competition-table th, .competition-table td { padding: var(--apple-space-3); border-bottom: 1px solid var(--apple-separator); text-align: left; vertical-align: top; white-space: nowrap; }
 .competition-table thead { background: var(--apple-bg-elevated); font: var(--apple-type-caption)/var(--apple-leading-caption) var(--apple-font); color: var(--apple-text-secondary); }
 .competition-table th:nth-child(2), .competition-table td:nth-child(2) { min-width: 170px; }
 .competition-table th small, .competition-person summary small, .competition-person > small { display: block; font-weight: var(--apple-weight-regular); }
 .competition-user-row { background: var(--apple-selected-soft); font-weight: var(--apple-weight-semibold); }
-.competition-person summary, .competition-advanced > summary, .competition-what-if > summary, .competition-report-details > summary, .competition-report-assumptions > summary { cursor: pointer; }
+.competition-page summary { cursor: pointer; }
 .competition-person p, .competition-person > small { max-width: 260px; white-space: normal; overflow-wrap: anywhere; }
 .competition-actions .native-button, .competition-pagination .native-button, .competition-history-delete, .competition-card > header > .native-button { min-width: 64px; }
 .competition-pagination > small { margin-right: auto; }
@@ -103,6 +101,7 @@
   .ambient-workbench.mobile-view-competition .content-pane { display: block; }
   .competition-page, .competition-card { padding: var(--apple-space-3); }
   .competition-form-grid, .competition-diagnostics { grid-template-columns: minmax(0, 1fr); }
+  .competition-submit-row { position: static; }
   .competition-toolbar { align-items: stretch; flex-direction: column; }
   .competition-section-remove { width: var(--apple-touch-height); }
   .competition-history-list > li { flex-wrap: wrap; }
