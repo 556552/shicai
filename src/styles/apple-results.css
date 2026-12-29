@@ -418,6 +418,25 @@
   text-underline-offset: 3px;
 }
 
+.display-field-list,
+.display-field-table {
+  display: grid;
+  gap: var(--apple-space-1);
+}
+
+.display-field-list > span,
+.display-field-table > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--apple-space-1-5);
+}
+
+.display-field-list em,
+.display-field-table span {
+  font-style: normal;
+  color: var(--apple-text-secondary);
+}
+
 .display-markdown-fallback:has(> span:empty) {
   padding: 0;
   border: 0;

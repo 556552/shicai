@@ -50,13 +50,14 @@ export function MaterialLibraryChildren({ groupId, workspace, browseCache, onRet
   const menuGroup = menu ? hierarchy.byId.get(menu.id) : undefined
   const containsChildren = canContainMaterialGroups(group)
   const path = hierarchy.pathIds(groupId).map((id) => hierarchy.byId.get(id)?.name).filter(Boolean).join(' › ')
+  const showContextCopy = group.parentGroupId != null || containsChildren
   return <section className="material-library-children" aria-label="子素材库">
     <header className="material-library-view-toolbar">
-      <div className="material-library-card-copy" style={{ flex: '1 1 14rem' }}>
+      {showContextCopy ? <div className="material-library-card-copy" style={{ flex: '1 1 14rem' }}>
         <strong title={path}>{group.parentGroupId == null && containsChildren ? '子素材库' : path}</strong>
         <small title={materialLibraryCountLabel(group)}>{materialLibraryCountLabel(group, true)}</small>
-      </div>
-      <div className="material-library-view-toolbar" style={{ maxWidth: '100%' }}>
+      </div> : null}
+      <div className="material-library-view-toolbar" style={{ maxWidth: '100%', marginInlineStart: showContextCopy ? undefined : 'auto' }}>
         {group.parentGroupId != null ? <NativeButton className="native-action-button" leadingIcon={<ArrowLeft size={16} aria-hidden="true" />} disabled={disabled} onClick={() => onReturnToParent(group.parentGroupId!)}>返回父库</NativeButton> : null}
         <NativeButton className="native-action-button" disabled={disabled} onClick={() => setModeGroup(group)}>{containsChildren ? '素材库形式' : '启用子库'}</NativeButton>
         {containsChildren ? <NativeButton className="native-action-button primary" leadingIcon={<Plus size={16} aria-hidden="true" />} disabled={disabled} onClick={() => { setMode(newMaterialLibraryMode()); setName(''); setCreating(true) }}>新建子素材库</NativeButton> : null}

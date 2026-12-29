@@ -116,7 +116,7 @@
 
 /* 记录编辑、空列表与目标反馈使用各自设计状态，普通计时仍保留完整工作区。 */
 .timer-widget.has-history-editor .native-popover { height: 650px; }
-.timer-widget.has-empty-history .native-popover { height: 620px; }
+.timer-widget.has-empty-history .native-popover { height: auto; max-height: 620px; }
 .timer-widget:is(.has-history-editor, .has-empty-history, .has-target-reached) .timer-panel-body { padding: var(--apple-space-4); }
 
 .timer-panel-head,

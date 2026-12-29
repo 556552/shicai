@@ -65,11 +65,6 @@
 }
 
 
-.document-import-dialog {
-  display: grid;
-}
-
-
 .confirm-dialog {
   width: min(440px, 100%);
   gap: var(--apple-space-4-5);
@@ -241,10 +236,7 @@
   border-top: 1px solid var(--apple-separator);
 }
 
-.document-import-toolbar,
-.quote-manager-header,
-.material-editor-header,
-.material-detail-header {
+.document-import-toolbar {
   border-bottom: 1px solid var(--apple-separator);
 }
 
@@ -1460,11 +1452,6 @@
   min-width: 0;
   max-height: 132px;
   overflow: hidden;
-  padding: var(--apple-space-2) var(--apple-space-2-5);
-  border: 1px solid color-mix(in srgb, var(--apple-separator) 76%, transparent);
-  border-radius: calc(var(--apple-radius-control) - 1px);
-  color: var(--apple-text);
-  background: color-mix(in srgb, var(--apple-control) 58%, transparent);
   pointer-events: none;
 }
 
