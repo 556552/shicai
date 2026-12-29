@@ -119,9 +119,9 @@ textarea:read-only:not(:disabled) {
   background: var(--apple-fill-quaternary);
 }
 
-:is(input:not([type='range']), textarea, select):focus,
+:is(input:not([type='range']), textarea):focus,
 .code-input-shell:focus-within,
-:is(.image-drop-zone, .material-display-button):focus-visible {
+:is(select, .image-drop-zone, .material-display-button):focus-visible {
   border-color: var(--semantic-focus-ring);
   box-shadow: var(--apple-focus-ring);
   outline: none;

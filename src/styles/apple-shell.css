@@ -1503,7 +1503,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   font-weight: var(--apple-weight-semibold);
 }
 
-.module-inspector-stats strong {
+.module-inspector-stats strong,
+.system-settings-summary strong {
   min-width: 0;
   overflow: hidden;
   color: var(--apple-text);
@@ -2163,7 +2164,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   line-height: var(--apple-leading-compact);
 }
 
-.scene-template-catalog {
+.scene-template-catalog,
+.analytics-report-grid {
   min-width: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3168,16 +3170,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
   white-space: nowrap;
 }
 
-.system-settings-summary strong {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--apple-text);
-  font-size: var(--apple-type-subheadline);
-  font-weight: var(--apple-weight-semibold);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .system-settings-governance-head {
   flex: 0 0 auto;
 }
@@ -3944,13 +3936,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
   line-height: 1;
 }
 
-.analytics-report-grid {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--apple-space-2-5);
-}
-
 .analytics-report-section-head,
 .analytics-rank-main {
   min-width: 0;
@@ -4233,11 +4218,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
   height: 36px;
   color: var(--apple-selected);
 }
-.workspace-module-memory .memory-due-empty .native-empty-state strong {
-  font-size: var(--apple-type-section);
-  font-weight: var(--apple-weight-medium);
-  line-height: var(--apple-leading-form);
-}
 .workspace-module-memory .memory-due-empty .native-empty-state p {
   width: min(100%, 650px);
   max-width: none;
@@ -4284,11 +4264,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
   flex-direction: column;
   gap: var(--apple-space-3);
 }
-.learning-progress :is(.memory-progress-panel, .memory-curve-card) .memory-section-head strong {
-  font-size: var(--apple-type-section);
-  font-weight: var(--apple-weight-medium);
-  line-height: var(--apple-leading-form);
-}
 .learning-progress .memory-progress-grid.single { grid-template-columns: minmax(0, 1fr); }
 .learning-progress .memory-progress-row {
   gap: var(--apple-space-1);
@@ -4297,12 +4272,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
   border-radius: var(--apple-radius-control);
   background: transparent;
 }
-.learning-progress .memory-progress-row strong {
-  font-size: var(--apple-type-section);
-  font-weight: var(--apple-weight-medium);
-  line-height: var(--apple-leading-form);
-}
-.learning-progress .memory-progress-row small { line-height: var(--apple-leading-caption); }
 .memory-curve-diagram {
   display: flex;
   flex-direction: column;
@@ -4312,11 +4281,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
   outline: 1px solid var(--apple-separator);
   outline-offset: -1px;
   background: var(--apple-surface);
-}
-.memory-curve-diagram strong {
-  font-size: var(--apple-type-subheadline);
-  font-weight: var(--apple-weight-medium);
-  line-height: var(--apple-leading-caption);
 }
 .memory-curve-diagram img { display: block; width: 100%; height: auto; }
 .memory-curve-diagram span, .memory-curve-card .memory-intervals {
@@ -4333,7 +4297,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .system-settings-drawer { --settings-control-height: var(--apple-control-height); border: 0; border-radius: var(--apple-radius-dialog); box-shadow: var(--apple-shadow-dialog); }
 /* 大字模式保留分段标签全文。 */
 .system-settings-drawer .native-segmented-option > span { white-space: normal; overflow-wrap: anywhere; }
-.system-settings-drawer .system-settings-title { flex: 1 1 auto; gap: var(--apple-space-0-5); }
+.system-settings-drawer .system-settings-title { flex: 1 1 auto; gap: var(--apple-space-1); }
 .system-settings-drawer .system-settings-title > strong,
 .system-settings-drawer .system-settings-section-menu,
 .deferred-dialog-loading .native-dialog-title,
@@ -4361,6 +4325,9 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .system-settings-drawer[data-settings-level='advanced'] .system-settings-backup-card { flex: 0 0 auto; gap: var(--apple-space-3); padding: 0; border: 0; }
 .system-settings-drawer[data-settings-level='basic']:not([data-basic-section='theme']) .system-settings-card-head > .eyebrow { display: none; }
 .system-settings-drawer[data-settings-level='basic'] :is(.system-settings-card-head, .experience-setting-block > div:first-child) { gap: var(--apple-space-1); }
+.workspace-module-memory .memory-due-empty .native-empty-state strong,
+.learning-progress :is(.memory-progress-panel, .memory-curve-card) .memory-section-head strong,
+.learning-progress .memory-progress-row strong,
 .system-settings-drawer[data-settings-level='basic'] :is(.system-settings-card-head, .experience-setting-block > div:first-child) > strong,
 .system-settings-drawer[data-settings-level='advanced'] .system-settings-card-head :is(strong, div:first-child > strong) { font-size: var(--apple-type-section); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-form); }
 .system-settings-drawer[data-settings-level='basic'] :is(.system-settings-card-head, .experience-setting-block > div:first-child) > small,
@@ -4385,6 +4352,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .system-settings-drawer[data-settings-level='basic'] .db-profile-list { gap: 0; }
 .system-settings-drawer[data-settings-level='basic'] .db-profile-row { grid-template-columns: minmax(0, 1fr) 50px; gap: var(--apple-space-2-5); padding: var(--apple-space-2-5); border: 0; border-bottom: 1px solid var(--apple-separator); border-radius: 0; background: transparent; text-align: start; }
 .system-settings-drawer[data-settings-level='basic'] .db-profile-row > span { gap: var(--apple-space-1); }
+.memory-curve-diagram strong,
 .system-settings-drawer[data-settings-level='basic'] .db-profile-row strong,
 .system-settings-drawer[data-basic-section='access'] .workspace-order-row strong,
 .system-settings-drawer .system-settings-summary strong { font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-caption); }
@@ -4426,7 +4394,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .system-settings-drawer[data-settings-level='advanced'] .system-settings-backup-card > .schema-box { display: block; padding: var(--apple-space-4); border: 0; border-radius: var(--apple-radius-card); background: var(--semantic-canvas-raised); }
 .system-settings-backup-card > .schema-box > div { display: grid; gap: var(--apple-space-3); }
 .system-settings-backup-card .schema-box strong { color: var(--apple-text); font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-caption); }
-.system-settings-backup-card .schema-box p { margin: 0; color: var(--apple-text-secondary); font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }
+.system-settings-backup-card .schema-box p,
+.deferred-dialog-loading-card p { margin: 0; color: var(--apple-text-secondary); font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }
 .system-settings-backup-card .schema-box hr { height: 1px; margin: 0; border: 0; background: var(--apple-separator); }
 .system-settings-drawer[data-settings-level='advanced'] .system-settings-backup-card > .native-empty-state { min-height: 84px; place-items: start; align-content: start; padding: var(--apple-space-4); text-align: start; }
 .system-settings-backup-card > .native-empty-state p { max-width: none; }
@@ -4477,10 +4446,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .deferred-dialog-loading > .native-dialog-body { padding: var(--apple-space-4); }
 .deferred-dialog-loading-card { height: 200px; display: flex; flex-direction: column; justify-content: center; gap: var(--apple-space-2); padding: var(--apple-space-6); }
 .deferred-dialog-loading-card > .native-asset-icon { align-self: center; color: var(--apple-text-secondary); }
-.deferred-dialog-loading-card p { margin: 0; color: var(--apple-text-secondary); font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }
-
-
-.tag-center-row-main small { line-height: var(--apple-leading-caption); }
 
 /* 确认流程共用结构；标题和操作随字号增长，业务端只提供摘要和可配置尺寸。 */
 .native-dialog.confirmation-dialog { --workspace-dialog-width: 440px; --workspace-dialog-height: auto; min-height: 0; }
@@ -4561,13 +4526,11 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .governance-version-confirm .governance-confirm-feedback { color: var(--apple-warning); }
 
-/* 生成结果查找浮层锚定正文宿主，不挤占结果流或改变正文 Range。 */
-.generator-workspace-page .result-ambient-panel:has(.display-find-bar) > .ambient-content { position: static; }
-.generator-workspace-page .display-find-bar { position: absolute; z-index: 2; top: var(--apple-space-4); right: var(--apple-space-5); width: min(600px, calc(100% - var(--apple-space-8))); height: 54px; gap: var(--apple-space-2); padding: var(--apple-space-2); border: 0; border-radius: var(--apple-radius-chip); background: var(--apple-surface-solid); }
-.generator-workspace-page .display-find-input.native-input { flex: 0 1 260px; width: 260px; min-height: 36px; height: 36px; padding: var(--apple-space-2); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-field); background: var(--apple-surface); }
+/* 生成结果查找栏保留在页头下方流式占位，避免悬浮遮挡结果操作按钮或首行内容。 */
+.generator-workspace-page .display-find-bar { flex: 0 0 auto; align-self: flex-end; width: min(600px, 100%); flex-wrap: wrap; min-height: 44px; gap: var(--apple-space-2); padding: var(--apple-space-2); border: 0; border-radius: var(--apple-radius-chip); background: var(--apple-surface-solid); }
+.generator-workspace-page .display-find-input.native-input { flex: 1 1 200px; width: 0; min-height: 36px; height: 36px; padding: var(--apple-space-2); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-field); background: var(--apple-surface); }
 .generator-workspace-page .display-find-count { flex: 0 0 48px; font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
 .generator-workspace-page .display-find-bar > .native-icon-action { width: 32px; height: 32px; min-height: 32px; color: var(--apple-text-secondary); }
-@media (max-width: 600px) { .generator-workspace-page .display-find-bar { right: var(--apple-space-4); } .generator-workspace-page .display-find-input.native-input { flex: 1 1 0; width: 0; } }
 
 .system-settings-overlay[data-dialog-busy='true'] .system-settings-drawer[data-basic-section='database'] .system-settings-header > .native-icon-action:disabled { opacity: 1; }
 .system-settings-drawer[data-settings-level='basic'] .native-action-button.primary { border-color: transparent; }
@@ -4639,7 +4602,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 @media (max-width: 780px) { .system-settings-drawer[data-settings-level='basic'] .appearance-actions > .native-action-button.primary { min-height: var(--apple-touch-height); height: var(--apple-touch-height); } }
 
 /* 设置各子面板沿用同一标题节奏，移除全局眉题重复留白。 */
-.scene-template-highlights span, .tag-center-group-title, .analytics-metric-card em { line-height: var(--apple-leading-caption); }
+.learning-progress .memory-progress-row small, .scene-template-highlights span, .tag-center-group-title, .tag-center-row-main small, .analytics-metric-card em { line-height: var(--apple-leading-caption); }
 .system-settings-governance-head { padding-bottom: 0; }
 .system-settings-governance .backup-panel { gap: var(--apple-space-2-5); border: 0; border-radius: var(--apple-radius-card); }
 .system-settings-governance .backup-panel > div:first-child > strong,

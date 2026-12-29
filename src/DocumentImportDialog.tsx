@@ -2625,7 +2625,7 @@ export function DocumentImportDialog({
           <div className="document-toolbar-status" aria-live="polite">
             <span>{items.length} 块</span>
             <span>已选 {selectedItems.length}</span>
-            <span>{formatFileSize(importEstimate.estimatedRequestBytes)}</span>
+            <span>预计 {formatFileSize(importEstimate.estimatedRequestBytes)}</span>
             {loading ? <b>处理中</b> : null}
           </div>
         </div>

@@ -393,9 +393,9 @@
 
 .quote-manager .group-create {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  justify-items: start;
-  gap: var(--apple-space-3);
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--apple-space-2);
   padding: 0 0 var(--apple-space-3);
 }
 

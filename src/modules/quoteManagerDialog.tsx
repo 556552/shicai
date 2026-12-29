@@ -427,6 +427,7 @@ export function QuoteManagerDialog({
                 <NativeButton
                   className="native-icon-action primary"
                   title="新增语录库"
+                  aria-label="新增语录库"
                   onClick={() => void onCreateGroup()}
                   disabled={busy || !newGroupName.trim()}
                 >
