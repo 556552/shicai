@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from 'react'
-import { Check, ChevronDown, Clock3, Copy, FileJson, FileText, Play, RefreshCw, ShieldCheck } from 'lucide-react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Check, ChevronDown, CircleAlert, Clock3, Copy, FileJson, FileText, Play, RefreshCw, ShieldCheck } from 'lucide-react'
 import { downloadTextFileFromBrowser } from '../backend'
 import '../styles/apple-bazi.css'
 import { DesignStateIcon } from '../ui/DesignStateIcon'
@@ -223,6 +223,10 @@ function variablePillars(result: CalendarEngineResult) {
   return new Set(keys.filter((key) => new Set(result.candidates.map((candidate) => candidate.pillars[key].text)).size > 1))
 }
 
+function normalizeObservedTime(value: string, targetResolution: Resolution) {
+  return targetResolution !== 'second' ? value.replace(/^(\d{2}:\d{2}):\d{2}$/, '$1') : value
+}
+
 function BirthplaceSearch({
   matches,
   onQueryChange,
@@ -236,22 +240,55 @@ function BirthplaceSearch({
   query: string
   selectedPlace: BirthplaceRecord | null
 }) {
-  const showMatches = Boolean(query.trim() && (!selectedPlace || query !== birthplaceLabel(selectedPlace)))
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const listboxId = useId()
+  const showMatches = open && Boolean(query.trim() && (!selectedPlace || query !== birthplaceLabel(selectedPlace)))
+
+  useEffect(() => {
+    if (!showMatches) return
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !containerRef.current?.contains(event.target)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', handlePointerDown)
+    return () => document.removeEventListener('pointerdown', handlePointerDown)
+  }, [showMatches])
+
   return (
-    <div className="bazi-place-search">
+    <div
+      className="bazi-place-search"
+      ref={containerRef}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !showMatches) return
+        event.preventDefault()
+        event.stopPropagation()
+        setOpen(false)
+        inputRef.current?.focus({ preventScroll: true })
+      }}
+    >
       <label className="bazi-field">
         <span>城市搜索</span>
         <NativeTextField
+          ref={inputRef}
           autoComplete="off"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={showMatches}
+          aria-controls={showMatches ? listboxId : undefined}
           placeholder="搜索城市，例如：成都 / chengdu"
           value={query}
-          onChange={(event) => onQueryChange(event.target.value)}
+          onFocus={() => setOpen(true)}
+          onChange={(event) => { setOpen(true); onQueryChange(event.target.value) }}
         />
       </label>
       {showMatches ? (
-        <div className="bazi-place-results" role="listbox" aria-label="出生地点搜索结果">
+        <div id={listboxId} className="bazi-place-results" role="listbox" aria-label="出生地点搜索结果">
           {matches.length ? matches.map((place) => (
-            <NativeButton key={place.id} role="option" type="button" onClick={() => onSelect(place)}>
+            <NativeButton key={place.id} role="option" type="button" onClick={() => { setOpen(false); onSelect(place) }}>
               <strong>{place.name}</strong>
               <span>{place.adminArea} · {place.country}</span>
               <small>{TIME_ZONE_CITIES[place.zoneId] ?? place.zoneId} · {place.longitude.toFixed(4)}°</small>
@@ -367,6 +404,11 @@ export function BaziWorkspace() {
   const calculationSequence = useRef(0)
   const inputFormRef = useRef<HTMLFormElement>(null)
   const [notice, setNotice] = useState('')
+  const [noticeError, setNoticeError] = useState(false)
+  const updateNotice = (message: string, isError = false) => {
+    setNotice(message)
+    setNoticeError(isError)
+  }
   const [calculating, setCalculating] = useState(false)
   const [archiveName, setArchiveName] = useState('')
   const [archives, setArchives] = useState<BaziArchive[]>(() => readBaziArchives())
@@ -450,7 +492,7 @@ export function BaziWorkspace() {
     const requestSignature = formSignature
     setCalculating(true)
     setError('')
-    setNotice('')
+    updateNotice('')
     try {
       const input = buildInput()
       const { calculateBazi } = await loadCalendarEngine()
@@ -492,9 +534,9 @@ export function BaziWorkspace() {
       setArchives(next)
       // 保留上限会移除最旧档案，同步释放它占用的比较名额。
       setComparisonIds((current) => current.filter((id) => next.some((archive) => archive.id === id)))
-      setNotice(`档案“${archiveName.trim()}”已保存在本机。`)
+      updateNotice(`档案“${archiveName.trim()}”已保存在本机。`)
     } catch (nextError) {
-      setNotice(nextError instanceof Error ? nextError.message : '档案保存失败。')
+      updateNotice(nextError instanceof Error ? nextError.message : '档案保存失败。', true)
     }
   }
 
@@ -512,10 +554,12 @@ export function BaziWorkspace() {
     const nextTimeMode = input.time.kind
     const formatTime = (time: { hour: number; minute: number; second: number }) =>
       `${String(time.hour).padStart(2, '0')}:${String(time.minute).padStart(2, '0')}${time.second ? `:${String(time.second).padStart(2, '0')}` : ''}`
-    const nextObservedTime = input.time.kind === 'observed' ? formatTime(input.time.time) : observedTime
+    const nextResolution = input.time.kind === 'observed' ? input.time.resolution : resolution
+    const nextObservedTime = input.time.kind === 'observed'
+      ? normalizeObservedTime(formatTime(input.time.time), nextResolution)
+      : observedTime
     const nextRangeStart = input.time.kind === 'range' ? formatTime(input.time.start) : rangeStart
     const nextRangeEnd = input.time.kind === 'range' ? formatTime(input.time.end) : rangeEnd
-    const nextResolution = input.time.kind === 'observed' ? input.time.resolution : resolution
     const nextPlace = input.birthplace?.id
       ? searchBirthplaces(input.birthplace.name).find((place) => place.id === input.birthplace?.id) ?? null
       : null
@@ -570,7 +614,7 @@ export function BaziWorkspace() {
     setSelectedCandidateIndex(0)
     setArchiveName(archive.name)
     setError('')
-    setNotice(`已打开档案“${archive.name}”。`)
+    updateNotice(`已打开档案“${archive.name}”。`)
   }
 
   function removeArchive() {
@@ -582,7 +626,7 @@ export function BaziWorkspace() {
       setPendingArchiveDelete(null)
       // 已删除行的入口会卸载，返回仍可操作的档案名称字段。
       window.requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.bazi-archive-save input')?.focus())
-      setNotice(`档案“${archive.name}”已删除。`)
+      updateNotice(`档案“${archive.name}”已删除。`)
     } catch (nextError) {
       setArchiveDeleteError(nextError instanceof Error ? nextError.message : '档案删除失败，请重试。')
     }
@@ -599,9 +643,9 @@ export function BaziWorkspace() {
     try {
       const { formatBaziResultText } = await import('../calendar/result')
       await writeCodeBlockClipboardText(formatBaziResultText(result))
-      setNotice('命盘摘要已复制。')
+      updateNotice('命盘摘要已复制。')
     } catch {
-      setNotice('无法访问剪贴板，请改用导出报告。')
+      updateNotice('无法访问剪贴板，请改用导出报告。', true)
     }
   }
 
@@ -610,14 +654,14 @@ export function BaziWorkspace() {
     const { formatBaziResultText } = await import('../calendar/result')
     const birthDate = `${result.input.date.year}-${String(result.input.date.month).padStart(2, '0')}-${String(result.input.date.day).padStart(2, '0')}`
     downloadTextFileFromBrowser(`bazi-report-${birthDate}-${result.fingerprint.slice(0, 8)}.txt`, formatBaziResultText(result))
-    setNotice('已导出可阅读的命盘报告。')
+    updateNotice('已导出可阅读的命盘报告。')
   }
 
   function exportArchive() {
     if (!result || isResultStale) return
     const birthDate = `${result.input.date.year}-${String(result.input.date.month).padStart(2, '0')}-${String(result.input.date.day).padStart(2, '0')}`
     downloadTextFileFromBrowser(`bazi-archive-${birthDate}-${result.fingerprint.slice(0, 8)}.json`, JSON.stringify(result, null, 2))
-    setNotice('已导出可复核的计算档案。')
+    updateNotice('已导出可复核的计算档案。')
   }
 
   const summaryItems = result ? [
@@ -780,7 +824,10 @@ export function BaziWorkspace() {
                 <span>记录时间</span>
                 <NativeTextField type="time" step={resolution === 'second' ? 1 : 60} value={observedTime} onChange={(event) => setObservedTime(event.target.value)} required />
               </label>
-              <NativeSelectField label="记录精度" options={RESOLUTION_OPTIONS} value={resolution} onChange={setResolution} />
+              <NativeSelectField label="记录精度" options={RESOLUTION_OPTIONS} value={resolution} onChange={(next) => {
+                setResolution(next)
+                setObservedTime((current) => normalizeObservedTime(current, next))
+              }} />
             </div>
           ) : null}
           {timeMode === 'range' ? (
@@ -847,7 +894,11 @@ export function BaziWorkspace() {
             </NativeButton>
           </div>
           {error ? <><p className="bazi-message bazi-message-error" role="alert">{error}</p><NativeButton variant="primary" onClick={() => { setError(''); inputFormRef.current?.querySelector<HTMLInputElement>('input')?.focus() }}>返回输入</NativeButton></> : null}
-          {notice ? <p className="bazi-message" role="status"><Check size={15} /> {notice}</p> : null}
+          {notice ? (
+            <p className={noticeError ? 'bazi-message bazi-message-error' : 'bazi-message'} role={noticeError ? 'alert' : 'status'}>
+              {noticeError ? <CircleAlert size={15} aria-hidden="true" /> : <Check size={15} aria-hidden="true" />} {notice}
+            </p>
+          ) : null}
         </form>
 
         {result ? (

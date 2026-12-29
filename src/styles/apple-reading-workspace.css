@@ -225,13 +225,18 @@
 }
 
 .reading-tts-settings > .native-menu-field:first-child {
-  flex: 0 0 64px;
+  flex: 0 0 auto;
+  min-width: 64px;
 }
 
 .reading-tts-settings select {
   height: 100%;
   border: 0;
   background: transparent;
+}
+
+.reading-tts-settings > .native-menu-field:first-child select {
+  padding-right: var(--apple-space-2);
 }
 
 .reading-tts-settings > .native-menu-field:first-child::before,

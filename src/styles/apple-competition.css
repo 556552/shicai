@@ -58,6 +58,7 @@
 .competition-report-summary .competition-metrics { min-width: 888px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .competition-report-summary .competition-metrics > div:last-child strong { font-size: var(--apple-type-statistic-small); }
 .competition-card .competition-report-note { display: flex; align-items: center; gap: var(--apple-space-2); color: var(--apple-text-secondary); font: var(--apple-type-body)/var(--apple-leading-caption) var(--apple-font); }
+.competition-report-assumptions > summary > svg { flex: none; margin-left: auto; }
 .competition-diagnostics article { display: grid; gap: var(--apple-space-3); min-width: 0; padding: var(--apple-space-3); background: var(--apple-bg-elevated); border-radius: var(--apple-radius-card); }
 .competition-diagnostics article > header { display: grid; gap: var(--apple-space-3); }
 .competition-diagnostics article > header > strong { font: var(--apple-type-caption)/var(--apple-leading-caption) var(--apple-font); color: var(--apple-text-secondary); }

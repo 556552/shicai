@@ -850,9 +850,6 @@
 }
 
   .bazi-timeline {
-    display: flex;
-    margin-right: -var(--apple-space-3-5);
-    padding-right: var(--apple-space-3-5);
     overflow-x: auto;
     scroll-snap-type: x proximity;
   }

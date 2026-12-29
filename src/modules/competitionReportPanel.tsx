@@ -1,5 +1,6 @@
 import { formatDisplayDateTime } from './displayDateTime'
 import { formatCompetitionNumber as format, formatCompetitionDetail } from './competitionDisplay'
+import { ChevronDown } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import reportNoteAsset from '../assets/system/file-text.svg'
 import type { CompetitionOpponent, CompetitionReport } from '../../shared/competition.mjs'
@@ -86,7 +87,7 @@ export function CompetitionReportPanel({ run, onTrackOpponent }: { run: Competit
         <div><small>{report.exact ? '对手平均 / 中位数' : '样本平均 / 中位数'}</small><strong>{formatCompetitionDetail(report.meanTotal)} <span>/</span> {formatCompetitionDetail(report.medianTotal)}</strong></div>
       </div></div>
       {report.exact && !report.input.totalOnly ? <p className="competition-report-note"><NativeAssetIcon asset={reportNoteAsset} size={14} /><span>全部对手资料与成绩均为算法生成。当前为假设人群，尚未用真实地区样本校准。已完整生成 {format(report.sampleSize)} 名对手。</span></p> : <details className="competition-report-assumptions">
-        <summary className="competition-report-note" title={report.exact ? '展开完整报告说明' : '展开完整抽样说明'}><NativeAssetIcon asset={reportNoteAsset} size={14} /><span>全部对手资料与成绩均为算法生成。当前为假设人群，尚未用真实地区样本校准。{report.exact ? `已完整生成 ${format(report.sampleSize)} 名对手。` : `使用 ${format(report.sampleSize)} 名代表对手估算。`}</span></summary>
+        <summary className="competition-report-note" title={report.exact ? '展开完整报告说明' : '展开完整抽样说明'}><NativeAssetIcon asset={reportNoteAsset} size={14} /><span>全部对手资料与成绩均为算法生成。当前为假设人群，尚未用真实地区样本校准。{report.exact ? `已完整生成 ${format(report.sampleSize)} 名对手。` : `使用 ${format(report.sampleSize)} 名代表对手估算。`}</span><ChevronDown size={14} aria-hidden="true" /></summary>
         {!report.exact ? <p className="competition-muted">使用 {format(report.sampleSize)} 名代表对手估算；区间只反映模型内抽样不确定性。下表名次是样本内名次，不能作为完整地区名次。</p> : null}
         {report.input.totalOnly ? <p className="competition-muted">本次只有总分，不生成分部强弱或知识点诊断。</p> : null}
       </details>}

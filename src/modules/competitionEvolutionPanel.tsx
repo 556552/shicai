@@ -1,5 +1,5 @@
 import { formatCompetitionNumber as format } from './competitionDisplay'
-import { useEffect, useId, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, useId, useRef, type Dispatch, type SetStateAction } from 'react'
 import { CircleAlert } from 'lucide-react'
 import type { CompetitionOpponent, CompetitionReport } from '../../shared/competition.mjs'
 import { describeEvolutionEvent } from '../../shared/competitionEvolution.mjs'
@@ -37,12 +37,18 @@ export function CompetitionEvolutionIndicator({ opponent, report, active, setAct
   setActive: Dispatch<SetStateAction<CompetitionActiveReason>>
 }) {
   const tooltipId = useId()
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
   const evolution = opponent.evolution
   const open = active?.id === opponent.id
   useEffect(() => {
     if (!open) return
     const close = (event: PointerEvent) => { if (event.target instanceof Element && !event.target.closest('.competition-change-control')) setActive(null) }
-    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); setActive(null) } }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      setActive(null)
+      window.requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }))
+    }
     document.addEventListener('pointerdown', close)
     document.addEventListener('keydown', escape)
     return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', escape) }
@@ -50,11 +56,12 @@ export function CompetitionEvolutionIndicator({ opponent, report, active, setAct
   if (!evolution) return null
   const direction = evolution.delta > 0 ? 'up' : evolution.delta < 0 ? 'down' : 'same'
   const summary = `${opponent.name}：${evolution.delta === 0 ? '成绩持平' : `成绩${evolution.delta > 0 ? '提高' : '下降'} ${format(Math.abs(evolution.delta))} 分`}，${rankChange(evolution.rankDelta)}`
-  const show = () => setActive((current) => current?.id === opponent.id ? current : { id: opponent.id, pinned: false })
+  // 悬停或聚焦其他行时不覆盖用户已点击固定的对比浮层。
+  const show = () => setActive((current) => current?.pinned || current?.id === opponent.id ? current : { id: opponent.id, pinned: false })
   const hide = () => setActive((current) => current?.id === opponent.id && !current.pinned ? null : current)
   return <span className="competition-change-control" onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) hide() }}>
     <span className="competition-change-value" data-direction={direction}>{evolution.delta > 0 ? '↑ ' : evolution.delta < 0 ? '↓ ' : ''}{signed(evolution.delta)}</span>
-    <NativePopover className="competition-change-popover" open={open} placement="bottom-end" aria-label={`${opponent.name}的本轮变化详情`} anchor={<NativeButton className="native-icon-button competition-change-button" aria-label={`查看${opponent.name}的进退原因`} title={summary} aria-expanded={open} aria-describedby={open ? tooltipId : undefined} data-significant={evolution.significant || evolution.events.length > 0} onClick={() => setActive((current) => current?.id === opponent.id && current.pinned ? null : { id: opponent.id, pinned: true })}><CircleAlert size={16} /></NativeButton>}>
+    <NativePopover className="competition-change-popover" open={open} placement="bottom-end" aria-label={`${opponent.name}的本轮变化详情`} anchor={<NativeButton ref={triggerRef} className="native-icon-button competition-change-button" aria-label={`查看${opponent.name}的进退原因`} title={summary} aria-expanded={open} aria-describedby={open ? tooltipId : undefined} data-significant={evolution.significant || evolution.events.length > 0} onClick={() => setActive((current) => current?.id === opponent.id && current.pinned ? null : { id: opponent.id, pinned: true })}><CircleAlert size={16} /></NativeButton>}>
       <div className="competition-change-detail"><header id={tooltipId}>{opponent.name}的本轮变化</header>
         <p className="competition-change-score">上轮 {format(evolution.previousTotal)} → 本轮 {format(opponent.total)} 分</p><p>{report.exact ? '总分名次' : '代表样本内总分名次'}：{format(evolution.previousRank)} → {format(opponent.rank)}（{rankChange(evolution.rankDelta)}）</p>
         <h3>本轮模拟影响因素</h3>
@@ -62,7 +69,7 @@ export function CompetitionEvolutionIndicator({ opponent, report, active, setAct
         <dl><div><dt>状态延续与恢复</dt><dd>{signed(evolution.components.carry)} 分</dd></div><div><dt>本轮事件实际影响</dt><dd>{signed(evolution.components.event)} 分</dd></div><div><dt>普通发挥与计分调整</dt><dd>{signed(evolution.components.noise)} 分</dd></div></dl>
         <h3>各部分变化</h3><ul>{report.input.sections.map((section) => <li key={section.id}>{section.name}：{format(Number((opponent.sectionScores[section.id] - evolution.sectionDeltas[section.id]).toFixed(3)))} → {format(opponent.sectionScores[section.id])}（{signed(evolution.sectionDeltas[section.id])} 分）</li>)}</ul>
         <small>原因是模型中的模拟设定。各项实际影响已包含限幅与计分取整，其总和对应本轮分差；名次同时受其他人表现影响。</small>
-        <NativeButton onClick={() => setActive(null)}>关闭变化详情</NativeButton>
+        <NativeButton onClick={() => { setActive(null); window.requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true })) }}>关闭变化详情</NativeButton>
       </div>
     </NativePopover>
   </span>

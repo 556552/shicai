@@ -357,10 +357,17 @@ function ReadingItemPanel({ item, groups, linkify = true, reader, onOpenRelatedM
   const captureSelection = useStableEvent(() => {
     const reader = readerRef.current
     const next = reader ? selectedTextRange(reader) : null
-    if (next && (next.startOffset !== selection?.startOffset || next.endOffset !== selection?.endOffset)) {
-      setSelection(next)
-      setEditingAnnotation(null)
-      setNoteDraft('')
+    if (next) {
+      if (next.startOffset !== selection?.startOffset || next.endOffset !== selection?.endOffset) {
+        setSelection(next)
+        setEditingAnnotation(null)
+        setNoteDraft('')
+      }
+      return
+    }
+    // 在正文内部点空取消选区时收起工具条；焦点移向右侧批注框或工具栏时保留选区。
+    if (selection && reader && typeof document !== 'undefined' && document.activeElement && reader.contains(document.activeElement)) {
+      setSelection(null)
     }
   })
 

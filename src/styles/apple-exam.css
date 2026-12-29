@@ -1170,6 +1170,10 @@
 }
 
 @media (max-width: 1023px) {
+  .workspace-module-exam .workspace {
+    overflow: auto;
+  }
+
   .ambient-workbench.workspace-module-exam .content-pane {
     display: block;
     min-height: calc(100dvh - 196px);
