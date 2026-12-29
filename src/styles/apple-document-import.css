@@ -500,7 +500,7 @@
   overflow: hidden;
   color: var(--apple-text);
   font-size: var(--apple-type-caption);
-  font-weight: var(--apple-weight-bold);
+  font-weight: var(--apple-weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -513,7 +513,7 @@
 .pdf-page-strip.compact {
   min-height: 104px;
   padding: var(--apple-space-2);
-  border: 1px solid var(--apple-separator);
+  border: 0.5px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: color-mix(in srgb, var(--apple-surface-secondary), transparent 18%);
 }
@@ -527,7 +527,7 @@
   grid-template-rows: minmax(0, 1fr) auto;
   gap: var(--apple-space-1);
   padding: var(--apple-space-1);
-  border: 1px solid var(--apple-separator);
+  border: 0.5px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: var(--apple-surface-solid);
   cursor: pointer;
@@ -580,7 +580,7 @@
   background: color-mix(in srgb, var(--apple-control), transparent 22%);
   font-size: var(--apple-type-caption-2);
   font-style: normal;
-  font-weight: var(--apple-weight-bold);
+  font-weight: var(--apple-weight-semibold);
   text-align: center;
 }
 
@@ -594,7 +594,7 @@
   color: var(--apple-text-secondary);
   background: var(--apple-control);
   font-size: var(--apple-type-caption-2);
-  font-weight: var(--apple-weight-bold);
+  font-weight: var(--apple-weight-semibold);
   line-height: var(--apple-leading-ui);
   text-align: center;
   text-overflow: ellipsis;
@@ -670,7 +670,7 @@
   color: var(--apple-text-secondary);
   text-align: center;
   font-size: var(--apple-type-caption);
-  font-weight: var(--apple-weight-bold);
+  font-weight: var(--apple-weight-semibold);
 }
 
 .pdf-zoom-presets {
@@ -1485,7 +1485,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--apple-space-3);
-  padding: var(--apple-space-3) 0;
+  padding: var(--apple-space-3) var(--apple-space-4);
   border-color: var(--apple-divider);
   background: var(--apple-surface);
 }
@@ -1531,7 +1531,7 @@
 
   .document-import-inspector {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
     align-content: start;
     overflow: visible;
     border-top: 0;

@@ -449,6 +449,11 @@ export function QuoteManagerDialog({
                           onChange={(event) => onRenameGroupValueChange(event.target.value)}
                           onKeyDown={(event) => {
                             if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229 && !busy && renameGroupValue.trim()) void onRenameGroup()
+                            if (event.key === 'Escape') {
+                              event.preventDefault()
+                              event.stopPropagation()
+                              onCancelRenameGroup()
+                            }
                           }}
                           aria-label="语录库名称"
                           disabled={busy}

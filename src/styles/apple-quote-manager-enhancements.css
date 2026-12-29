@@ -60,8 +60,8 @@
 }
 
 .quote-input {
-  height: clamp(96px, 18dvh, 148px);
-  min-height: 96px;
+  height: clamp(88px, 14dvh, 132px);
+  min-height: 88px;
   max-height: 180px;
   resize: vertical;
 }
@@ -78,8 +78,8 @@
 
 /* 筛选宽度跟随字号，空间不足时换行，搜索仍占据可用余量。 */
 .quote-list-tools .search-box { flex: 1 1 10rem; }
-.quote-list-tools .native-menu-field { width: 5.75rem; }
-.quote-list-tools .native-menu-field:has(.quote-sort-select) { width: 6.25rem; }
+.quote-list-tools .native-menu-field { width: 7rem; }
+.quote-list-tools .native-menu-field:has(.quote-sort-select) { width: 7.25rem; }
 .quote-list-tools > .native-action-button { min-width: 4rem; }
 
 .quote-list-tools .native-search-field {
@@ -205,10 +205,6 @@
   list-style: none;
 }
 
-.quote-add-disclosure > summary::-webkit-details-marker {
-  display: none;
-}
-
 .quote-add-disclosure > summary > .native-asset-icon {
   color: var(--apple-link);
 }
@@ -280,10 +276,14 @@
 }
 
 .quote-manager .quote-add-disclosure[open] {
-  max-height: min(240px, 34dvh);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  max-height: min(300px, 40dvh);
+  overflow: hidden;
 }
 
 .quote-manager .quote-add-disclosure[open] > .quote-add-content {
+  min-height: 0;
   overflow: auto;
 }
 

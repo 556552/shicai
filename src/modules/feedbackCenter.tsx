@@ -85,7 +85,30 @@ import {
   feedbackTrajectories,
   type FeedbackInboxItem,
 } from './feedbackPlatform'
-import { feedbackInterventionDecision } from './feedbackDecisionPolicy'
+import { feedbackInterventionDecision, type FeedbackInterventionAction } from './feedbackDecisionPolicy'
+
+const FEEDBACK_ACTION_LABELS: Record<FeedbackInterventionAction, string> = {
+  adjust: '形成调整',
+  calibrate: '校准发现',
+  capture: '捕捉信号',
+  continue: '继续训练',
+  evidence: '记录证据',
+  'human-review': '人工复核',
+  none: '不介入',
+  transfer: '迁移策略',
+  verify: '提醒验证',
+}
+
+const TRAINING_STAGE_LABELS: Record<FeedbackTrainingOptionalStage, string> = {
+  action: '开始行动',
+  adjustment: '形成调整',
+  calibration: '校准发现',
+  criterion: '成功标准',
+  evidence: '收集证据',
+  prediction: '行动前预测',
+  signal: '捕捉信号',
+  transfer: '迁移策略',
+}
 import { feedbackCoachDecision } from './feedbackAICoach'
 import { assertFeedbackArchiveFileSize, feedbackArchivePasswordByteLength, isFeedbackArchivePasswordValid } from './feedbackArchiveCrypto'
 import { createFeedbackEvidenceRequestGate, feedbackArtifactEvidenceReference } from './feedbackEvidence'
@@ -1164,7 +1187,7 @@ export function FeedbackCenter({
                     <details className="feedback-evidence-details"><summary>更多记录信息与操作</summary>
                       <p>{formatFeedbackTime(selectedRecord.createdAt)}{selectedRecord.parentLoopId ? ' · 这次训练承接了上一轮调整' : ''}</p>
                       {selectedRecord.mechanismId ? <p>训练机制 · {selectedMechanism?.label ?? selectedRecord.mechanismId} · 知识包 v{selectedRecord.mechanismVersion || '未记录'}</p> : null}
-                      {selectedRecord.skippedStages.length ? <p>主动跳过或不适用：{selectedRecord.skippedStages.join('、')}</p> : null}
+                      {selectedRecord.skippedStages.length ? <p>主动跳过或不适用：{selectedRecord.skippedStages.map((stage) => TRAINING_STAGE_LABELS[stage] ?? stage).join('、')}</p> : null}
                       <p>原始预测：{privateAwareText(selectedRecord.predictionEvent, selectedRecord.prediction, '等待记录行动前预测')}</p>
                       <p>真实结果：{trainingResultLabel(selectedRecord)}{selectedRecord.durationMinutes === undefined ? '' : ` · ${selectedRecord.durationMinutes} 分钟`}</p>
                       <NativeButton className="native-action-button danger-text" type="button" onClick={() => setPendingDelete(selectedRecord)}>删除记录</NativeButton>
@@ -1425,7 +1448,7 @@ export function FeedbackCenter({
               <summary>数据管理（高级）</summary>
               <div className="feedback-archive-content">
                 <p className="feedback-secondary-copy">反馈归档导入/导出与研究导出。</p>
-                <label className="feedback-archive-password"><span>反馈归档密码（可选）</span><NativeTextField aria-label="反馈归档密码" autoComplete="new-password" aria-invalid={!archivePasswordValid} disabled={archiveExportBusy} type="password" value={archivePassword} onChange={(event) => { setArchivePassword(event.target.value); setArchiveMessage('') }} /></label>
+                <div className="feedback-archive-password"><span>反馈归档密码（可选）</span><NativeTextField aria-label="反馈归档密码" autoComplete="new-password" aria-invalid={!archivePasswordValid} disabled={archiveExportBusy} type="password" value={archivePassword} onChange={(event) => { setArchivePassword(event.target.value); setArchiveMessage('') }} /></div>
                 <div className="feedback-training-actions">
                   <NativeButton className="native-action-button" type="button" busy={archiveExportBusy} busyLabel="正在导出反馈归档" onClick={exportArchive} disabled={!events.length || !archivePasswordValid}>导出归档</NativeButton>
                 <NativeTextField
@@ -1450,7 +1473,7 @@ export function FeedbackCenter({
                   <NativeButton className="native-action-button danger-text" type="button" onClick={onClear} disabled={archiveExportBusy || !events.length}>清空记录</NativeButton>
                 </div>
                 <header className="feedback-section-heading"><strong>查看判断细节</strong><p>候选动作、收益、打扰、风险、依赖风险与不确定性。</p></header>
-                <NativeTable className="feedback-evidence-table"><thead><tr><th>候选动作</th><th>保守净收益</th><th>选择概率</th></tr></thead><tbody>{notificationDecision.candidates.map((candidate) => <tr key={candidate.id}><td>{{ adjust: '形成调整', calibrate: '校准发现', capture: '捕捉信号', continue: '继续训练', evidence: '记录证据', 'human-review': '人工复核', none: '不介入', transfer: '迁移策略', verify: '提醒验证' }[candidate.action]}</td><td>{candidate.scoreLowerBound.toFixed(2)}</td><td>{Math.round(candidate.probability * 100)}%</td></tr>)}</tbody></NativeTable>
+                <NativeTable className="feedback-evidence-table"><thead><tr><th>候选动作</th><th>保守净收益</th><th>选择概率</th></tr></thead><tbody>{notificationDecision.candidates.map((candidate) => <tr key={candidate.id}><td>{FEEDBACK_ACTION_LABELS[candidate.action]}</td><td>{candidate.scoreLowerBound.toFixed(2)}</td><td>{Math.round(candidate.probability * 100)}%</td></tr>)}</tbody></NativeTable>
                 <p className="feedback-focus-notice">密码不合规则就地提示；导入中停用重复提交。</p>
                 {!archivePasswordValid ? <small role="alert">归档密码至少需要 8 个 UTF-8 字节，当前为 {archivePasswordBytes} 字节。</small> : null}
                 {archiveMessage && !pendingArchiveFile ? <small className="feedback-settings-message" role="status">{archiveMessage}</small> : null}
@@ -1477,7 +1500,7 @@ export function FeedbackCenter({
                   <small>{notificationDecision.candidates.find((candidate) => candidate.action === notificationDecision.chosenAction)?.reason}</small>
                 </article>
               </div>
-              <details className="feedback-data-management"><summary>候选动作的完整收益与风险</summary><div className="feedback-insight-list feedback-decision-details">{notificationDecision.candidates.map((candidate) => <article data-tone={candidate.action === notificationDecision.chosenAction ? 'positive' : 'neutral'} key={candidate.id}><strong>{candidate.action} · 保守净收益 {candidate.scoreLowerBound.toFixed(2)} · 选择概率 {Math.round(candidate.probability * 100)}%</strong><small>收益 {candidate.expectedBenefit.toFixed(2)} − 打扰 {candidate.burden.toFixed(2)} − 风险 {candidate.risk.toFixed(2)} − 依赖风险 {candidate.dependencyRisk.toFixed(2)}；不确定性 {candidate.uncertainty.toFixed(2)}。{candidate.reason}</small></article>)}</div></details>
+              <details className="feedback-data-management"><summary>候选动作的完整收益与风险</summary><div className="feedback-insight-list feedback-decision-details">{notificationDecision.candidates.map((candidate) => <article data-tone={candidate.action === notificationDecision.chosenAction ? 'positive' : 'neutral'} key={candidate.id}><strong>{FEEDBACK_ACTION_LABELS[candidate.action]} · 保守净收益 {candidate.scoreLowerBound.toFixed(2)} · 选择概率 {Math.round(candidate.probability * 100)}%</strong><small>收益 {candidate.expectedBenefit.toFixed(2)} − 打扰 {candidate.burden.toFixed(2)} − 风险 {candidate.risk.toFixed(2)} − 依赖风险 {candidate.dependencyRisk.toFixed(2)}；不确定性 {candidate.uncertainty.toFixed(2)}。{candidate.reason}</small></article>)}</div></details>
             </section>
             <section className="feedback-center-section">
               <header><span><MessageCircleQuestion size={18} /><strong>训练系统也接受反馈</strong></span><small>你的评价会成为可追踪事件，用于降低打扰与改进提示方式</small></header>
@@ -1510,10 +1533,10 @@ export function FeedbackCenter({
           title="如何导入这份反馈归档？"
         >
           <p className="feedback-archive-notice">已选择归档文件。文件名只用于本次选择，不写入反馈事件、同步记录或研究导出。</p>
-          <label className="feedback-archive-password">
+          <div className="feedback-archive-password">
             <span>反馈归档密码（可选）</span>
-            <NativeTextField autoComplete="current-password" aria-invalid={!archivePasswordValid} disabled={archiveImportBusy} type="password" value={archivePassword} onChange={(event) => { setArchivePassword(event.target.value); setArchiveMessage('') }} />
-          </label>
+            <NativeTextField aria-label="反馈归档密码（可选）" autoComplete="current-password" aria-invalid={!archivePasswordValid} disabled={archiveImportBusy} type="password" value={archivePassword} onChange={(event) => { setArchivePassword(event.target.value); setArchiveMessage('') }} />
+          </div>
           <p className="feedback-archive-notice feedback-archive-warning">安全合并保留现有记录；完全替换使用导入记录替换当前反馈归档。</p>
           {!archivePasswordValid ? <p className="feedback-archive-error" role="alert">归档密码至少需要 8 个 UTF-8 字节，当前为 {archivePasswordBytes} 字节。</p> : archiveMessage ? <p className="feedback-archive-error" role="alert">{archiveMessage}</p> : null}
         </NativeSheet>

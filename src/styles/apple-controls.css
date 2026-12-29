@@ -40,8 +40,55 @@ select {
 }
 
 /* 非文本控件保留原生外观与可点击区域。 */
-input[type='color'] { width: var(--apple-touch-height); height: var(--apple-control-height); padding: 0; }
-input[type='range'] { width: 100%; min-width: 0; }
+input[type='color'] {
+  width: var(--apple-touch-height);
+  height: var(--apple-control-height);
+  padding: var(--apple-space-0-5);
+  border: 0.5px solid var(--apple-separator-strong);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-surface);
+}
+input[type='color']::-webkit-color-swatch-wrapper { padding: 0; }
+input[type='color']::-webkit-color-swatch { border: 0; border-radius: var(--apple-radius-inner); }
+input[type='radio'] { border-radius: 50%; }
+input[type='radio']:checked { border: 5px solid var(--apple-accent); background: var(--apple-switch-knob); }
+input[type='range'] {
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  height: var(--apple-control-height);
+  margin: 0;
+  background: transparent;
+}
+input[type='range']::-webkit-slider-runnable-track {
+  height: var(--apple-space-1);
+  border-radius: var(--apple-radius-pill);
+  background: var(--apple-control-active);
+}
+input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: var(--apple-space-4);
+  height: var(--apple-space-4);
+  margin-top: calc((var(--apple-space-1) - var(--apple-space-4)) / 2);
+  border-radius: 50%;
+  background: var(--apple-switch-knob);
+  box-shadow: var(--apple-switch-knob-shadow);
+}
+input[type='range']::-moz-range-track {
+  height: var(--apple-space-1);
+  border-radius: var(--apple-radius-pill);
+  background: var(--apple-control-active);
+}
+input[type='range']::-moz-range-thumb {
+  width: var(--apple-space-4);
+  height: var(--apple-space-4);
+  border: 0;
+  border-radius: 50%;
+  background: var(--apple-switch-knob);
+  box-shadow: var(--apple-switch-knob-shadow);
+}
+input[type='range']:focus-visible::-webkit-slider-thumb { box-shadow: var(--apple-switch-knob-shadow), var(--apple-focus-ring); }
+input[type='range']:focus-visible::-moz-range-thumb { box-shadow: var(--apple-switch-knob-shadow), var(--apple-focus-ring); }
 input:where(:not([type='checkbox'], [type='radio'], [type='color'], [type='range'])),
 select {
   height: var(--apple-control-height);
@@ -66,7 +113,13 @@ textarea {
   color: var(--apple-text-tertiary);
 }
 
-:is(input, textarea, select):focus,
+input:read-only:not([type='checkbox'], [type='radio'], [type='color'], [type='range'], :disabled),
+textarea:read-only:not(:disabled) {
+  color: var(--apple-text-secondary);
+  background: var(--apple-fill-quaternary);
+}
+
+:is(input:not([type='range']), textarea, select):focus,
 .code-input-shell:focus-within,
 :is(.image-drop-zone, .material-display-button):focus-visible {
   border-color: var(--semantic-focus-ring);
@@ -133,7 +186,7 @@ textarea {
 /* Asymmetric press timing: instant press-down, spring release.
    The 200ms spring transition above handles the release bounce;
    the active state overrides to near-instant for tactile press feel. */
-:is(.native-button, .native-segmented-option, .native-icon-action, .native-action-button, .generate-button, .tab, .load-more-button, .result-expand-button, .image-viewer-group-button, .memory-show-more, .compact-toggle):active:not(:disabled),
+:is(.native-button, .native-segmented-option, .native-icon-action, .native-action-button, .generate-button, .tab, .load-more-button, .result-expand-button, .image-viewer-group-button, .memory-show-more, .compact-toggle, .native-stepper-button):active:not(:disabled),
 :is(.material-input-tabs, .result-density-toggle) button:active:not(:disabled) {
   transform: var(--apple-active-scale);
   transition-property: transform;
@@ -241,7 +294,7 @@ textarea {
 .result-density-toggle {
   padding: var(--apple-space-1);
   border: 0.5px solid var(--apple-separator);
-  border-radius: calc(var(--apple-radius-control) + 4px);
+  border-radius: calc(var(--apple-radius-control) + var(--apple-space-1));
   background: var(--apple-control);
   transition: border-color var(--apple-motion-fast) var(--apple-ease);
 }
@@ -367,10 +420,9 @@ textarea {
   box-shadow: var(--apple-focus-ring);
 }
 
-.native-toggle input,
-.select-box input,
-.check-option input,
-progress {
+/* 日期和下拉菜单保留系统交互，滑块与选择控件共用当前操作色。 */
+input:is([type='range'], [type='checkbox'], [type='radio']),
+select {
   accent-color: var(--apple-accent);
 }
 
@@ -429,13 +481,6 @@ progress {
   .native-stepper-button:hover:not(:disabled) {
     background: var(--apple-control-hover);
   }
-}
-
-.native-stepper-button:active:not(:disabled) {
-  transform: var(--apple-active-scale);
-  transition-property: transform;
-  transition-duration: var(--apple-motion-press);
-  transition-timing-function: var(--apple-ease);
 }
 
 .native-stepper-value {

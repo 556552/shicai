@@ -7,7 +7,7 @@
   align-items: stretch;
   gap: var(--apple-space-0-5);
   padding: var(--apple-space-1);
-  border: 1px solid var(--apple-separator);
+  border: 0.5px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: var(--apple-control);
   -webkit-app-region: no-drag;
@@ -23,7 +23,7 @@
   gap: var(--apple-space-2);
   padding: var(--apple-space-1) var(--apple-space-2);
   border: 0;
-  border-radius: var(--apple-radius-small);
+  border-radius: var(--apple-radius-inner);
   color: var(--apple-text);
   background: transparent;
   text-align: left;
@@ -195,8 +195,8 @@
 
 .action-counter-words {
   min-height: 94px;
-  height: 94px;
-  resize: none;
+  max-height: 200px;
+  resize: vertical;
 }
 
 .action-counter-field > small {
@@ -705,6 +705,10 @@
   overflow-wrap: anywhere;
   text-wrap: balance;
   white-space: normal;
+}
+
+:is(:lang(zh), :lang(ja), :lang(ko)) .action-click-word {
+  letter-spacing: 0.02em;
 }
 
 .action-click-word::before,

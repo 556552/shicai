@@ -446,7 +446,6 @@
   .ambient-workbench.mobile-view-history .history-list.virtualized {
     height: min(68dvh, 640px);
     overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
   }
 
   .ambient-workbench.mobile-view-history .history-formatted-preview {
@@ -618,7 +617,6 @@
     display: block;
     padding: var(--apple-space-2-5);
     overflow: auto;
-    -webkit-overflow-scrolling: touch;
   }
 
   .system-settings-primary,
@@ -989,6 +987,7 @@
 
   .material-library-dialog,
   body .quote-manager,
+  body .system-settings-drawer,
   body .command-palette-dialog,
   body .memory-study-overlay[data-leave-workspace-chrome] .memory-study-panel,
   body [data-leave-workspace-chrome] > .native-dialog {
@@ -1071,7 +1070,7 @@
     padding: var(--apple-space-1) calc(var(--apple-space-2) + var(--apple-safe-area-right))
       max(var(--apple-space-2), var(--apple-safe-area-bottom)) calc(var(--apple-space-2) + var(--apple-safe-area-left));
     overflow: hidden;
-    border-top: 1px solid var(--apple-functional-glass-border);
+    border-top: 0.5px solid var(--apple-functional-glass-border);
     background: var(--apple-functional-glass);
     -webkit-backdrop-filter: var(--apple-material-thick);
     backdrop-filter: var(--apple-material-thick);
@@ -1905,14 +1904,24 @@
     height: auto;
     min-height: 0;
     max-height: calc(100dvh - var(--apple-safe-area-top) - 8px);
-    border: 1px solid var(--apple-separator);
-    border-bottom: 0;
-    border-radius: var(--apple-radius-panel) var(--apple-radius-panel) 0 0;
+    border-top: 0.5px solid var(--apple-separator);
+    border-radius: var(--apple-radius-dialog) var(--apple-radius-dialog) 0 0;
     background: var(--apple-surface);
   }
 
+  body :is(.mobile-more-sheet, .topbar-more-sheet)::before {
+    content: '';
+    align-self: center;
+    flex: 0 0 auto;
+    width: var(--apple-space-9);
+    height: var(--apple-space-1);
+    margin-top: var(--apple-space-1-5);
+    border-radius: var(--apple-radius-pill);
+    background: var(--apple-separator-strong);
+  }
+
   body :is(.mobile-more-sheet, .topbar-more-sheet) > .native-sheet-header {
-    padding-top: var(--apple-space-3-5);
+    padding-top: var(--apple-space-2);
   }
 
   body :is(.mobile-more-sheet, .topbar-more-sheet) > .native-sheet-body {
@@ -1933,12 +1942,12 @@
   .workspace-module-generator .topbar-entry .topbar-actions { grid-column: 2; grid-row: 1; }
   .workspace-module-generator .topbar-entry .topbar-actions .native-icon-action { color: var(--apple-text-secondary); border: 0; background: transparent; }
   .workspace-module-generator .topbar-entry-quote { grid-column: 1 / -1; grid-row: 2; min-width: 0; }
-  .workspace-module-generator .topbar-entry-quote .quote-widget { display: block; min-height: 68px; padding: var(--apple-space-3); border-radius: var(--apple-radius-card); background: var(--apple-bg-elevated); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .workspace-module-generator .topbar-entry-quote .quote-widget { display: block; min-height: 68px; padding: var(--apple-space-3); border: 0; border-radius: var(--apple-radius-card); background: var(--apple-bg-elevated); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
   .workspace-module-generator .topbar-entry-quote .quote-widget > .native-icon-action { display: none; }
   .workspace-module-generator .topbar-entry-quote .quote-widget-body { min-height: var(--apple-touch-height); padding: 0; background: transparent; }
   .workspace-module-generator .topbar-entry-quote .quote-widget-body strong { color: var(--apple-text-secondary); font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-regular); line-height: var(--apple-leading-body); }
   /* Sheet 位于 Portal，以仅生成首页添加的菜单类限定工具外观。 */
-  .topbar-entry-menu .topbar-entry-tools { display: grid; gap: var(--apple-space-3); padding: var(--apple-space-3) 0; border-block: 1px solid var(--apple-separator); }
+  .topbar-entry-menu .topbar-entry-tools { display: grid; gap: var(--apple-space-3); padding: var(--apple-space-3) 0; border-block: 0.5px solid var(--apple-separator); }
   .topbar-entry-menu .topbar-entry-tools h3 { margin: 0; color: var(--apple-text-secondary); font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-body); }
   .topbar-entry-menu .topbar-activity-rail { display: flex; justify-content: flex-start; gap: var(--apple-space-4); }
 }

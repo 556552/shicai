@@ -329,12 +329,18 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
     const handlePointer = (event: PointerEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
     }
-    const handleKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      // 只关闭计数弹层，避免把 Esc 透传给下层弹窗。
+      event.preventDefault()
+      event.stopPropagation()
+      setOpen(false)
+    }
     document.addEventListener('pointerdown', handlePointer)
-    document.addEventListener('keydown', handleKey)
+    document.addEventListener('keydown', handleKey, true)
     return () => {
       document.removeEventListener('pointerdown', handlePointer)
-      document.removeEventListener('keydown', handleKey)
+      document.removeEventListener('keydown', handleKey, true)
     }
   }, [confirmReset, mobile, open])
 

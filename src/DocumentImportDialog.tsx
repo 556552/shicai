@@ -2676,6 +2676,7 @@ export function DocumentImportDialog({
                 </div>
                 <div className="document-preview-seed-row">
 	              <NativeTextField
+	                aria-label="固定随机种子"
 	                value={shuffleSeed}
 	                onChange={
 	                  (event) => setShuffleSeed(event.target.value)}
@@ -3460,7 +3461,7 @@ export function DocumentImportDialog({
 
             <section className="document-inspector-section">
               <div className="document-inspector-title">
-                <strong>PDF 输出</strong>
+                <strong>{isPdfImportMode ? 'PDF 输出' : '输出设置'}</strong>
                 <small>当前预设 {selectedPreset ? importPresets.find(
                   (preset) => preset.id === selectedPreset)?.name ?? '已选择' : '未选择'}</small>
               </div>
