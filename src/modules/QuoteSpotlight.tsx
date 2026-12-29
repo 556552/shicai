@@ -65,7 +65,7 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
   useEffect(() => {
     if (!detailOpen) return
     const closeOnPointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Element && event.target.closest('.quote-detail-sheet')) return
+      if (event.target instanceof Element && (event.target.closest('.quote-detail-sheet') || event.target.closest('.quote-widget-more'))) return
       if (!detailRootRef.current?.contains(event.target as Node)) setDetailOpen(false)
     }
     const closeOnEscape = (event: globalThis.KeyboardEvent) => {

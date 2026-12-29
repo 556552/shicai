@@ -58,8 +58,16 @@ export const MaterialListRow = memo(function MaterialListRow({
   onToggle,
 }: MaterialListRowProps) {
   const pending = useResourceActionPending(`material:${item.id}`)
+  const [wasEditing, setWasEditing] = useState(editing)
   const [draftValue, setDraftValue] = useState(item.value)
   const [draftWeight, setDraftWeight] = useState(() => normalizedWeight(item.weight))
+  if (editing !== wasEditing) {
+    setWasEditing(editing)
+    if (editing) {
+      setDraftValue(item.value)
+      setDraftWeight(normalizedWeight(item.weight))
+    }
+  }
   const tags = useMemo(() => materialTags(item), [item])
   const previewSource = useMemo(
     () => fieldSchema?.displayTemplate

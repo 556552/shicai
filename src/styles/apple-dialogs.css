@@ -2287,8 +2287,8 @@
 }
 .image-viewer-layout .image-viewer-toolbar > .image-viewer-primary-tools,
 .image-viewer-layout .image-viewer-context { display: flex; flex: 0 0 auto; align-items: center; gap: var(--apple-space-2); height: 36px; }
-.image-viewer-layout .image-viewer-context { width: 600px; }
-.image-viewer-layout .image-viewer-context > strong { width: 290px; min-width: 0; color: var(--apple-text); font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
+.image-viewer-layout .image-viewer-context { flex: 1 1 auto; min-width: 0; max-width: 600px; }
+.image-viewer-layout .image-viewer-context > strong { flex: 1 1 auto; min-width: 0; max-width: 290px; color: var(--apple-text); font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
 /* 工具栏按钮沿用各操作尺寸，不受通用92px最小按钮宽限制。 */
 .image-viewer-layout .native-action-button { min-width: 0; min-height: 36px; height: 36px; flex-shrink: 0; justify-content: center; padding: 0 var(--apple-space-3); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-control); color: var(--apple-text); background: var(--apple-control); font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
 .image-viewer-layout .native-action-button:disabled { opacity: 1; color: var(--apple-text-secondary); background: var(--semantic-canvas-raised); }
@@ -2297,7 +2297,7 @@
 .image-viewer-layout .image-viewer-collapsed-actions { position: absolute; top: var(--apple-space-5); right: calc(var(--apple-space-14) * 2); width: 148px; height: 48px; padding: var(--apple-space-2); border: 0; border-radius: 0; background: var(--apple-surface); }
 .image-viewer-layout .image-viewer-collapsed-actions > .native-action-button { width: 128px; }
 .image-viewer-layout .image-viewer-collapsed-actions > .image-viewer-close { position: fixed; top: var(--apple-space-6); right: var(--apple-space-12); width: 32px; height: 32px; min-height: 32px; padding: 0; border: 0; color: var(--apple-text); background: transparent; }
-.image-viewer-layout .image-viewer-more { position: absolute; top: var(--apple-space-2); right: var(--apple-space-2); }
+.image-viewer-layout .image-viewer-more { position: relative; margin-left: auto; flex: 0 0 auto; }
 .image-viewer-layout .image-viewer-more > summary { display: flex; align-items: center; justify-content: center; height: 36px; padding: 0 var(--apple-space-3); border-radius: var(--apple-radius-control); color: var(--apple-text-secondary); list-style: none; cursor: pointer; font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
 .image-viewer-layout .image-viewer-more-panel { position: absolute; top: var(--apple-space-11); right: 0; width: min(460px, calc(100vw - 32px)); display: grid; gap: var(--apple-space-3); padding: var(--apple-space-4); border: 0.5px solid var(--apple-separator); border-radius: var(--apple-radius-control); background: var(--apple-surface); }
 .image-viewer-layout .image-viewer-more-panel > small { color: var(--apple-text-secondary); }
@@ -2312,8 +2312,8 @@
   .image-viewer-layout .image-viewer-toolbar { position: relative; inset: auto; grid-area: 1 / 1; width: 100%; height: auto; flex-wrap: wrap; }
   .image-viewer-layout:not(.toolbar-hidden) :is(.image-viewer-stage, .image-viewer-navigation) { position: relative; inset: auto; grid-area: 2 / 1; width: 100%; height: 100%; }
   .image-viewer-layout:not(.toolbar-hidden) .image-viewer-strip { position: relative; inset: auto; grid-area: 3 / 1; transform: none; }
-  .image-viewer-layout .image-viewer-context { flex: 1; min-width: 0; width: auto; }
-  .image-viewer-layout .image-viewer-context > strong { flex: 1; width: auto; }
+  .image-viewer-layout .image-viewer-context { flex: 1; min-width: 0; width: auto; max-width: none; }
+  .image-viewer-layout .image-viewer-context > strong { flex: 1; width: auto; max-width: none; }
   .image-viewer-layout .image-viewer-more { position: static; margin-left: auto; }
   .image-viewer-layout .image-viewer-more-panel { top: 100%; }
 }

@@ -25,4 +25,10 @@ describe('素材行标题计算边界', () => {
     expect(html.includes('class="material-title"')).toBe(showTitle)
     if (showTitle) expect(html).toContain(renderToStaticMarkup(createElement('strong', { className: 'material-title' }, displayTitle)))
   })
+
+  it('re-syncs inline draft state from latest item snapshot when entering edit mode', () => {
+    const source = readFileSync(new URL('./materialListRow.tsx', import.meta.url), 'utf8')
+    expect(source).toContain('if (editing !== wasEditing)')
+    expect(source).toContain('setDraftValue(item.value)')
+  })
 })

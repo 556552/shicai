@@ -168,4 +168,12 @@ describe('clipboard save dialog', () => {
     expect(renderToStaticMarkup(<ClipboardSaveDialog {...props} />)).toContain('阅读格式尚未整理')
   })
 
+  it('wraps clickable clipboard images in real buttons instead of role=button imgs', () => {
+    const props = propsFor()
+    props.state.records[0].images = [{ fileName: 'picture.png', mimeType: 'image/png', dataBase64: 'AA==' }]
+    const html = renderToStaticMarkup(<ClipboardSaveDialog {...props} />)
+    expect(html).toContain('clipboard-image-trigger')
+    expect(html).not.toContain('role="button"')
+  })
+
 })

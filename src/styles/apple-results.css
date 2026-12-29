@@ -56,9 +56,8 @@
   padding: var(--apple-space-2-5);
 }
 
-/* 连续阅读由结果区域统一纵向滚动，正文与代码块不再形成嵌套滚动层。 */
-.result-ambient-panel.result-document-mode > .ambient-content,
-.result-ambient-panel > .ambient-content:has(.mode-document) {
+/* 连续阅读由结果区域统一纵向滚动，正文与代码块不再形成嵌套滚动层；展开草案编辑器时放开外层滚动防止固定高度裁切。 */
+:is(.result-ambient-panel.result-document-mode, .result-ambient-panel:has(.mode-document)):not(:has(.result-draft-panel)) > .ambient-content {
   overflow-y: hidden;
 }
 

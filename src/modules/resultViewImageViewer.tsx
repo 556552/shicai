@@ -41,6 +41,10 @@ export function ImagePreviewViewer({
     () => [imageResultJumpIndex(viewer.images, viewer.index, -1), imageResultJumpIndex(viewer.images, viewer.index, 1)],
     [viewer.images, viewer.index],
   )
+  const scaleRef = useRef(scale)
+  useEffect(() => {
+    scaleRef.current = scale
+  }, [scale])
   // 连续触发统一读取即时索引，避免同一渲染帧重复跳到同一张。
   const currentIndexRef = useRef(viewer.index)
   const moveTo = useCallback((nextIndex: number) => {
@@ -75,7 +79,7 @@ export function ImagePreviewViewer({
       }
       // 放大且焦点在图片区时，四向键平移；焦点在导航按钮时仍可左右翻页。
       const stage = event.target instanceof HTMLElement && event.target.classList.contains('image-viewer-stage')
-      if (stage && scale > 1 && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)
+      if (stage && scaleRef.current > 1 && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)
         && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
         event.preventDefault()
         event.stopPropagation()
@@ -110,7 +114,6 @@ export function ImagePreviewViewer({
     moveTo,
     requestClose,
     previousResultImageIndex,
-    scale,
   ])
 
   const updateScale = (nextScale: number) => {
@@ -183,7 +186,7 @@ export function ImagePreviewViewer({
         ) : null}
         <div className="image-viewer-stage" role="region" aria-label="图片预览内容" aria-description="左右方向键切换图片；放大后在图片区使用方向键平移，也可点击两侧按钮切换图片。" tabIndex={0} onClick={(event) => { if (event.target === event.currentTarget) requestClose() }} onWheel={handleWheel}>
           <ImageViewerMedia
-            key={viewer.index}
+            key={`${viewer.index}:${image.src}`}
             image={image}
             scale={scale}
             title={scale > 1 ? '拖动或滚轮查看细节；双击还原' : '双击放大；移动端可左右滑动换图'}
@@ -227,12 +230,7 @@ type ImageViewerMediaProps = Omit<ImgHTMLAttributes<HTMLImageElement>, 'src' | '
 }
 
 function ImageViewerMedia({ image, scale, ...props }: ImageViewerMediaProps) {
-  const [request, setRequest] = useState({ originalSrc: image.src, source: 'full' as 'full' | 'thumbnail', status: 'loading' as 'loading' | 'ready' | 'error', attempt: 0 })
-  // 同一条目的源地址更新时同步复位，不显示上一地址的成功或失败状态。
-  if (request.originalSrc !== image.src) {
-    setRequest({ originalSrc: image.src, source: 'full', status: 'loading', attempt: request.attempt + 1 })
-    return null
-  }
+  const [request, setRequest] = useState({ source: 'full' as 'full' | 'thumbnail', status: 'loading' as 'loading' | 'ready' | 'error', attempt: 0 })
   const retry = () => setRequest((current) => ({ ...current, source: 'full', status: 'loading', attempt: current.attempt + 1 }))
   return (
     <figure className="image-viewer-media">

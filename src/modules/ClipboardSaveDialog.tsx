@@ -97,7 +97,16 @@ const ClipboardContentBlock = memo(function ClipboardContentBlock({ record, draf
         <div className="clipboard-block-images clipboard-button-row" aria-label={`第 ${index + 1} 条附带图片`}>
           {record.images.map((image, imageIndex) => (
             <figure key={`${imageIndex}:${image.fileName}`}>
-              {/^image\/(png|jpeg|webp|gif|avif)$/i.test(image.mimeType) ? <img className="display-markdown-image" src={`data:${image.mimeType};base64,${image.dataBase64}`} alt={image.fileName} loading="lazy" role="button" tabIndex={0} aria-label={`放大图片：${image.fileName}`} onClick={() => setPreviewImage(imageIndex)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setPreviewImage(imageIndex) } }} /> : null}
+              {/^image\/(png|jpeg|webp|gif|avif)$/i.test(image.mimeType) ? (
+                <NativeButton
+                  className="display-markdown-image-frame clipboard-image-trigger"
+                  type="button"
+                  aria-label={`放大图片：${image.fileName}`}
+                  onClick={() => setPreviewImage(imageIndex)}
+                >
+                  <img className="display-markdown-image" src={`data:${image.mimeType};base64,${image.dataBase64}`} alt={image.fileName} loading="lazy" />
+                </NativeButton>
+              ) : null}
               <figcaption>{image.fileName}</figcaption>
               <NativeButton className="native-action-button quiet" aria-label={`下载图片：${image.fileName}`} onClick={() => downloadImage(imageIndex)}><Download size={14} /><span>下载图片</span></NativeButton>
             </figure>

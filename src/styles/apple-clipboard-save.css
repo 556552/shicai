@@ -30,7 +30,8 @@
 .clipboard-original-text { font: inherit; margin: 0; white-space: pre-wrap; tab-size: 4; }
 .clipboard-block-images, .clipboard-block-fields { padding: var(--apple-space-2) var(--apple-space-3); border-top: 1px solid var(--apple-separator); }
 .clipboard-block-images figure { margin: 0; width: 120px; }
-.clipboard-block-images img { width: 120px; height: 88px; object-fit: contain; border-radius: var(--apple-radius-inner); background: var(--apple-surface-secondary); }
+.clipboard-image-trigger { padding: 0; background: transparent; cursor: zoom-in; }
+.clipboard-block-images img { display: block; width: 120px; height: 88px; object-fit: contain; border-radius: var(--apple-radius-inner); background: var(--apple-surface-secondary); }
 .clipboard-block-images figcaption { font-size: var(--apple-type-caption); color: var(--apple-text-secondary); }
 .clipboard-content-block > .clipboard-warning, .clipboard-content-block > .clipboard-help { margin: var(--apple-space-2) var(--apple-space-3); }
 .clipboard-block-fields > summary { cursor: pointer; font-size: var(--apple-type-caption); color: var(--apple-text-secondary); }
