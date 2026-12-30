@@ -169,7 +169,10 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
       import('./SpiderVerseShowcase'),
       import('./spiderVerseStyleLoader'),
     ]).then(() => {
-      if (mountedRef.current) setShowcaseOpen(true)
+      if (mountedRef.current) {
+        setOpen(false)
+        setShowcaseOpen(true)
+      }
     })
   }, [])
   const bindingConfig = useMemo(

@@ -142,9 +142,19 @@ export function LibraryPdfPreview({ url, targetPage, onOutline, onPageChange, in
     setPageState({ page: normalized, draft: String(normalized), target: callbacks.current.page ? normalized : targetPage }); callbacks.current.page?.(normalized)
     viewportRef.current?.scrollTo({ top: 0, left: 0 })
   }
+  function commitPageDraft() {
+    const trimmed = pageDraft.trim()
+    const parsed = trimmed ? Number(trimmed) : NaN
+    // 清空或非数字失焦仅恢复当前页码显示，不意外跳回第 1 页并重置滚动位置。
+    if (!Number.isFinite(parsed) || Math.floor(parsed) < 1) {
+      setPageState({ page: pageNumber, draft: String(pageNumber), target: callbacks.current.page ? pageNumber : targetPage })
+      return
+    }
+    goTo(parsed)
+  }
   return (
     <div className="library-pdf-preview">
-      <div className="library-pdf-toolbar" hidden={!showControls}><NativeButton title="上一页" disabled={!document || pageNumber <= 1} onClick={() => goTo(pageNumber - 1)}><ChevronLeft size={16} /></NativeButton><label>页码<NativeTextField aria-label="PDF 页码" inputMode="numeric" value={pageDraft} onChange={(event) => setPageState({ page: pageNumber, draft: event.target.value, target: targetPage })} onBlur={() => goTo(Number(pageDraft))} onKeyDown={(event) => { if (event.key === 'Enter') goTo(Number(pageDraft)) }} /></label><span>/ {document?.numPages ?? '…'}</span><NativeButton title="下一页" disabled={!document || pageNumber >= document.numPages} onClick={() => goTo(pageNumber + 1)}><ChevronRight size={16} /></NativeButton><NativeButton title="缩小" disabled={scale <= 0.5} onClick={() => setScale((value) => Math.max(0.5, value - 0.25))}><Minus size={16} /></NativeButton><span>{Math.round(scale * 100)}%</span><NativeButton title="放大" disabled={scale >= 3} onClick={() => setScale((value) => Math.min(3, value + 0.25))}><Plus size={16} /></NativeButton><NativeButton leadingIcon={<Scan size={15} />} onClick={() => { setScale(1); setFit('width') }}>适宽</NativeButton>{initialFit === 'page' ? <NativeButton onClick={() => { setScale(1); setFit('page') }}>适页</NativeButton> : null}</div>
+      <div className="library-pdf-toolbar" hidden={!showControls}><NativeButton title="上一页" disabled={!document || pageNumber <= 1} onClick={() => goTo(pageNumber - 1)}><ChevronLeft size={16} /></NativeButton><label>页码<NativeTextField aria-label="PDF 页码" inputMode="numeric" value={pageDraft} onChange={(event) => setPageState({ page: pageNumber, draft: event.target.value, target: targetPage })} onBlur={commitPageDraft} onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) commitPageDraft() }} /></label><span>/ {document?.numPages ?? '…'}</span><NativeButton title="下一页" disabled={!document || pageNumber >= document.numPages} onClick={() => goTo(pageNumber + 1)}><ChevronRight size={16} /></NativeButton><NativeButton title="缩小" disabled={scale <= 0.5} onClick={() => setScale((value) => Math.max(0.5, value - 0.25))}><Minus size={16} /></NativeButton><span>{Math.round(scale * 100)}%</span><NativeButton title="放大" disabled={scale >= 3} onClick={() => setScale((value) => Math.min(3, value + 0.25))}><Plus size={16} /></NativeButton><NativeButton leadingIcon={<Scan size={15} />} onClick={() => { setScale(1); setFit('width') }}>适宽</NativeButton>{initialFit === 'page' ? <NativeButton onClick={() => { setScale(1); setFit('page') }}>适页</NativeButton> : null}</div>
       {loading ? <p role="status">正在读取第 {pageNumber} 页…</p> : null}
       {error ? <div className="library-file-error" role="alert">{error}<NativeButton onClick={() => setRetry((value) => value + 1)}>重试读取 PDF</NativeButton></div> : null}
       <div className="library-pdf-viewport" ref={viewportRef}><div className="library-pdf-page" ref={pageRef}><canvas ref={canvasRef} aria-label={`PDF 第 ${pageNumber} 页`} /><div className="library-pdf-text-layer" ref={textRef} /></div></div>

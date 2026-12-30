@@ -32,6 +32,110 @@ function conditionValueText(condition: SmartViewCondition) {
   return Array.isArray(condition.value) ? condition.value.join('，') : `${condition.value ?? ''}`
 }
 
+const NUMERIC_CONDITION_FIELDS = new Set<SmartViewField>([
+  'created_at',
+  'last_used_at',
+  'miss_rounds',
+  'weight',
+  'learning_score',
+  'learning_attempts',
+  'learning_last_at',
+])
+
+function isListCondition(condition: SmartViewCondition) {
+  return condition.field === 'tags' || condition.field === 'item_type'
+}
+
+function isNumericCondition(condition: SmartViewCondition) {
+  return NUMERIC_CONDITION_FIELDS.has(condition.field)
+    || (condition.field === 'relation' && condition.operator === 'related_to')
+}
+
+function SmartViewConditionValueField({
+  condition,
+  index,
+  onChange,
+}: {
+  condition: SmartViewCondition
+  index: number
+  onChange: (value: SmartViewCondition['value']) => void
+}) {
+  const syncedText = conditionValueText(condition)
+  const listMode = isListCondition(condition)
+  const numericMode = isNumericCondition(condition)
+  const conditionKey = `${index}:${condition.field}:${condition.operator}`
+  const [draft, setDraft] = useState(() => ({
+    key: conditionKey,
+    focused: false,
+    committedText: syncedText,
+    text: syncedText,
+  }))
+  const active = draft.key === conditionKey && (draft.focused || draft.committedText === syncedText)
+    ? draft
+    : { key: conditionKey, focused: false, committedText: syncedText, text: syncedText }
+
+  return (
+    <NativeTextField
+      value={active.focused ? active.text : syncedText}
+      aria-label={`条件 ${index + 1} 的值`}
+      placeholder={
+        condition.field === 'relation' && condition.operator === 'type_is'
+          ? '例如 related'
+          : condition.field === 'relation' && condition.operator === 'related_to'
+            ? '素材 ID'
+            : listMode ? '多个值用逗号分隔' : '条件值'
+      }
+      inputMode={numericMode ? 'decimal' : 'text'}
+      onFocus={() => setDraft({ key: conditionKey, focused: true, committedText: syncedText, text: syncedText })}
+      onChange={(event) => {
+        const text = event.currentTarget.value
+        if (listMode) {
+          const parsed = text.split(/[,，]/).map((item) => item.trim()).filter(Boolean)
+          setDraft({ key: conditionKey, focused: true, committedText: parsed.join('，'), text })
+          onChange(parsed)
+          return
+        }
+        if (numericMode) {
+          const trimmed = text.trim()
+          if (trimmed === '') {
+            setDraft({ key: conditionKey, focused: true, committedText: '', text })
+            onChange('')
+            return
+          }
+          const isPartial = trimmed === '-' || trimmed === '.' || trimmed === '-.' || trimmed.endsWith('.')
+          const parsed = isPartial ? NaN : Number(trimmed)
+          if (Number.isFinite(parsed)) {
+            setDraft({ key: conditionKey, focused: true, committedText: String(parsed), text })
+            onChange(parsed)
+            return
+          }
+          setDraft({ key: conditionKey, focused: true, committedText: syncedText, text })
+          return
+        }
+        setDraft({ key: conditionKey, focused: true, committedText: text, text })
+        onChange(text)
+      }}
+      onBlur={() => {
+        if (numericMode) {
+          const trimmed = active.text.trim()
+          const parsed = trimmed === '' ? '' : Number(trimmed)
+          if (parsed === '') {
+            setDraft({ key: conditionKey, focused: false, committedText: '', text: '' })
+            onChange('')
+            return
+          }
+          if (typeof parsed === 'number' && Number.isFinite(parsed)) {
+            setDraft({ key: conditionKey, focused: false, committedText: String(parsed), text: String(parsed) })
+            onChange(parsed)
+            return
+          }
+        }
+        setDraft({ key: conditionKey, focused: false, committedText: syncedText, text: syncedText })
+      }}
+    />
+  )
+}
+
 function conditionWithField(field: SmartViewField) {
   return defaultSmartViewCondition(field)
 }
@@ -233,27 +337,10 @@ export function SmartViewSourcePanel({
                   <option value="read">已读</option>
                 </NativeMenu>
               ) : condition.operator === 'never' ? <span className="smart-view-no-value">无需填写</span> : (
-                <NativeTextField
-                  value={conditionValueText(condition)}
-                  aria-label={`条件 ${index + 1} 的值`}
-                  placeholder={
-                    condition.field === 'relation' && condition.operator === 'type_is'
-                      ? '例如 related'
-                      : condition.field === 'relation' && condition.operator === 'related_to'
-                        ? '素材 ID'
-                        : ['tags', 'item_type'].includes(condition.field) ? '多个值用逗号分隔' : '条件值'
-                  }
-                  inputMode={['created_at', 'last_used_at', 'miss_rounds', 'weight', 'learning_score', 'learning_attempts', 'learning_last_at'].includes(condition.field) || (condition.field === 'relation' && condition.operator === 'related_to') ? 'decimal' : 'text'}
-                  onChange={(event) => {
-                    const text = event.target.value
-                    const value = ['tags', 'item_type'].includes(condition.field)
-                      ? text.split(/[,，]/).map((item) => item.trim()).filter(Boolean)
-                      : ['created_at', 'last_used_at', 'miss_rounds', 'weight', 'learning_score', 'learning_attempts', 'learning_last_at'].includes(condition.field)
-                        || (condition.field === 'relation' && condition.operator === 'related_to')
-                        ? text === '' ? '' : Number(text)
-                        : text
-                    updateCondition(index, { ...condition, value })
-                  }}
+                <SmartViewConditionValueField
+                  condition={condition}
+                  index={index}
+                  onChange={(value) => updateCondition(index, { ...condition, value })}
                 />
               )}
               <NativeButton

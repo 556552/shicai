@@ -121,12 +121,20 @@ export function NativePopover({
       data-placement={placement}
       ref={anchorRef}
       onMouseDownCapture={(event) => {
-        const button = event.target instanceof Element ? event.target.closest('button') : null
-        if (event.button !== 0 || !button || !event.currentTarget.contains(button)) return
-        // Safari 默认先把焦点交给外层弹窗；先落到按钮，避免 blur 关闭浮层吞掉 click。
-        // 输入框、选择框保留原生行为，普通按钮和 NativeButton 共用相同的焦点规则。
-        event.preventDefault()
-        button.focus({ preventScroll: true })
+        if (event.button !== 0 || !(event.target instanceof Element)) return
+        const button = event.target.closest('button')
+        if (button && event.currentTarget.contains(button)) {
+          // Safari 默认先把焦点交给外层弹窗；先落到按钮，避免 blur 关闭浮层吞掉 click。
+          // 输入框、选择框保留原生行为，普通按钮和 NativeButton 共用相同的焦点规则。
+          event.preventDefault()
+          button.focus({ preventScroll: true })
+          return
+        }
+        // 点击浮层内分组标题或空白说明区时不让当前触发器失焦，避免外层 onBlur 误收起浮层。
+        if (popoverRef.current?.contains(event.target)
+          && !event.target.closest('a[href], input, textarea, select, option, summary, [contenteditable="true"], [tabindex]')) {
+          event.preventDefault()
+        }
       }}
     >
       {anchor}

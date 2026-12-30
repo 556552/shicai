@@ -1316,7 +1316,7 @@ export function DocumentImportDialog({
       const next: DocumentPreviewItem[] = []
       for (const page of pdfPages) {
         const rect = scaleCropRect(cropRect, activePage, page)
-        next.push(await cropPageToPreviewItem(page, rect, `裁剪 ${next.length + 1}`))
+        next.push(await cropPageToPreviewItem(page, rect, `裁剪 ${next.length + 1}`, {}, next.length))
       }
       addPreviewItemsToCurrentGallery(next, `已把 ${next.length} 个已渲染页裁剪图加入当前多图素材`)
     } catch (error) {
@@ -1342,7 +1342,7 @@ export function DocumentImportDialog({
       const next: DocumentPreviewItem[] = []
       for (const page of targets) {
         const rect = scaleCropRect(cropRect, activePage, page)
-        next.push(await cropPageToPreviewItem(page, rect, `跨来源裁剪 ${next.length + 1}`))
+        next.push(await cropPageToPreviewItem(page, rect, `跨来源裁剪 ${next.length + 1}`, {}, next.length))
         if (next.length % 6 === 0) await yieldToBrowser()
       }
       addPreviewItemsToCurrentGallery(next, `已将 ${pdfSources.length} 个 PDF 来源的 ${next.length} 张裁剪图加入当前多图素材`)
@@ -1364,7 +1364,7 @@ export function DocumentImportDialog({
     try {
       const next: DocumentPreviewItem[] = []
       for (const page of targets) {
-        next.push(...await slicePageByHeight(page, autoSliceHeight))
+        next.push(...await slicePageByHeight(page, autoSliceHeight, next.length))
       }
       appendPreviewItems(next, `已按固定高度切出 ${next.length} 块`)
     } catch (error) {
@@ -1384,7 +1384,7 @@ export function DocumentImportDialog({
     try {
       const next: DocumentPreviewItem[] = []
       for (const page of pdfPages) {
-        next.push(...await slicePageByHeight(page, autoSliceHeight))
+        next.push(...await slicePageByHeight(page, autoSliceHeight, next.length))
       }
       appendPreviewItems(next, `已批量切出 ${next.length} 块`)
     } catch (error) {
@@ -1434,11 +1434,11 @@ export function DocumentImportDialog({
     const next: DocumentPreviewItem[] = []
     for (const [pageIndex, page] of pages.entries()) {
       setStatusText(`正在智能切片第 ${pageIndex + 1}/${pages.length} 页`)
-      const pageItems = await slicePageByWhitespace(page)
+      const pageItems = await slicePageByWhitespace(page, next.length)
       if (pageItems.length) {
         next.push(...pageItems)
       } else {
-        next.push(...await slicePageByHeight(page, autoSliceHeight))
+        next.push(...await slicePageByHeight(page, autoSliceHeight, next.length))
       }
       await yieldToBrowser()
     }
@@ -2255,6 +2255,7 @@ export function DocumentImportDialog({
     rect: CropRect,
     suffix: string,
     sourceMeta: Record<string, unknown> = {},
+    orderOffset = 0,
   ) {
     const file = await cropImageFileFromPage(
       page.file,
@@ -2264,7 +2265,7 @@ export function DocumentImportDialog({
       imageOutputFormat,
       imageQuality,
     )
-    return croppedPageFileToPreviewItem(page, rect, suffix, file, sourceMeta)
+    return croppedPageFileToPreviewItem(page, rect, suffix, file, sourceMeta, orderOffset)
   }
 
   function croppedPageFileToPreviewItem(
@@ -2273,6 +2274,7 @@ export function DocumentImportDialog({
     suffix: string,
     file: File,
     sourceMeta: Record<string, unknown> = {},
+    orderOffset = 0,
   ) {
     const previewUrl = previewUrlForFile(file)
     const itemSourceMeta = {
@@ -2288,7 +2290,7 @@ export function DocumentImportDialog({
       id: randomId(),
       order: nextOrder(),
       kind: 'image' as const,
-      title: renderImportTitle(titleTemplate, page.sourceFileName, page.pageNumber, suffix, nextOrderPreviewNumber(items.length)),
+      title: renderImportTitle(titleTemplate, page.sourceFileName, page.pageNumber, suffix, nextOrderPreviewNumber(items.length + orderOffset)),
       text: '',
       images: [file],
       selected: true,
@@ -2315,10 +2317,10 @@ export function DocumentImportDialog({
     }
   }
 
-  async function slicePageByHeight(page: PdfPageImage, heightValue: number) {
+  async function slicePageByHeight(page: PdfPageImage, heightValue: number, orderOffset = 0) {
     const sliceHeight = Math.max(MIN_CROP_SIZE, Math.round(heightValue || DEFAULT_AUTO_SLICE_HEIGHT))
     const baseRects = fixedHeightSliceRects(page, sliceHeight)
-    const batchItems = await slicePageByHeightWithWorker(page, baseRects, sliceHeight)
+    const batchItems = await slicePageByHeightWithWorker(page, baseRects, sliceHeight, orderOffset)
     if (batchItems) return batchItems
     const next: DocumentPreviewItem[] = []
     let sliceIndex = 1
@@ -2336,6 +2338,7 @@ export function DocumentImportDialog({
           sliceIndex,
           sliceHeight,
         },
+        orderOffset + next.length,
       ))
       sliceIndex += 1
       if (sliceIndex % 6 === 0) await yieldToBrowser()
@@ -2343,29 +2346,29 @@ export function DocumentImportDialog({
     return next
   }
 
-  async function slicePageByHeightWithWorker(page: PdfPageImage, baseRects: CropRect[], sliceHeight: number) {
+  async function slicePageByHeightWithWorker(page: PdfPageImage, baseRects: CropRect[], sliceHeight: number, orderOffset = 0) {
     const slices = await batchSliceImageWithWorker(page.file, baseRects, `${safeBaseName(page.sourceFileName)}-p${padNumber(page.pageNumber)}-slice`, imageOutputFormat, imageQuality, trimBlankMargins, skipBlankSlices)
     if (!slices) return null
     return slices.map((slice, index) => croppedPageFileToPreviewItem(page, slice.rect, `切片 ${index + 1}`, slice.file, {
       sliceMode: 'fixed_height',
       sliceIndex: index + 1,
       sliceHeight,
-    }))
+    }, orderOffset + index))
   }
 
-  async function slicePageByWhitespace(page: PdfPageImage) {
+  async function slicePageByWhitespace(page: PdfPageImage, orderOffset = 0) {
     const rects = await detectWhitespaceSliceRects(page)
     const fileNamePrefix = `${safeBaseName(page.sourceFileName)}-p${padNumber(page.pageNumber)}`
     const fileNames = rects.map((_, index) => `${fileNamePrefix}-${safeFileName(`智能切片 ${index + 1}`)}.webp`)
     const slices = await batchSliceImageWithWorker(page.file, rects, fileNamePrefix, imageOutputFormat, imageQuality, trimBlankMargins, skipBlankSlices, fileNames)
     if (slices) {
-      return slices.map((slice) => {
+      return slices.map((slice, index) => {
         const baseRect = rects[slice.sourceIndex] ?? slice.rect
         return croppedPageFileToPreviewItem(page, slice.rect, `智能切片 ${slice.sourceIndex + 1}`, slice.file, {
           sliceMode: 'whitespace',
           sliceIndex: slice.sourceIndex + 1,
           detectedRect: roundCropRect(baseRect),
-        })
+        }, orderOffset + index)
       })
     }
     const next: DocumentPreviewItem[] = []
@@ -2383,6 +2386,7 @@ export function DocumentImportDialog({
           sliceIndex: index + 1,
           detectedRect: roundCropRect(baseRect),
         },
+        orderOffset + next.length,
       ))
       if ((index + 1) % 6 === 0) await yieldToBrowser()
     }

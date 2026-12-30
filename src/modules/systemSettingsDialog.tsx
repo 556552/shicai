@@ -1,5 +1,5 @@
 import { Database, FileText, QrCode, Settings } from 'lucide-react'
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useId, useMemo, useState } from 'react'
 import qrcode from 'qrcode-generator'
 import DOMPurify from 'dompurify'
 import connectionNoteIcon from '../assets/dialogs/connection-note.svg'
@@ -27,7 +27,7 @@ import type { AutomationTaskConfig, AutomationTaskKind, AutomationTaskPatch } fr
 import { OpenCapabilitiesPanel } from './openCapabilitiesPanel'
 import type { OpenCapabilitySettings, OpenExportFormat, OpenImportKind } from './openCapabilitiesTypes'
 import { AnalyticsReportPanel } from './analyticsReportPanel'
-import { DialogPortal, NativeButton, NativeDialog, NativeEmptyState, NativeMenu, NativeSegmentedControl, NativeSelectField, NativeSidebarRow, NativeTextField } from '../ui/native'
+import { DialogPortal, DraftNumberField, NativeButton, NativeDialog, NativeEmptyState, NativeMenu, NativeSegmentedControl, NativeSelectField, NativeSidebarRow, NativeTextField } from '../ui/native'
 import { useDismissTransition } from '../ui/useDismissTransition'
 import { useReorderableList } from '../ui/useReorderableList'
 import { ReorderHandle } from '../ui/ReorderHandle'
@@ -332,6 +332,7 @@ export function SystemSettingsDialog({
   onRevokeAccessSessions,
   onSaveAccessMode,
 }: SystemSettingsDialogProps) {
+  const dbPasswordId = useId()
   const moduleNodes = useMemo(() => workspaceModuleOrder.map((key) => ({ key })), [workspaceModuleOrder])
   const { rootRef: moduleOrderRef, rowProps: moduleRowProps, handleProps: moduleHandleProps, clearTarget: clearModuleTarget } = useReorderableList(
     moduleNodes,
@@ -541,10 +542,9 @@ export function SystemSettingsDialog({
                   : dbConfig.driver === 'mysql' ? '适合服务器部署与多连接访问。' : '零配置、单文件，适合本机默认使用。'}</small>
               </div>
 
-              {databaseConfigLocked ? <>
+              {databaseConfigLocked ? (
                 <div className="settings-inline-status" role="status">数据库 {dbConfig.driver === 'sqlite' ? 'SQLite' : 'MySQL'} {statusOk ? '已连接' : '未就绪'} · {browserMode ? '浏览器模式' : '桌面模式'}</div>
-                <div className="system-settings-card-head"><strong>界面与访问</strong></div>
-              </> : null}
+              ) : null}
               {databaseConfigLocked ? null : (
               <NativeSelectField<'sqlite' | 'mysql'>
                 className="db-mode-field"
@@ -581,14 +581,14 @@ export function SystemSettingsDialog({
                 </label>
                 <label>
                   <span>端口</span>
-                  <NativeTextField
-                    type="number"
+                  <DraftNumberField
+                    integer
                     min={1}
                     max={65535}
+                    fallbackValue={3306}
                     value={dbConfig.port}
                     readOnly={databaseConfigLocked || dbTesting}
-                    onChange={
-                      (event) => changeDbConfig({ port: Number(event.target.value) })}
+                    onValueChange={(port) => changeDbConfig({ port })}
                   />
                 </label>
                 <label>
@@ -600,9 +600,10 @@ export function SystemSettingsDialog({
                       (event) => changeDbConfig({ user: event.target.value })}
                   />
                 </label>
-                <label>
-                  <span>密码</span>
+                <div className="native-field-group">
+                  <label htmlFor={dbPasswordId}><span>密码</span></label>
                   <NativeTextField
+                    id={dbPasswordId}
                     type="password"
                     autoComplete="new-password"
                     value={databaseConfigLocked ? '' : dbConfig.password}
@@ -611,7 +612,7 @@ export function SystemSettingsDialog({
                     onChange={
                       (event) => changeDbConfig({ password: event.target.value })}
                   />
-                </label>
+                </div>
                 <label className="wide">
                   <span>数据库</span>
                   <NativeTextField

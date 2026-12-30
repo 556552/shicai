@@ -9,7 +9,6 @@ import {
 } from '../ui/native'
 import '../styles/apple-quote-spotlight-detail.css'
 import { quoteTags } from './appSupport'
-import { useDialogA11y } from './dialogA11y'
 import type { QuoteSpotlightProps } from './QuoteSpotlight'
 import {
   QUOTE_SPOTLIGHT_MODE_OPTIONS,
@@ -178,12 +177,6 @@ function QuoteDetailContent({
 /** 详情与其样式只在用户打开语录时加载，避免增加首屏成本。 */
 export default function QuoteSpotlightDetail(props: QuoteSpotlightDetailProps) {
   const compact = useCompactQuoteDetail()
-  useDialogA11y({
-    active: compact,
-    activeKey: `quote-detail:${props.currentQuote?.id ?? 'empty'}`,
-    onEscape: props.onClose,
-    rootSelectors: ['.quote-detail-overlay'],
-  })
 
   const content = <QuoteDetailContent {...props} />
   if (!compact) return content

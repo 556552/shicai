@@ -139,6 +139,7 @@ export const MaterialListRow = memo(function MaterialListRow({
             })
           }}
           onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
             if (event.key === 'Enter') runUiAction(() => onSave(item, draftValue, draftWeight))
             if (event.key === 'Escape') onCancelEdit()
           }}

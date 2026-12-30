@@ -1,5 +1,5 @@
 import { Check, Pencil, Plus, RefreshCw, Save, Sparkles, Tag, Trash2, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { TagStat } from './appSupport'
 import type {
   AutoTagMatchMode,
@@ -12,6 +12,7 @@ import type {
   TagCenterSource,
 } from './tagCenterTypes'
 import {
+  DraftNumberField,
   NativeButton,
   NativeEmptyState,
   NativeSearchField,
@@ -151,6 +152,7 @@ export function TagCenterPanel({
   const [rulesLoading, setRulesLoading] = useState(false)
   const [ruleDraft, setRuleDraft] = useState<AutoTagRuleDraft>(DEFAULT_RULE_DRAFT)
   const [ruleTargetText, setRuleTargetText] = useState('')
+  const editorRef = useRef<HTMLFormElement>(null)
   const initialResult = useMemo(() => resultFromStats(initialTags), [initialTags])
   const resolvedResult = result ?? initialResult
   const searchTerm = searchState.initialSearchTerm === initialSearchTerm ? searchState.value : initialSearchTerm
@@ -239,6 +241,17 @@ export function TagCenterPanel({
     }
   }
 
+  useEffect(() => {
+    if (!activeTag || !actionMode || actionMode === 'delete') return
+    const frame = window.requestAnimationFrame(() => {
+      const editor = editorRef.current
+      if (!editor) return
+      editor.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+      editor.querySelector<HTMLElement>('input, button')?.focus({ preventScroll: true })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [actionMode, activeTag])
+
   function startAction(tag: TagCenterEntry, mode: TagActionMode) {
     setActiveTag(tag)
     setActionMode(mode)
@@ -294,12 +307,31 @@ export function TagCenterPanel({
   }
 
   async function submitRule() {
+    const trimmedName = ruleDraft.name.trim()
+    if (!trimmedName) {
+      setErrorMessage('规则名称不能为空')
+      return
+    }
+    const trimmedPattern = ruleDraft.matchMode === 'tagless' ? '' : ruleDraft.pattern.trim()
+    if (ruleDraft.matchMode !== 'tagless' && !trimmedPattern) {
+      setErrorMessage('匹配内容不能为空')
+      return
+    }
     const targetTags = splitTagText(ruleTargetText)
     if (!targetTags.length) {
       setErrorMessage('目标标签不能为空')
       return
     }
-    const ok = await onSaveAutoTagRule({ ...ruleDraft, targetTags })
+    const priority = Number.isFinite(ruleDraft.priority)
+      ? Math.max(0, Math.min(10000, Math.trunc(ruleDraft.priority)))
+      : 100
+    const ok = await onSaveAutoTagRule({
+      ...ruleDraft,
+      name: trimmedName,
+      pattern: trimmedPattern,
+      priority,
+      targetTags,
+    })
     if (!ok) return
     resetRuleDraft()
     await refreshRules()
@@ -374,7 +406,7 @@ export function TagCenterPanel({
       {errorMessage ? <div className="tag-center-error">{errorMessage}</div> : null}
 
       {activeTag && actionMode && actionMode !== 'delete' ? (
-        <form className="tag-center-editor" onSubmit={(event) => {
+        <form className="tag-center-editor" ref={editorRef} onSubmit={(event) => {
           event.preventDefault()
           void submitAction()
         }}>
@@ -530,13 +562,14 @@ export function TagCenterPanel({
             placeholder="目标标签"
             value={ruleTargetText}
           />
-          <NativeTextField
+          <DraftNumberField
             aria-label="优先级"
             leadingIcon={<small>优先级</small>}
+            integer
             min={0}
             max={10000}
-            onChange={(event) => setRuleDraft((current) => ({ ...current, priority: Number(event.target.value) || 100 }))}
-            type="number"
+            fallbackValue={100}
+            onValueChange={(priority) => setRuleDraft((current) => ({ ...current, priority }))}
             value={ruleDraft.priority}
           />
           <NativeCheckbox

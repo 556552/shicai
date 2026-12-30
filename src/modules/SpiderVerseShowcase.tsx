@@ -302,6 +302,7 @@ function ShowcaseArt({
 
 export function SpiderVerseShowcase({ onClose, onApplyPreferences, open, renderConfig }: SpiderVerseShowcaseProps) {
   const config = useMemo(() => resolveSpiderVerseRenderConfig(renderConfig), [renderConfig])
+  if (!open) return null
   // 镜头包或外部序列变化时重建局部播放状态，避免先提交上一套分镜再由 effect 二次纠正。
   const stateKey = `${config.pack}\u0000${config.sequence.join('\u0000')}\u0000${config.durationMs ?? ''}\u0000${config.quotes === false}`
   return <SpiderVerseShowcaseContent config={config} key={stateKey} onClose={onClose} onApplyPreferences={onApplyPreferences} open={open} />
@@ -379,8 +380,10 @@ function SpiderVerseShowcaseContent({ config, onClose, onApplyPreferences, open 
       const delta = event.clientX - start
       if (Math.abs(delta) >= 54) moveScene(delta < 0 ? 1 : -1)
     }
+    // 触摸与手写笔抬起时无 pointerleave，必须在此释放暂停锁，防止自动轮播永久定格。
+    if (event.pointerType !== 'mouse') setStageEngaged(false)
     if (event.currentTarget.hasPointerCapture?.(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
-  }, [moveScene])
+  }, [moveScene, setStageEngaged])
 
   useDialogA11y({
     active: open,
@@ -401,7 +404,7 @@ function SpiderVerseShowcaseContent({ config, onClose, onApplyPreferences, open 
   useEffect(() => {
     const activeShot = shotRailItemsRef.current?.querySelector<HTMLElement>(`[data-shot-index="${shotIndex}"]`)
     activeShot?.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'nearest', inline: 'center' })
-  }, [reducedMotion, shotIndex])
+  }, [pack, reducedMotion, shotIndex])
 
   useEffect(() => {
     if (!open) return

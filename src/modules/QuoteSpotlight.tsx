@@ -12,6 +12,8 @@ import {
   type QuoteSpotlightVisibility,
 } from './quoteSpotlightPreferences'
 
+const QUOTE_DETAIL_COMPACT_QUERY = '(max-width: 1023px)'
+
 const QuoteSpotlightDetail = lazy(() => import('./QuoteSpotlightDetail'))
 
 export type QuoteSpotlightProps = {
@@ -53,10 +55,18 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
   } = props
   const [copied, setCopied] = useState(false)
   const [detailOpen, setDetailOpen] = useState(false)
+  const [compactDetail, setCompactDetail] = useState(() => typeof window !== 'undefined' && window.matchMedia(QUOTE_DETAIL_COMPACT_QUERY).matches)
   const detailRootRef = useRef<HTMLSpanElement | null>(null)
   const copyResetTimerRef = useRef<number | null>(null)
   const selectedGroupHasItems = Boolean(groups.find((group) => group.id === selectedGroupId)?.itemCount)
   const quoteEmpty = !currentQuote && !quotesPending && !enabledQuoteCount && !selectedGroupHasItems
+
+  useEffect(() => {
+    const query = window.matchMedia(QUOTE_DETAIL_COMPACT_QUERY)
+    const sync = () => setCompactDetail(query.matches)
+    query.addEventListener('change', sync)
+    return () => query.removeEventListener('change', sync)
+  }, [])
 
   useEffect(() => () => {
     if (copyResetTimerRef.current) window.clearTimeout(copyResetTimerRef.current)
@@ -96,7 +106,7 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
   }
 
   const detail = detailOpen ? (
-    <Suspense fallback={<div className="quote-detail-loading native-loading-status" role="status">正在打开…</div>}>
+    <Suspense fallback={compactDetail ? null : <div className="quote-detail-loading native-loading-status" role="status">正在打开…</div>}>
       <QuoteSpotlightDetail
         {...props}
         copied={copied}
@@ -120,7 +130,7 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
       >
         <NativePopover
           className="quote-widget-popover-anchor"
-          open={detailOpen}
+          open={detailOpen && !compactDetail}
           placement="bottom-start"
           aria-label="语录详情"
           anchor={(
@@ -143,8 +153,9 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
             </NativeButton>
           )}
         >
-          {detail}
+          {compactDetail ? null : detail}
         </NativePopover>
+        {compactDetail ? detail : null}
       </span>
       <NativeButton
         className="native-icon-action quote-widget-refresh"

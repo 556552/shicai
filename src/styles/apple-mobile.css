@@ -161,10 +161,6 @@
     width: 100%;
   }
 
-  .quote-widget-popover-anchor .native-popover {
-    display: none;
-  }
-
   .result-source {
     max-width: 100%;
     white-space: normal;
@@ -583,7 +579,6 @@
 
   .system-settings-header {
     flex-wrap: wrap;
-    padding: var(--apple-space-2-5) var(--apple-space-3);
   }
 
   .system-settings-title {
@@ -603,12 +598,6 @@
   .system-settings-body {
     display: block;
     padding: var(--apple-space-2-5);
-    overflow: auto;
-  }
-
-  .system-settings-primary,
-  .system-settings-governance {
-    overflow: visible;
   }
 
   .system-settings-governance {
@@ -1510,10 +1499,8 @@
 
 /* 窄屏工具随文字缩放自然换行；底栏和工作区仍遵守各自的 780 / 横屏断点。 */
 @media (max-width: 1023px) {
-  .topbar-context .system-status,
-  .topbar-context > .status,
-  .topbar-context > .system-status-slot {
-    display: none;
+  .system-status-slot {
+    grid-column: 1 / -1;
   }
 
   .topbar {
@@ -1845,9 +1832,7 @@
     max-height: 45dvh;
     overflow-y: auto;
   }
-}
 
-@media (max-width: 1023px) {
   /* “更多”是轻量目的地选择器，保持底部 Sheet 语义，避免少量入口占满整屏。 */
   body .mobile-more-sheet-overlay,
   body .topbar-more-sheet-overlay {

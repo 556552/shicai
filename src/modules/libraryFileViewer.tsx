@@ -75,13 +75,17 @@ export function LibraryFileViewer({ fileId, onClose, onNotice, onChanged, onExtr
   const lastRefresh = useRef(0)
   const readSession = useRef<string | undefined>(undefined)
   const previousContent = useRef('')
+  const mainPdfOutline = useRef<LibraryFileOutlineEntry[]>([])
   const selectedResourceRef = useRef(selectedResource)
   useEffect(() => { selectedResourceRef.current = selectedResource }, [selectedResource])
   const applyDetail = useCallback((next: LibraryFileDetail) => {
     if (readSession.current && next.readSession && readSession.current !== next.readSession) notice.current?.('阅读会话已重新建立；页面资源已更新，可继续阅读。')
     readSession.current = next.readSession
     const identity = `${next.file.revision}:${libraryFileContentIdentity(next.preview.url || next.previewUrl || next.originalUrl)}`
-    if (identity !== previousContent.current) setTextError('')
+    if (identity !== previousContent.current) {
+      setTextError('')
+      mainPdfOutline.current = []
+    }
     if (identity !== previousContent.current && selectedResourceRef.current === null) setOutline(next.outline?.length ? next.outline : next.metadata?.documentOutline ?? [])
     previousContent.current = identity
     lastRefresh.current = Date.now()
@@ -260,7 +264,10 @@ export function LibraryFileViewer({ fileId, onClose, onNotice, onChanged, onExtr
     <details className="library-resource-directory" key={node.path} open><summary>{node.name}{!node.children.length && !node.resources?.length ? ' · 空目录' : ''}</summary><div>{node.resources?.map(resourceButton)}{node.children.map(renderResource)}</div></details>
   ) : <div key={node.path}>{node.resources?.map(resourceButton)}</div>
   function mainDocumentOutline() {
-    return kind === 'markdown' ? libraryReadingOutline(text, detail ?? undefined, detail?.preview.resourcePath || detail?.preview.relativePath || detail?.file.relativePath, true) : detail?.outline?.length ? detail.outline : detail?.metadata?.documentOutline ?? []
+    if (kind === 'markdown') return libraryReadingOutline(text, detail ?? undefined, detail?.preview.resourcePath || detail?.preview.relativePath || detail?.file.relativePath, true)
+    if (detail?.outline?.length) return detail.outline
+    if (detail?.metadata?.documentOutline?.length) return detail.metadata.documentOutline
+    return mainPdfOutline.current
   }
   function returnToDocument() {
     setSelectedResource(null); setSourceView(false); setOutline(mainDocumentOutline()); setPdfTargetPage(1)
@@ -316,7 +323,11 @@ export function LibraryFileViewer({ fileId, onClose, onNotice, onChanged, onExtr
                 {kind === 'markdown' && canReadText ? sourceView ? <pre className="library-file-source">{text}</pre> : <MarkdownDisplay guardComplexity source={text} resourceResolver={resolveResource} headingAnchorPrefix={anchorPrefix} headingTargetLine={headingTargetLine} sourceLineMapping={libraryMarkdownSourceLines} onResourceLink={navigateResourceLink} /> : null}
                 {kind === 'text' && canReadText ? <pre className="library-file-source">{text}</pre> : null}
                 {['markdown', 'text'].includes(kind) && !canReadText && !processing && !detail.preview.error ? <p className="library-file-preview-warning">{LIBRARY_TEXT_BUDGET_ERROR}</p> : null}
-                {kind === 'pdf' && previewUrl ? <Suspense fallback={<p className="native-loading-status" role="status">正在加载 PDF 查看器…</p>}><LibraryPdfPreview key={`${contentKey}:${readRetry}`} url={previewUrl} initialFit="page" showControls={pdfControls} targetPage={pdfTargetPage} onOutline={(entries) => setOutline(entries.length ? entries : detail.outline?.length ? detail.outline : detail.metadata?.documentOutline ?? [])} onPageChange={setPdfTargetPage} /></Suspense> : null}
+                {kind === 'pdf' && previewUrl ? <Suspense fallback={<p className="native-loading-status" role="status">正在加载 PDF 查看器…</p>}><LibraryPdfPreview key={`${contentKey}:${readRetry}`} url={previewUrl} initialFit="page" showControls={pdfControls} targetPage={pdfTargetPage} onOutline={(entries) => {
+                  const next = entries.length ? entries : detail.outline?.length ? detail.outline : detail.metadata?.documentOutline ?? []
+                  mainPdfOutline.current = next
+                  setOutline(next)
+                }} onPageChange={setPdfTargetPage} /></Suspense> : null}
                 {(kind === 'image' || kind === 'audio' || kind === 'video') && previewUrl ? <LibraryMediaPreview key={`${contentKey}:${readRetry}`} kind={kind} nativeControls={mediaControls} url={previewUrl} name={detail.file.fileName} onOpenImage={kind === 'image' ? () => setZoomImage(true) : undefined} /> : null}
                 {/* 版式快照保留同源资源读取，服务端 CSP 与 iframe 双重禁止脚本。 */}
                 {kind === 'html' && previewUrl ? <iframe key={`${contentKey}:${readRetry}`} className="library-file-html" title={`${detail.file.fileName} 隔离预览`} src={previewUrl} sandbox="allow-same-origin" referrerPolicy="no-referrer" /> : null}
@@ -362,7 +373,7 @@ function LibraryMediaPreview({ kind, url, name, onOpenImage, nativeControls = tr
   const playButton = <NativeIconButton icon={playback.paused ? <NativeAssetIcon asset={playAsset} size={28} /> : <Pause size={24} aria-hidden="true" />} label={playback.paused ? '播放' : '暂停'} onClick={togglePlayback} />
   return <figure className="library-file-media-frame library-file-player-frame">
     {kind === 'video' ? <div className="library-file-video-surface">{player}{!nativeControls ? playButton : null}</div> : <>{player}{!nativeControls ? playButton : null}</>}
-    {!nativeControls && kind === 'audio' ? <div className="library-file-button-row library-media-timeline"><NativeSlider className="library-file-button-row" label={libraryPlaybackTime(playback.time)} valueText={`${libraryPlaybackTime(playback.time)} / ${libraryPlaybackTime(playback.duration)}`} aria-label="播放进度" min={0} max={playback.duration || 0} step={0.1} value={playback.time} onChange={(event) => { const element = media.current; if (element) { element.currentTime = Math.max(0, Math.min(playback.duration, event.currentTarget.valueAsNumber || 0)); syncPlayback(element) } }} /><span>{libraryPlaybackTime(playback.duration)}</span></div> : <figcaption>{name} · {libraryPlaybackTime(playback.time)} / {libraryPlaybackTime(playback.duration)}</figcaption>}
+    {!nativeControls ? <div className="library-file-button-row library-media-timeline"><NativeSlider className="library-file-button-row" label={libraryPlaybackTime(playback.time)} valueText={`${libraryPlaybackTime(playback.time)} / ${libraryPlaybackTime(playback.duration)}`} aria-label="播放进度" min={0} max={playback.duration || 0} step={0.1} value={playback.time} onChange={(event) => { const element = media.current; if (element) { element.currentTime = Math.max(0, Math.min(playback.duration, event.currentTarget.valueAsNumber || 0)); syncPlayback(element) } }} /><span>{libraryPlaybackTime(playback.duration)}</span></div> : <figcaption>{name} · {libraryPlaybackTime(playback.time)} / {libraryPlaybackTime(playback.duration)}</figcaption>}
   </figure>
 }
 

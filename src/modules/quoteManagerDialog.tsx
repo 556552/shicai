@@ -1,7 +1,7 @@
 import { Check, Download, Pencil, Pin, Plus, Quote, RefreshCw, Save, Trash2, Upload, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react'
 import { isBackendAbortError, type BackendRequestOptions } from '../backend'
-import { BufferedSearchField, DialogPortal, NativeButton, NativeEmptyState, NativeMenu, NativeTextArea, NativeSwitch, NativeTextField, useDismissTransition } from '../ui/native'
+import { BufferedSearchField, DialogPortal, DraftNumberField, NativeButton, NativeEmptyState, NativeMenu, NativeTextArea, NativeSwitch, NativeTextField, useDismissTransition } from '../ui/native'
 import { NativeContextMenu } from '../ui/NativeContextMenu'
 import { NativeAssetIcon, NativeCloseIcon } from '../ui/NativeAssetIcon'
 import addAsset from '../assets/quotes/add.svg'
@@ -159,6 +159,7 @@ function useQuoteManagerPage(options: QuoteManagerPageOptions) {
     requestControllerRef.current?.abort()
     const controller = new AbortController()
     requestControllerRef.current = controller
+    // BufferedSearchField 已做 180ms 输入防抖，此处直接发起请求即可，避免叠加二次延迟。
     const timer = window.setTimeout(() => {
       setLoading(true)
       setPageErrorState((current) => current?.key === queryKey ? null : current)
@@ -182,7 +183,7 @@ function useQuoteManagerPage(options: QuoteManagerPageOptions) {
         .finally(() => {
           if (requestVersionRef.current === version) setLoading(false)
         })
-    }, quoteSearchTerm.trim() ? 180 : 0)
+    }, 0)
     return () => {
       window.clearTimeout(timer)
       controller.abort()
@@ -449,7 +450,8 @@ export function QuoteManagerDialog({
                           value={renameGroupValue}
                           onChange={(event) => onRenameGroupValueChange(event.target.value)}
                           onKeyDown={(event) => {
-                            if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229 && !busy && renameGroupValue.trim()) void onRenameGroup()
+                            if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+                            if (event.key === 'Enter' && !busy && renameGroupValue.trim()) void onRenameGroup()
                             if (event.key === 'Escape') {
                               event.preventDefault()
                               event.stopPropagation()
@@ -645,7 +647,17 @@ export function QuoteManagerDialog({
 
                     <div className="quote-item-content">
                       {editingQuoteId === quote.id ? (
-                        <div className="quote-edit-form">
+                        <div
+                          className="quote-edit-form"
+                          data-dialog-escape="local"
+                          onKeyDown={(event) => {
+                            if (event.key === 'Escape' && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
+                              event.preventDefault()
+                              event.stopPropagation()
+                              onCancelEditingQuote()
+                            }
+                          }}
+                        >
                           <NativeTextArea
                             className="quote-edit-value"
                             value={editingQuoteValue}
@@ -662,14 +674,14 @@ export function QuoteManagerDialog({
                             spellCheck={false}
                             autoFocus
                           />
-                          <NativeTextField
+                          <DraftNumberField
                             fieldClassName="quote-edit-weight"
                             leadingIcon={<span>权重</span>}
-                            type="number"
                             min={0}
                             step={0.1}
+                            fallbackValue={0}
                             value={editingQuoteWeight}
-                            onChange={(event) => onEditingQuoteWeightChange(Number(event.target.value))}
+                            onValueChange={onEditingQuoteWeightChange}
                             aria-label="语录权重"
                             disabled={busy}
                           />

@@ -123,6 +123,7 @@ import {
 } from './feedbackGovernance'
 import {
   DialogPortal,
+  DraftNumberField,
   NativeButton,
   NativeEmptyState,
   NativeMenu,
@@ -1024,7 +1025,7 @@ export function FeedbackCenter({
                     <label><span>怎样才算达到标准</span><NativeTextArea aria-label="怎样才算达到标准" maxLength={300} placeholder="例如：30 分钟内完成提纲，并明确写出下一步" rows={1} value={successCriterion} onChange={(event) => setSuccessCriterion(event.target.value)} /></label>
                     <label><span>具体预测</span><NativeTextArea aria-label="具体预测" maxLength={500} placeholder="写下可观察、可对照的结果" rows={1} value={prediction} onChange={(event) => setPrediction(event.target.value)} /></label>
                     {/* 数字字段保留机制草稿的 5% 粒度，并以原始值保存预测置信度。 */}
-                    <label><span>我有多确定</span><NativeTextField fieldClassName="feedback-percentage-field" style={{ width: `calc(${String(confidence).length}ch + 8px)` }} min={10} max={100} step={5} type="number" trailing="%" value={confidence} onChange={(event) => setConfidence(Math.max(10, Math.min(100, Number(event.target.value) || 10)))} /></label>
+                    <label><span>我有多确定</span><DraftNumberField autoChWidth fieldClassName="feedback-percentage-field" min={10} max={100} step={5} fallbackValue={10} trailing="%" value={confidence} onValueChange={setConfidence} /></label>
                     </div>
                     <details className="feedback-experiment-editor" open={experimentOpen} onToggle={(event) => setExperimentOpen(event.currentTarget.open)}>
                       <summary>个人 N-of-1 对照实验（可选）</summary>
@@ -1035,14 +1036,14 @@ export function FeedbackCenter({
                         <label><span>本轮条件</span><NativeMenu disabled={experimentRandomized && settings.researchModeEnabled} value={experimentCondition} onChange={(event) => setExperimentCondition(event.target.value as FeedbackTrainingExperimentCondition)}><option value="baseline">A · 原方法</option><option value="intervention">B · 新调整</option></NativeMenu></label>
                         <label><span>量化指标</span><NativeTextField maxLength={80} placeholder="例如：用时分钟" value={metricName} onChange={(event) => setMetricName(event.target.value)} /></label>
                         <label><span>更好方向</span><NativeMenu value={metricDirection} onChange={(event) => setMetricDirection(event.target.value as 'higher' | 'lower')}><option value="lower">越低越好</option><option value="higher">越高越好</option></NativeMenu></label>
-                        <label><span title={`动态建议：${recommendedExperimentTarget}`}>每组预注册样本</span><NativeTextField min={3} max={200} type="number" value={experimentTargetPerCondition} onChange={(event) => setExperimentTargetPerCondition(Math.max(3, Math.min(200, Number(event.target.value) || 3)))} /></label>
+                        <label><span title={`动态建议：${recommendedExperimentTarget}`}>每组预注册样本</span><DraftNumberField integer min={3} max={200} fallbackValue={3} value={experimentTargetPerCondition} onValueChange={setExperimentTargetPerCondition} /></label>
                         <label><span>最小有意义变化</span><NativeTextField inputMode="decimal" min={0.0001} type="number" value={minimumMeaningfulDifference} onChange={(event) => setMinimumMeaningfulDifference(event.target.value)} /></label>
                         <label><span>预计标准差</span><NativeTextField inputMode="decimal" min={0.0001} type="number" value={expectedStandardDeviation} onChange={(event) => setExpectedStandardDeviation(event.target.value)} /></label>
                         <label><span>统计把握度</span><NativeMenu value={desiredPower} onChange={(event) => setDesiredPower(Number(event.target.value))}><option value={0.8}>80%</option><option value={0.9}>90%</option><option value={0.95}>95%</option></NativeMenu></label>
-                        <label><span>预计自相关</span><NativeTextField inputMode="decimal" max={0.8} min={-0.5} step={0.05} type="number" value={autocorrelation} onChange={(event) => setAutocorrelation(Math.max(-0.5, Math.min(0.8, Number(event.target.value) || 0)))} /></label>
-                        <label><span>预计缺失率</span><NativeTextField fieldClassName="feedback-percentage-field" style={{ width: `calc(${String(Math.round(expectedMissingRate * 100)).length}ch + 8px)` }} inputMode="decimal" max={50} min={0} step={5} type="number" trailing="%" value={Math.round(expectedMissingRate * 100)} onChange={(event) => setExpectedMissingRate(Math.max(0, Math.min(0.5, (Number(event.target.value) || 0) / 100)))} /></label>
-                        <label><span>观察窗口（小时）</span><NativeTextField max={8760} min={1} type="number" value={observationWindowHours} onChange={(event) => setObservationWindowHours(Math.max(1, Math.min(8760, Number(event.target.value) || 24)))} /></label>
-                        <label><span>洗脱间隔（小时）</span><NativeTextField min={0} max={720} type="number" value={washoutHours} onChange={(event) => setWashoutHours(Math.max(0, Math.min(720, Number(event.target.value) || 0)))} /></label>
+                        <label><span>预计自相关</span><DraftNumberField inputMode="decimal" max={0.8} min={-0.5} step={0.05} fallbackValue={0} value={autocorrelation} onValueChange={setAutocorrelation} /></label>
+                        <label><span>预计缺失率</span><DraftNumberField autoChWidth fieldClassName="feedback-percentage-field" inputMode="decimal" max={50} min={0} step={5} fallbackValue={0} trailing="%" value={Math.round(expectedMissingRate * 100)} onValueChange={(percent) => setExpectedMissingRate(percent / 100)} /></label>
+                        <label><span>观察窗口（小时）</span><DraftNumberField integer max={8760} min={1} fallbackValue={24} value={observationWindowHours} onValueChange={setObservationWindowHours} /></label>
+                        <label><span>洗脱间隔（小时）</span><DraftNumberField integer min={0} max={720} fallbackValue={0} value={washoutHours} onValueChange={setWashoutHours} /></label>
                         <label className="feedback-training-field-grow"><span>中止条件</span><NativeTextField maxLength={300} value={stopCondition} onChange={(event) => setStopCondition(event.target.value)} /></label>
                       </div>
                       <NativeCheckbox rootClassName="native-toggle feedback-experiment-randomization" checked={experimentRandomized} disabled={!settings.researchModeEnabled} onChange={(event) => setExperimentRandomized(event.target.checked)} label="由系统等概率随机分配条件" />
@@ -1068,7 +1069,7 @@ export function FeedbackCenter({
                     <span><strong>实际发生了什么？</strong><small>记录可观察事实，不评价自己的人格。</small></span>
                     <NativeSegmentedControl className="feedback-evidence-outcomes" label="是否达到预先标准" value={criterionResult} onChange={(value) => { setCriterionResult(value); setOutcome(value === 'met' ? 'achieved' : value === 'not-met' ? 'missed' : 'partial') }} options={[{ label: '达到', value: 'met' }, { label: '未达到', value: 'not-met' }, { label: '无法判定', value: 'unresolved' }]} />
                     <div className="feedback-training-field-row">
-                    <label><span>完成程度（独立记录）</span><NativeTextField fieldClassName="feedback-percentage-field" style={{ width: `calc(${String(completionDegree).length}ch + 8px)` }} min={0} max={100} step={5} type="number" trailing="%" value={completionDegree} onChange={(event) => setCompletionDegree(Math.max(0, Math.min(100, Number(event.target.value) || 0)))} /></label>
+                    <label><span>完成程度（独立记录）</span><DraftNumberField autoChWidth fieldClassName="feedback-percentage-field" min={0} max={100} step={5} fallbackValue={0} trailing="%" value={completionDegree} onValueChange={setCompletionDegree} /></label>
                     <label><span>证据来源</span><NativeMenu value={evidenceSource} onChange={(event) => { const value = event.target.value as FeedbackTrainingEvidenceSource; setEvidenceSource(value); if (value !== 'artifact') { evidenceHashGate.invalidate(); setEvidenceHashing(false); setEvidenceReference(undefined) } }}><option value="observation">可观察事实</option><option value="measurement">量化测量</option><option value="artifact">交付物或文件</option><option value="external">外部确认</option><option value="self-report">主观自述</option></NativeMenu></label>
                     </div>
                     {evidenceSource === 'artifact' ? <label><span>选择本机证据文件</span><NativeTextField aria-label="选择本机证据文件" type="file" disabled={evidenceHashing} onChange={(event) => void captureArtifactEvidence(event.target.files?.[0])} /><small>{evidenceHashing ? '正在本机计算摘要…' : evidenceReference ? evidenceReference.label : '只保存 SHA-256 摘要、文件类别和大小，不上传文件，不保存文件名。'}</small></label> : null}

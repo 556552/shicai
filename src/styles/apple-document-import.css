@@ -1549,10 +1549,8 @@
   .document-import-inspector .document-inspector-section:nth-of-type(4) {
     grid-column: 1 / -1;
   }
-}
 
-/* 懒加载样式位于移动端基础样式之后，需在此重申窄屏页脚布局，避免操作区挤掉工作台。 */
-@media (max-width: 780px), (max-width: 1023px) and (max-height: 520px) {
+  /* 懒加载样式位于移动端基础样式之后，需在此重申窄屏页脚布局，避免操作区挤掉工作台。 */
   .document-import-dialog:not(.pdf-fullscreen-dialog) .document-import-content {
     display: block;
   }
@@ -1644,6 +1642,10 @@
   .pdf-fullscreen-dialog .document-pdf-workbench > .pdf-slice-actions {
     max-width: calc(100% - 16px);
     max-height: none;
+  }
+
+  .pdf-fullscreen-dialog .pdf-crop-selection-panel {
+    bottom: var(--apple-space-16);
   }
 
   .document-import-footer {

@@ -26,17 +26,17 @@ body:has(.library-file-viewer-overlay) .library-files-dialog { opacity: 0; }
 .library-file-summary { margin: 0; }
 .library-file-list { display: grid; }
 .library-file-row { position: relative; min-width: 0; }
-.library-file-row-actions { position: absolute; top: var(--apple-space-2-5); right: var(--apple-space-2-5); opacity: 0; }
-.library-file-row:hover .library-file-row-actions, .library-file-row:focus-within .library-file-row-actions { opacity: 1; }
-.library-file-open, .library-resource-link { display: grid; gap: var(--apple-space-1); width: 100%; padding: var(--apple-space-2-5); border: 0; border-bottom: var(--apple-space-px) solid var(--apple-divider); border-radius: var(--apple-radius-control); color: inherit; background: transparent; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.library-file-row-actions { position: absolute; top: var(--apple-space-2-5); right: var(--apple-space-2-5); }
+.library-file-open, .library-resource-link { display: grid; gap: var(--apple-space-1); width: 100%; padding: var(--apple-space-2-5); border: 0; border-bottom: 0.5px solid var(--apple-divider); border-radius: var(--apple-radius-control); color: inherit; background: transparent; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+@media (hover: hover) and (pointer: fine) { .library-file-row-actions { opacity: 0; } .library-file-row:is(:hover, :focus-within) .library-file-row-actions { opacity: 1; } }
 .library-file-row:has(.library-file-row-actions) .library-file-open { padding-inline-end: calc(var(--apple-icon-control-height) + var(--apple-space-4)); }
 .library-file-open strong, .library-resource-link strong, .library-file-sidebar .category-outline-label { font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
 .library-file-open small, .library-resource-link small, .library-file-header-caption, .library-file-media-frame figcaption, .library-resource-heading p, .library-file-processing, .library-file-preview-warning { color: var(--apple-text-secondary); font: var(--apple-type-caption)/var(--apple-leading-caption) var(--apple-font); }
-.library-file-open:hover, .library-resource-link:hover { background: var(--apple-control); }
+@media (hover: hover) { .library-file-open:hover, .library-resource-link:hover { background: var(--apple-control); } .library-resource-link:hover { color: var(--apple-link); } }
 .library-file-bundle :is(.native-menu-field, .native-menu) { width: 100%; }
 .library-file-bundle .native-menu { border-radius: var(--apple-radius-field); font-weight: var(--apple-weight-regular); }
 .library-file-move .native-select-field { flex: 1; min-width: 0; }
-.library-file-upload-row { display: grid; grid-template-columns: 50% 20% minmax(0, 1fr) auto auto; align-items: center; padding: var(--apple-space-3); border-bottom: var(--apple-space-px) solid var(--apple-divider); font: var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
+.library-file-upload-row { display: grid; grid-template-columns: 50% 20% minmax(0, 1fr) auto auto; align-items: center; padding: var(--apple-space-3); border-bottom: 0.5px solid var(--apple-divider); font: var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
 .library-file-upload-row > span, .library-file-upload-row small { overflow-wrap: anywhere; }
 .library-file-upload-row small { font: inherit; }
 .library-file-upload-head { padding-block: var(--apple-space-2); color: var(--apple-text-secondary); background: var(--apple-bg-elevated); font: var(--apple-type-caption)/var(--apple-leading-caption) var(--apple-font); }
@@ -45,7 +45,7 @@ body:has(.library-file-viewer-overlay) .library-files-dialog { opacity: 0; }
 .library-file-viewer-overlay { position: fixed; inset: 0; z-index: var(--apple-z-library-viewer); display: flex; align-items: center; justify-content: center; padding: var(--apple-space-3); background: var(--apple-dialog-backdrop); }
 /* 独立查看器由外壳统一消费四边安全区，头部与正文不重复留白。 */
 .library-file-viewer { padding: var(--apple-safe-area-top) var(--apple-safe-area-right) var(--apple-safe-area-bottom) var(--apple-safe-area-left); display: grid; grid-template-rows: auto auto minmax(0, 1fr); width: min(1320px, calc(100vw - 24px)); height: min(900px, calc(100dvh - 24px)); background: var(--apple-surface-solid); color: var(--apple-text); border-radius: var(--apple-radius-dialog); box-shadow: var(--apple-shadow-dialog); overflow: hidden; }
-.library-file-viewer-header { display: flex; justify-content: space-between; align-items: center; gap: var(--apple-space-3); padding: var(--apple-space-4); border-bottom: var(--apple-space-px) solid var(--apple-separator); }
+.library-file-viewer-header { display: flex; justify-content: space-between; align-items: center; gap: var(--apple-space-3); padding: var(--apple-space-4); border-bottom: 0.5px solid var(--apple-separator); }
 .library-file-viewer-header > div:first-child { display: grid; gap: var(--apple-space-1); min-width: 0; }
 .library-file-viewer-header strong { font: var(--apple-weight-medium) var(--apple-type-title-2)/var(--apple-leading-section) var(--apple-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .library-file-viewer-actions { padding: var(--apple-space-4) var(--apple-space-4) var(--apple-space-3); }
@@ -55,7 +55,7 @@ body:has(.library-file-viewer-overlay) .library-files-dialog { opacity: 0; }
 .library-file-sidebar-title { display: flex; align-items: center; justify-content: space-between; gap: var(--apple-space-2); padding-bottom: var(--apple-space-3); }
 .library-file-sidebar :is(.category-outline, .category-outline-tree) { gap: 0; }
 /* 保留分支箭头和层级缩进，鼠标、触屏与键盘共用目录折叠；触控尺寸沿用公共令牌。 */
-.library-file-sidebar .category-outline-row { grid-template-columns: var(--category-disclosure-size, 20px) minmax(0, 1fr); padding: var(--apple-space-2-5); padding-left: calc(var(--apple-space-2-5) + var(--category-outline-indent)); border: 0; border-bottom: var(--apple-space-px) solid var(--apple-divider); }
+.library-file-sidebar .category-outline-row { grid-template-columns: var(--category-disclosure-size, 20px) minmax(0, 1fr); padding: var(--apple-space-2-5); padding-left: calc(var(--apple-space-2-5) + var(--category-outline-indent)); border: 0; border-bottom: 0.5px solid var(--apple-divider); }
 /* 文件目录在窄屏也展示完整层级，分类组件的移动端逐级导航不适合长文目录。 */
 .library-file-sidebar .category-outline-tree { display: grid; }
 .library-file-sidebar .category-outline-mobile { display: none; }
@@ -64,7 +64,6 @@ body:has(.library-file-viewer-overlay) .library-files-dialog { opacity: 0; }
 .library-resource-directory { margin: var(--apple-space-2) 0; }
 .library-resource-directory summary { padding: var(--apple-space-1) var(--apple-space-0-5); cursor: pointer; overflow-wrap: anywhere; font-size: var(--apple-type-caption); }
 .library-resource-directory > div { margin-left: var(--apple-space-3); }
-.library-resource-link:hover { color: var(--apple-link); }
 .library-file-content { min-width: 0; overflow: auto; scroll-padding-top: var(--apple-space-4); }
 .library-file-content .display-markdown > * + * { margin-top: var(--apple-space-3); }
 .library-file-content .display-markdown > :is(h1,h2,h3,h4,h5,h6) + * { margin-top: var(--apple-space-1); }
@@ -78,7 +77,7 @@ body:has(.library-file-viewer-overlay) .library-files-dialog { opacity: 0; }
 .library-file-image { display: flex; justify-content: center; }
 .library-image-open { padding: 0; background: transparent; cursor: zoom-in; }
 .library-image-open img { max-width: 100%; max-height: 75dvh; object-fit: contain; }
-.library-file-media { display: block; width: 100%; max-height: 430px; }
+.library-file-media { display: block; width: 100%; max-height: 396px; }
 .library-file-media-frame { height: 420px; overflow: hidden; gap: var(--apple-space-3); margin: 0; }
 .library-file-media-frame, .library-pdf-viewport { padding: var(--apple-space-3); border-radius: var(--apple-radius-control); background: var(--apple-bg-elevated); }
 .library-file-media-frame figcaption { text-align: center; }
@@ -145,4 +144,3 @@ body:has(.library-file-viewer-overlay) .library-files-dialog { opacity: 0; }
 .library-files-panel [data-file-action="choose-directory"], .library-files-panel [data-file-action="save-bundle"] { min-width: 122px; }
 .library-files-panel [data-file-action="trash"] { min-width: 66px; }
 .library-file-row > .library-file-button-row { margin-top: var(--apple-space-3); }
-@media (hover: none) { .library-file-row-actions { opacity: 1; } }

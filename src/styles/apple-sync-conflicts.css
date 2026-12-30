@@ -41,7 +41,7 @@
 .sync-conflict-field>span strong{font-size:var(--apple-type-body);font-weight:var(--apple-weight-regular);line-height:var(--apple-leading-form)}
 /* 选中前后使用同一文字布局，避免原生按钮基础类切换造成横向跳动。 */
 .sync-conflict-field>button{display:block;min-height:max(46px,var(--apple-control-height));padding:var(--apple-space-3);overflow:hidden;border:0;border-radius:0;font-size:var(--apple-type-body);font-weight:var(--apple-weight-regular);line-height:var(--apple-leading-form);color:var(--apple-text);background:var(--apple-surface);text-align:left;text-overflow:ellipsis;cursor:pointer}
-.sync-conflict-field>button:hover{background:var(--apple-fill-tertiary)}
+@media(hover:hover){.sync-conflict-field>button:hover{background:var(--apple-fill-tertiary)}}
 /* 版本选择沿用高亮边框，不挤占正文，也不改变表格尺寸。 */
 .sync-conflict-field>button.selected{background:var(--apple-selection-soft);box-shadow:inset 0 0 0 1px var(--apple-selected)}
 .sync-conflict-dialog .native-action-button{border-color:transparent;box-shadow:none;font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption)}
@@ -75,7 +75,7 @@
 .sync-conflict-empty p{max-width:none;font-size:var(--apple-type-body);line-height:var(--apple-leading-form)}
 .sync-conflict-error{color:var(--apple-destructive);border-color:transparent;background:var(--apple-surface-secondary)}
 .sync-conflict-preserved p{margin:var(--apple-space-1) 0 0;color:var(--apple-text-secondary);font-size:var(--apple-type-body);line-height:var(--apple-leading-form)}
-@media(max-width:760px){.sync-conflict-dialog{height:calc(100dvh - 16px)}.sync-conflict-layout{grid-template-columns:1fr;grid-template-rows:minmax(120px,34%) minmax(0,1fr)}.sync-conflict-list{border-bottom:0.5px solid var(--apple-separator)}.sync-conflict-columns,.sync-conflict-field{grid-template-columns:minmax(86px,.7fr) repeat(3,minmax(110px,1fr))}.sync-conflict-comparison{overflow:auto}.sync-conflict-columns,.sync-conflict-field{min-width:600px}.sync-resolution-summary{grid-template-columns:1fr}.sync-conflict-toolbar>span{width:100%;margin-left:0}}
+@media (max-width: 780px), (max-width: 1023px) and (max-height: 520px){.sync-conflict-dialog{height:calc(100dvh - 16px)}.sync-conflict-layout{grid-template-columns:1fr;grid-template-rows:minmax(120px,34%) minmax(0,1fr)}.sync-conflict-list{border-bottom:0.5px solid var(--apple-separator)}.sync-conflict-columns,.sync-conflict-field{grid-template-columns:minmax(86px,.7fr) repeat(3,minmax(110px,1fr))}.sync-conflict-comparison{overflow:auto}.sync-conflict-columns,.sync-conflict-field{min-width:600px}.sync-resolution-summary{grid-template-columns:1fr}.sync-conflict-toolbar>span{width:100%;margin-left:0}}
 .sync-conflict-footer .native-button-spinner{display:none}
 .sync-conflict-footer .native-button{min-width:80px}
 .sync-conflict-offline{margin:var(--apple-space-4) var(--apple-space-4) 0}
