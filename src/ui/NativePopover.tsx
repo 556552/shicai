@@ -85,7 +85,9 @@ export function NativePopover({
       const above = Math.max(0, rect.top - topEdge - offset)
       const prefersTop = placement.startsWith('top')
       const placeTop = prefersTop ? above >= height || above >= below : below < height && above > below
-      const maxHeight = Math.max(1, Math.min(bottomEdge - topEdge, placeTop ? above : below))
+      const viewportHeight = Math.max(1, bottomEdge - topEdge)
+      const sideSpace = placeTop ? above : below
+      const maxHeight = sideSpace < Math.min(height, 48) ? viewportHeight : Math.min(viewportHeight, sideSpace)
       const maxWidth = viewport && viewport.scale > 1 ? Math.max(1, rightEdge - leftEdge) : undefined
       const minWidth = rightEdge - leftEdge < 220 ? Math.max(1, rightEdge - leftEdge) : undefined
       const left = Math.max(leftEdge, Math.min((placement.endsWith('end') ? alignment.right - width : alignment.left) + alignmentOffset, rightEdge - width))
