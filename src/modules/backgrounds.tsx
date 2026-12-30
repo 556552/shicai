@@ -786,12 +786,14 @@ export function BackgroundLibraryPanel({
       aria-modal="true"
       aria-label={`图片背景库 · ${stateLabel}`}
       aria-describedby="background-library-description"
+      aria-busy={uploading || undefined}
+      data-dialog-busy={uploading ? 'true' : undefined}
       onDrop={handleDrop}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onMouseDown={
         (event) => {
-        if (event.target === event.currentTarget) onClose()
+        if (!uploading && event.target === event.currentTarget) onClose()
       }}
     >
       <section className="background-library-panel">
@@ -805,7 +807,7 @@ export function BackgroundLibraryPanel({
                 : '用于全屏结果页背景随机取色，不影响素材库图片。'}
             </p>
           </div>
-          <NativeButton className="native-icon-action" type="button" title="关闭" aria-label="关闭背景库" onClick={onClose}>
+          <NativeButton className="native-icon-action" type="button" title="关闭" aria-label="关闭背景库" disabled={uploading} onClick={onClose}>
             <NativeAssetIcon asset={backgroundCloseGlyph} size={18} className="background-dialog-close-glyph" />
           </NativeButton>
         </header>

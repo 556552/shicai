@@ -704,8 +704,8 @@ function ReadingItemPanel({ item, groups, linkify = true, reader, onOpenRelatedM
           ) : null}
           {editingAnnotation ? (
             <div className="button-row">
-              <NativeButton className="native-action-button primary" type="button" onClick={updateAnnotation}>保存修改</NativeButton>
-              <NativeButton className="native-action-button" type="button" onClick={() => {
+              <NativeButton className="native-action-button primary" type="button" disabled={working || (editingAnnotation.annotationType === 'note' && !noteDraft.trim())} onClick={updateAnnotation}>保存修改</NativeButton>
+              <NativeButton className="native-action-button" type="button" disabled={working} onClick={() => {
                 setEditingAnnotation(null)
                 setNoteDraft('')
               }}>取消</NativeButton>

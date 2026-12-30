@@ -87,6 +87,11 @@ export function CommandPaletteDialog({ commands, onClose, onSearch }: CommandPal
     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
     if (event.key === 'Escape') {
       event.preventDefault()
+      if (query) {
+        setQuery('')
+        setActiveIndex(0)
+        return
+      }
       onClose()
       return
     }

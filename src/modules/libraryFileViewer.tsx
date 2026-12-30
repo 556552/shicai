@@ -102,7 +102,7 @@ export function LibraryFileViewer({ fileId, onClose, onNotice, onChanged, onExtr
     finally { if (!controller.signal.aborted) setLoading(false) }
   }, [fileId, applyDetail])
 
-  useDialogA11y({ active: true, activeKey: `library-file-${fileId}`, onEscape: () => { if (menuOpen) { setMenuOpen(false); root.current?.querySelector<HTMLButtonElement>('[aria-label="更多文件操作"]')?.focus() } else onClose() }, constrainToRef: root })
+  useDialogA11y({ active: true, activeKey: `library-file-${fileId}`, onEscape: () => { if (busy) return; if (menuOpen) { setMenuOpen(false); root.current?.querySelector<HTMLButtonElement>('[aria-label="更多文件操作"]')?.focus() } else onClose() }, constrainToRef: root })
   useEffect(() => {
     let cancelled = false
     void Promise.resolve().then(() => { if (!cancelled) void reload() })
@@ -277,7 +277,7 @@ export function LibraryFileViewer({ fileId, onClose, onNotice, onChanged, onExtr
 
   return (
     <DialogPortal>
-      <section className="library-file-viewer-overlay" data-dialog-root role="dialog" aria-modal="true" aria-label={`查看文件：${detail?.file.fileName ?? '读取中'}`} ref={root} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
+      <section className="library-file-viewer-overlay" data-dialog-root role="dialog" aria-modal="true" aria-label={`查看文件：${detail?.file.fileName ?? '读取中'}`} aria-busy={busy || undefined} data-dialog-busy={busy ? 'true' : undefined} ref={root} onMouseDown={(event) => { if (!busy && event.target === event.currentTarget) onClose() }}>
         <div className="library-file-viewer">
           <header className="library-file-viewer-header"><div><span className="library-file-header-caption">文件素材</span><strong title={fileDescription}>{detail?.file.fileName ?? '正在读取文件…'}</strong>{fileDescription ? <small className="visually-hidden">{fileDescription}</small> : null}</div><div className="library-file-button-row">
             <NativePopover open={menuOpen} placement="bottom-end" role="menu" aria-label="更多文件操作" anchor={<NativeIconButton icon={<NativeAssetIcon asset={moreAsset} size={18} />} label="更多文件操作" aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)} />}>

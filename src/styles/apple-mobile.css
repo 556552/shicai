@@ -51,7 +51,7 @@
     width: 100vw;
     height: 100dvh;
     padding-top: env(safe-area-inset-top, 0px);
-    padding-bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(var(--mobile-nav-height) + max(var(--apple-space-2), var(--apple-safe-area-bottom)));
     min-height: 0;
     display: flex;
     flex-direction: column;
@@ -245,24 +245,20 @@
   .ambient-workbench :is(.native-action-button, .native-icon-action, .native-segmented-option, .material-library-card-main),
   .ambient-workbench .native-select-field > label,
   .notice .native-icon-action,
-  .upload-progress .native-action-button {
+  .upload-progress .native-action-button,
+  .ambient-workbench .native-text-field,
+  .ambient-workbench .native-menu,
+  .ambient-workbench input.native-input:not([type='checkbox']):not([type='radio']):not([type='file']),
+  :is(.native-action-button, .native-button, .native-segmented-option),
+  :is(.system-settings-overlay, .document-import-overlay, .material-library-dialog-overlay)
+  :is(.native-icon-action.compact, .native-action-button.compact),
+  .native-toggle {
     min-height: var(--apple-touch-height);
   }
 
   /* 横向触控下限不随字号翻倍，标签可换行；纵向仍沿用放大后的触控高度。 */
   .ambient-workbench .native-segmented-option {
     min-width: 44px;
-  }
-
-  .ambient-workbench .native-text-field,
-  .ambient-workbench .native-menu,
-  .ambient-workbench input.native-input:not([type='checkbox']):not([type='radio']):not([type='file']) {
-    min-height: var(--apple-touch-height);
-  }
-
-  /* Portal 弹层不继承工作台选择器，因此移动端统一使用可触控尺寸。 */
-  :is(.native-action-button, .native-button, .native-segmented-option) {
-    min-height: var(--apple-touch-height);
   }
 
   .ambient-workbench .native-icon-action,
@@ -277,11 +273,6 @@
   /* 已满足触控尺寸，透明命中区不再撑宽边缘列表。 */
   .native-icon-action::before { inset: 0; }
 
-  :is(.system-settings-overlay, .document-import-overlay, .material-library-dialog-overlay)
-  :is(.native-icon-action.compact, .native-action-button.compact) {
-    min-height: var(--apple-touch-height);
-  }
-
   /* 第二条选择器是补权重用的：typography.css 按类给字段设了 body 档（0,1,0），纯元素选择器
      （0,0,1）压不住它，于是这条 16px 下限一直没生效、iOS 聚焦输入框仍会放大整页。而本文件由组件
      按需引入、在产物里的先后顺序不稳定，不能靠层叠顺序取胜，所以叠一层元素条件提到 0,1,1。 */
@@ -289,10 +280,6 @@
   :is(.native-input, .native-text-field, .native-text-area, .native-menu):is(input, select, textarea) {
     min-height: var(--apple-touch-height);
     font-size: var(--apple-type-form-mobile);
-  }
-
-  .native-toggle {
-    min-height: var(--apple-touch-height);
   }
 
   :is(input, select, textarea, button) {
@@ -664,17 +651,24 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .scene-template-catalog {
+  .scene-template-catalog,
+  .tag-center-rule-form,
+  .backup-point-row,
+  .backup-diff-preview > div,
+  .automation-task-row,
+  .automation-task-controls,
+  .open-capabilities-grid,
+  .open-capability-form-grid,
+  .db-profile-save,
+  .db-profile-row,
+  .experience-settings-grid,
+  .mobile-qr-block {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .tag-center-row-actions,
   .template-center-row-actions {
     justify-content: flex-start;
-  }
-
-  .tag-center-rule-form {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .tag-center-rule-row .tag-center-row-actions,
@@ -706,25 +700,10 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .backup-point-row,
-  .backup-diff-preview > div {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .backup-point-actions {
     grid-column: 1;
     grid-row: auto;
     justify-content: flex-start;
-  }
-
-  .automation-task-row,
-  .automation-task-controls {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .open-capabilities-grid,
-  .open-capability-form-grid {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .open-capability-title,
@@ -737,13 +716,6 @@
   .open-capability-token .native-action-button,
   .open-capability-actions .native-action-button {
     flex: 1 1 150px;
-  }
-
-  .db-profile-save,
-  .db-profile-row,
-  .experience-settings-grid,
-  .mobile-qr-block {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .mobile-access-qr,
@@ -796,7 +768,12 @@
     grid-row: auto;
   }
 
-  .object-version-diff > div > span {
+  .object-version-diff > div > span,
+  .module-inspector :is(.form-grid, .rule-panel, .display-config-grid),
+  .display-feedback-list > span,
+  .random-table-row,
+  .ambient-workbench .memory-rule-panel,
+  .ambient-workbench .memory-progress-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -804,7 +781,10 @@
     display: none;
   }
 
-  .material-library-page .module-page-header {
+  .material-library-page .module-page-header,
+  .random-diagnostic-head,
+  .display-feedback-head,
+  .fairness-section-head {
     align-items: stretch;
     flex-direction: column;
   }
@@ -881,34 +861,18 @@
     overflow-x: hidden;
   }
 
-  .module-inspector :is(.form-grid, .rule-panel, .display-config-grid) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .random-diagnostic-head,
-  .display-feedback-head,
-  .fairness-section-head {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
   .display-feedback-summary,
   .fairness-summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .display-feedback-list > span {
-    grid-template-columns: minmax(0, 1fr);
+  .display-feedback-list > span,
+  .random-table-row {
     align-items: start;
   }
 
   .random-table-head {
     display: none;
-  }
-
-  .random-table-row {
-    grid-template-columns: minmax(0, 1fr);
-    align-items: start;
   }
 
   .random-table-row span {
@@ -934,11 +898,6 @@
 
   .ambient-workbench :is(.workspace-module-page, .module-inspector-page, .background-workspace-grid, .history-list, .import-task-list, .memory-review-list) {
     padding-bottom: var(--apple-space-2-5);
-  }
-
-  .ambient-workbench .memory-rule-panel,
-  .ambient-workbench .memory-progress-grid {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .memory-rate-row {
@@ -983,6 +942,10 @@
     padding: 0;
     margin: 0;
     align-items: stretch;
+  }
+
+  body .result-fullscreen {
+    padding: var(--apple-safe-area-top) var(--apple-safe-area-right) 0 var(--apple-safe-area-left);
   }
 
   .material-library-dialog,

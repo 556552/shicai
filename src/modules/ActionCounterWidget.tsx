@@ -325,7 +325,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
   }), [applyState, load, scopeKey, scopeType])
 
   useEffect(() => {
-    if (!open || mobile || confirmReset) return
+    if (!open || mobile || confirmReset || showcaseOpen) return
     const handlePointer = (event: PointerEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
     }
@@ -342,7 +342,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
       document.removeEventListener('pointerdown', handlePointer)
       document.removeEventListener('keydown', handleKey, true)
     }
-  }, [confirmReset, mobile, open])
+  }, [confirmReset, mobile, open, showcaseOpen])
 
   const flush = useCallback(async (keepalive = false) => {
     const current = stateRef.current

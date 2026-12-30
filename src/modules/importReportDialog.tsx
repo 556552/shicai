@@ -150,7 +150,7 @@ export function ImportReportDialog({
               title={[item.textPreview, item.targetGroupId ? `库 ${item.targetGroupId}` : '', item.materialItemId ? `素材 ${item.materialItemId}` : '', item.sourceMeta?.sourceLabel].filter(Boolean).join(' · ')}>
 
               <div>
-                <strong>{item.title || item.clientItemId}</strong>
+                <strong>{item.title || '未命名条目'}</strong>
                 <small>
                   {importItemStatusLabel(item.status)} · {item.itemType === 'text' ? '文本' : item.itemType === 'image' ? '图片' : item.itemType}
                   {importItemPageNumber(item.sourceMeta) ? ` · 第 ${importItemPageNumber(item.sourceMeta)} 页` : ''}
@@ -160,7 +160,7 @@ export function ImportReportDialog({
                 {item.errorMessage ? <small role="alert">{item.errorMessage}</small> : null}
               </div>
               <div className="button-row import-report-item-actions">
-              <NativeButton className="native-action-button" onClick={() => setDetailItem(item)} aria-label={`查看导入明细：${item.title || item.clientItemId}`}>详情</NativeButton>
+              <NativeButton className="native-action-button" onClick={() => setDetailItem(item)} aria-label={`查看导入明细：${item.title || '未命名条目'}`}>详情</NativeButton>
               {item.status === 'failed' && retryAvailable ? (
                 <NativeButton className="native-action-button primary" onClick={
                   () => onRetryItem(session, item)} disabled={busy}>
@@ -197,7 +197,7 @@ export function ImportReportDialog({
     </NativeDialog>
     {detailItem ? <NativeDialog className="import-report-detail-dialog" overlayClassName="import-report-overlay" label="导入明细" title="导入明细" onClose={() => setDetailItem(null)} footer={<NativeButton onClick={() => setDetailItem(null)}>完成</NativeButton>}>
       <dl className="confirmation-details">
-        <div><dt>标题</dt><dd>{detailItem.title || detailItem.clientItemId}</dd></div>
+        <div><dt>标题</dt><dd>{detailItem.title || '未命名条目'}</dd></div>
         <div><dt>状态</dt><dd>{importItemStatusLabel(detailItem.status)}</dd></div>
         {typeof detailItem.sourceMeta?.sourceLabel === 'string' && detailItem.sourceMeta.sourceLabel ? <div><dt>来源</dt><dd>{detailItem.sourceMeta.sourceLabel}</dd></div> : null}
         {detailItem.textPreview ? <div><dt>内容预览</dt><dd>{detailItem.textPreview}</dd></div> : null}

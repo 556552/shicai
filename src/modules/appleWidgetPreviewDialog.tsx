@@ -11,9 +11,9 @@ export type AppleWidgetPreviewDialogProps = {
 }
 
 const SIZE_OPTIONS: Array<{ label: string; value: WidgetSize }> = [
-  { label: 'Small (160×160)', value: 'small' },
-  { label: 'Medium (340×160)', value: 'medium' },
-  { label: 'Large (340×340)', value: 'large' },
+  { label: '小尺寸 (160×160)', value: 'small' },
+  { label: '中尺寸 (340×160)', value: 'medium' },
+  { label: '大尺寸 (340×340)', value: 'large' },
 ]
 
 export function AppleWidgetPreviewDialog({ open, onClose }: AppleWidgetPreviewDialogProps) {

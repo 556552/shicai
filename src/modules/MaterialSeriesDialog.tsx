@@ -198,9 +198,9 @@ export function MaterialSeriesDialog({ targetGroupId, targetGroupName, autoDedup
             <div className="form-grid experience-settings-grid">
               <NativeSelectField label="序列类型" value={options.type} options={TYPE_OPTIONS} disabled={locked} onChange={changeType} />
               <NativeSelectField className="material-series-secondary-parameter" label="生成方式" value={options.mode} options={[{ value: 'range', label: '起止范围' }, { value: 'count', label: '指定数量' }]} disabled={locked} onChange={(mode) => edit({ mode })} />
-              <label><span>起始{ordinal}</span><NativeTextField type={options.type === 'date' ? 'date' : 'text'} value={options.start} disabled={locked} onChange={(event) => edit({ start: event.target.value })} /></label>
+              <label><span>起始{ordinal}</span><NativeTextField lang={options.type === 'date' ? 'zh-CN' : undefined} type={options.type === 'date' ? 'date' : 'text'} value={options.start} disabled={locked} onChange={(event) => edit({ start: event.target.value })} /></label>
               {options.mode === 'range'
-                ? <label><span>结束{ordinal}（范围界限）</span><NativeTextField type={options.type === 'date' ? 'date' : 'text'} value={options.end} disabled={locked} onChange={(event) => edit({ end: event.target.value })} /></label>
+                ? <label><span>结束{ordinal}（范围界限）</span><NativeTextField lang={options.type === 'date' ? 'zh-CN' : undefined} type={options.type === 'date' ? 'date' : 'text'} value={options.end} disabled={locked} onChange={(event) => edit({ end: event.target.value })} /></label>
                 : <label><span>生成数量</span><NativeTextField value={options.count} inputMode="numeric" disabled={locked} onChange={(event) => edit({ count: event.target.value })} /></label>}
               <label className="material-series-secondary-parameter"><span>步长（正数）</span><NativeTextField value={options.step} inputMode="numeric" disabled={locked} onChange={(event) => edit({ step: event.target.value })} /></label>
               <NativeSelectField className="material-series-secondary-parameter" label="方向" value={options.direction} options={[{ value: 'asc', label: '递增' }, { value: 'desc', label: '递减' }]} disabled={locked} onChange={(direction) => edit({ direction })} />

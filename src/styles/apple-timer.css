@@ -21,10 +21,15 @@
   text-align: left;
 }
 
-.timer-trigger:hover,
 .timer-trigger[aria-expanded='true'] {
   border-color: color-mix(in srgb, var(--apple-accent) 40%, var(--apple-separator));
   background: var(--apple-control-hover);
+}
+@media (hover: hover) {
+  .timer-trigger:hover {
+    border-color: color-mix(in srgb, var(--apple-accent) 40%, var(--apple-separator));
+    background: var(--apple-control-hover);
+  }
 }
 
 .timer-trigger-copy {
@@ -79,6 +84,7 @@
   width: min(520px, calc(100vw - 16px));
   max-width: min(520px, calc(100vw - 16px));
   height: 720px;
+  max-height: calc(100dvh - 32px);
   padding: 0;
   border: 0;
   border-radius: var(--apple-radius-dialog);

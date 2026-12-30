@@ -397,6 +397,7 @@ export function MemorySettingsPanel({
   const [dialogMode, setDialogMode] = useState<'settings' | 'rules' | null>(null)
   const [pendingSettings, setPendingSettings] = useState(0)
   const [settingsError, setSettingsError] = useState('')
+  const [dailyLimitDraft, setDailyLimitDraft] = useState<string | null>(null)
   const saving = busy || pendingSettings > 0
   // 沿用调用方的顺序保存；本地只管理等待与错误，避免保存过程中关闭弹窗。
   const runSettingsAction = async (action: () => void | Promise<void>) => {
@@ -530,9 +531,15 @@ export function MemorySettingsPanel({
         type="number"
         min={10}
         max={500}
-        value={settings?.memoryMaxDailyReviews ?? 50}
-        onChange={
-          (event) => void onPersistSettings({ memoryMaxDailyReviews: Number(event.target.value) })}
+        value={dailyLimitDraft ?? String(settings?.memoryMaxDailyReviews ?? 50)}
+        onChange={(event) => {
+          const raw = event.target.value
+          setDailyLimitDraft(raw)
+          if (!raw.trim()) return
+          const next = Number(raw)
+          if (Number.isFinite(next) && next >= 1) void onPersistSettings({ memoryMaxDailyReviews: next })
+        }}
+        onBlur={() => setDailyLimitDraft(null)}
       />
     </label>
   )

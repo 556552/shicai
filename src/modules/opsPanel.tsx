@@ -88,6 +88,39 @@ function recycleTypeLabel(targetType: string) {
   return targetType
 }
 
+function displayFlagLabel(flag: string) {
+  if (flag === 'overflow' || flag === 'horizontal_overflow') return '横向溢出'
+  if (flag === 'clip' || flag === 'clipped') return '内容裁切'
+  if (flag === 'low_contrast' || flag === 'contrast') return '对比度偏低'
+  if (flag === 'tiny_text') return '字号过小'
+  if (flag === 'empty_render') return '渲染空白'
+  return flag
+}
+
+function displayEventLabel(eventType: string) {
+  if (eventType === 'quality_rating' || eventType === 'rating') return '质量评分'
+  if (eventType === 'expand_source' || eventType === 'expand') return '展开原文'
+  if (eventType === 'low_quality') return '低分反馈'
+  return eventType
+}
+
+function displayModeLabel(mode?: string | null) {
+  if (!mode || mode === 'auto') return '自动'
+  if (mode === 'card') return '卡片'
+  if (mode === 'plain' || mode === 'text') return '纯文本'
+  if (mode === 'table') return '表格'
+  if (mode === 'markdown') return 'Markdown'
+  return mode
+}
+
+function displayKindLabel(kind?: string | null) {
+  if (!kind || kind === 'unknown') return '未知类型'
+  if (kind === 'text') return '文本'
+  if (kind === 'image' || kind === 'media') return '图文'
+  if (kind === 'markdown') return 'Markdown'
+  return kind
+}
+
 function operationStatusLabel(entry: OperationJournalEntry) {
   if (entry.status === 'undone') return '已撤销'
   if (canUndoOperation(entry)) return '可撤销'
@@ -1204,8 +1237,8 @@ export function OpsGovernancePanel({
                           <article className={undoable ? 'governance-row' : 'governance-row disabled'} key={entry.id}>
                             <NativeCheckbox checked={selectedOperationKeys.has(key)} disabled={!undoable} label={<span>{entry.summary || entry.action}</span>} onChange={() => toggleOperationSelection(entry)} />
                             <div className="governance-row-main">
-                              <strong>{entry.action}</strong>
-                              <small>{operationStatusLabel(entry)} · {entry.targetType} · {entry.createdAt.slice(0, 16)}{entry.actorLabel ? ` · ${entry.actorLabel}` : ''}</small>
+                              <strong>{entry.summary || entry.action}</strong>
+                              <small>{operationStatusLabel(entry)} · {recycleTypeLabel(entry.targetType)} · {entry.createdAt.slice(0, 16)}{entry.actorLabel ? ` · ${entry.actorLabel}` : ''}</small>
                             </div>
                             {undoable ? (
                               <NativeButton className="native-action-button compact" type="button" onClick={() => void onUndoOperationEntry(entry)} disabled={busy || !browserMode}>
@@ -1404,11 +1437,11 @@ export function OpsGovernancePanel({
                 <strong>展示问题反馈</strong>
                 <span>低分 {displayObservations.lowQualityCount} 次 · 展开原文 {displayObservations.expandCount ?? 0} 次</span>
                 {displayRiskFlags.length ? (
-                  <span>风险原因：{displayRiskFlags.map((item) => `${item.flag} ×${item.count}`).join('，')}</span>
+                  <span>风险原因：{displayRiskFlags.map((item) => `${displayFlagLabel(item.flag)} ×${item.count}`).join('，')}</span>
                 ) : null}
                 {recentDisplayObservations.slice(0, 3).map((entry) => (
                   <span key={`${entry.createdAt}:${entry.itemKey}:${entry.eventType}`}>
-                    {entry.createdAt.slice(0, 16)} · {entry.eventType} · {entry.kind ?? 'unknown'} · {entry.preferredMode ?? 'auto'} · {entry.qualityScore} 分
+                    {entry.createdAt.slice(0, 16)} · {displayEventLabel(entry.eventType)} · {displayKindLabel(entry.kind)} · {displayModeLabel(entry.preferredMode)} · {entry.qualityScore} 分
                   </span>
                 ))}
               </div>
@@ -1495,7 +1528,7 @@ export function OpsGovernancePanel({
             className="workspace-form-dialog governance-confirm-dialog governance-backup-confirm"
             overlayClassName="workspace-form-dialog-overlay"
             label="确认恢复服务端备份"
-            title="数据治理中心"
+            title="确认恢复服务端备份"
             aria-label="确认恢复服务端备份"
             aria-labelledby={undefined}
             aria-busy={Boolean(managedBackupBusyId)}
@@ -1522,7 +1555,7 @@ export function OpsGovernancePanel({
             className="workspace-form-dialog governance-confirm-dialog governance-version-confirm"
             overlayClassName="workspace-form-dialog-overlay"
             label={`恢复“${pendingObjectVersionRestore.targetLabel || pendingObjectVersionRestore.targetKey}”`}
-            title="数据治理中心"
+            title={`恢复“${pendingObjectVersionRestore.targetLabel || pendingObjectVersionRestore.targetKey}”`}
             aria-label={`恢复“${pendingObjectVersionRestore.targetLabel || pendingObjectVersionRestore.targetKey}”`}
             aria-labelledby={undefined}
             aria-busy={restoringObjectVersionId === pendingObjectVersionRestore.id}
