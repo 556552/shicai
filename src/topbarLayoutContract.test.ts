@@ -25,6 +25,10 @@ const topbarSource = readFileSync(
   new URL('./modules/workspaceTopbar.tsx', import.meta.url),
   'utf8',
 )
+const moreMenuSource = readFileSync(
+  new URL('./modules/workspaceMoreMenu.tsx', import.meta.url),
+  'utf8',
+)
 const environmentSource = readFileSync(
   new URL('./modules/useAppEnvironment.ts', import.meta.url),
   'utf8',
@@ -116,8 +120,9 @@ describe('mobile topbar keeps chrome out of the status bar and first row', () =>
     expect(mobileStyles).toMatch(/\.topbar-context-copy small\s*\{[^{}]*display:\s*block/)
     expect(topbarSource).toContain('ref={mobile ? inspectorTriggerRef : undefined}')
     expect(topbarSource).toContain('ref={mobile ? undefined : inspectorTriggerRef}')
-    expect(topbarSource).toContain('<span>检查器</span>')
-    expect(topbarSource).toContain('<span>命令面板</span>')
+    expect(topbarSource).toContain('<WorkspaceMoreMenu')
+    expect(moreMenuSource).toContain('<span>检查器</span>')
+    expect(moreMenuSource).toContain('<span>命令面板</span>')
     expect(topbarSource).toContain('className="topbar-more-sheet"')
     expect(topbarSource).toContain('MOBILE_CHROME_QUERY')
     // 底栏也有「更多」工作区入口；窄屏顶栏触发器必须叫「更多操作」，避免两个同名按钮。
@@ -144,7 +149,7 @@ describe('mobile topbar keeps chrome out of the status bar and first row', () =>
     expect(bodyTopbarBlock).toContain('var(--apple-safe-area-top)')
     expect(bodyTopbarBlock).toContain('env(safe-area-inset-top')
 
-    expect(mobileStyles).toMatch(/\.topbar > \.topbar-context\s*\{[^{}]*flex:\s*1\s+0\s+30px/)
+    expect(mobileStyles).toMatch(/\.topbar > \.topbar-context\s*\{[^{}]*flex:\s*1\s+0\s+(?:30px|max-content)/)
     expect(mobileStyles).toMatch(/\.topbar-actions\s*\{[^{}]*flex-wrap:\s*nowrap/)
     expect(mediaBlock(shellStyles, '(max-width: 1023px)')).toMatch(
       /\.topbar-activity-rail\s*\{[\s\S]*flex:\s*none/,

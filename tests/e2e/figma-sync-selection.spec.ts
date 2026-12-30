@@ -230,6 +230,8 @@ test('sync select-all and version cells preserve visible state and alignment at 
   await expect(dialog.getByRole('checkbox', { name: '选择选择状态检查', exact: true })).not.toBeChecked()
   await selectAll.check()
   await expect(dialog.getByRole('checkbox', { name: '选择保留的操作', exact: true })).toBeChecked()
+  // 断网期间后端探测应保持失败，避免 5 秒恢复探测在断言途中把状态翻回在线。
+  await context.route('**/api/load_app_data', (route) => route.abort())
   await page.evaluate(() => window.dispatchEvent(new Event('offline')))
   await expect(dialog.locator('.sync-conflict-offline')).toContainText('当前离线')
   await expect(dialog.getByRole('button', { name: '预览字段合并', exact: true })).toBeDisabled()
@@ -281,6 +283,8 @@ test('mixed sync queue and offline messages keep every action reachable at large
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     if (size === 16) await expect.poll(() => queueBanner.evaluate((node) => node.getBoundingClientRect().height)).toBe(info.project.use.hasTouch ? 64 : 48)
   }
+  // 断网期间后端探测应保持失败，避免 5 秒恢复探测在断言途中把状态翻回在线。
+  await context.route('**/api/load_app_data', (route) => route.abort())
   await page.evaluate(() => window.dispatchEvent(new Event('offline')))
   await expect(page.locator('.native-toast')).toBeVisible()
   await page.locator('.native-toast').getByRole('button', { name: '关闭', exact: true }).click()

@@ -77,7 +77,8 @@ export function SyncConflictCenter({
       ? [{ entityKey: entry.entityKey, target: entry.target, id, revision: entry.serverRevision, queueId: entry.id, attempt: entry.attemptCount }]
       : []
   })
-  const key = requests.length ? JSON.stringify([requests, snapshotRetry]) : ''
+  const requestsKey = requests.length ? JSON.stringify(requests) : ''
+  const key = requestsKey ? JSON.stringify([requestsKey, snapshotRetry]) : ''
   // 断网时可查看原快照，重连后必须等本轮响应再开放提交。
   const request = useMemo(() => ({ key, isOnline }), [key, isOnline])
   const current = loaded?.request === request || (!isOnline && loaded?.request.key === key) ? loaded : null
@@ -110,14 +111,26 @@ export function SyncConflictCenter({
     loadSyncConflictSnapshotsBackend(requests.map(({ entityKey, target, id }) => ({ entityKey, target, id }))))
 
   useEffect(() => {
+    if (!requestsKey) return
+    // 窗口打开期间收到联网事件时强制重新拉取服务器快照，保持已打开预览锁定的旧版本不变。
+    const refreshOnOnline = () => setSnapshotRetry((value) => value + 1)
+    window.addEventListener('online', refreshOnOnline)
+    return () => window.removeEventListener('online', refreshOnOnline)
+  }, [requestsKey])
+
+  useEffect(() => {
     if (!request.isOnline || !request.key) return
     let cancelled = false
-    void readSnapshots().then((result) => {
+    // 推迟到微任务执行：既保持零额外时延，也让 StrictMode 开发双挂载能在清理阶段取消首次重复请求。
+    queueMicrotask(() => {
       if (cancelled) return
-      const snapshots = Object.fromEntries(result.map((entry) => [entry.entityKey, entry.snapshot]))
-      setLoaded({ request, snapshots, error: '' })
-    }).catch((error) => {
-      if (!cancelled) setLoaded({ request, snapshots: {}, error: error instanceof Error ? error.message : String(error) })
+      void readSnapshots().then((result) => {
+        if (cancelled) return
+        const snapshots = Object.fromEntries(result.map((entry) => [entry.entityKey, entry.snapshot]))
+        setLoaded({ request, snapshots, error: '' })
+      }).catch((error) => {
+        if (!cancelled) setLoaded({ request, snapshots: {}, error: error instanceof Error ? error.message : String(error) })
+      })
     })
     return () => { cancelled = true }
   }, [request])
