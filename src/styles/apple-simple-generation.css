@@ -64,7 +64,7 @@ body .native-dialog.generator-core-dialog.temporary-material-create-dialog { wid
 .temporary-material-kind-option > small { color: var(--apple-text-secondary); font-size: var(--apple-type-caption); line-height: var(--apple-leading-compact); }
 .temporary-material-kind-option:has(input:checked) { border-color: var(--apple-selected); background: var(--apple-selected-soft); }
 .temporary-material-kind-option:has(input:checked) > svg { color: var(--apple-accent); }
-.temporary-material-kind-option:has(input:focus-visible) { box-shadow: var(--apple-focus-ring); }
+.temporary-material-kind-option:focus-within { box-shadow: var(--apple-focus-ring); }
 .temporary-material-kind-option:has(input:disabled) { cursor: default; opacity: var(--apple-disabled-opacity, .5); }
 .temporary-material-kind-option:not(:has(input:disabled, input:checked)):hover { background: var(--apple-control-hover); }
 .temporary-material-create-name { display: grid; gap: var(--apple-space-2); min-width: 0; }

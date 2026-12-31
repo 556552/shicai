@@ -1035,10 +1035,8 @@
 
   .material-library-dialog .material-add-disclosure {
     margin: var(--apple-space-3) var(--apple-space-3) 0;
-    padding: var(--apple-space-2-5) var(--apple-space-3);
-    border: 0.5px solid var(--apple-separator);
-    border-radius: var(--apple-radius-panel);
-    background: var(--apple-surface-secondary);
+    padding-bottom: var(--apple-space-3);
+    background: transparent;
   }
 
   .material-library-dialog .material-add-disclosure > summary {
@@ -1070,8 +1068,7 @@
   }
 
   .material-library-dialog .material-add-disclosure[open] > summary {
-    padding-bottom: var(--apple-space-2);
-    border-bottom-color: var(--apple-divider);
+    border-bottom: 0;
   }
 
   .material-library-dialog .material-add-disclosure[open] > .bulk-area {

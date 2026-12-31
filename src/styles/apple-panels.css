@@ -147,7 +147,11 @@
 @media (max-width: 760px) {
   .connection-banner { padding: var(--apple-space-2) var(--apple-space-2-5); gap: var(--apple-space-2); }
   .connection-banner:has(.connection-banner-actions > button:nth-child(2)) { flex-wrap: wrap; }
-  .connection-banner > span { max-height: min(8dvh, calc(3 * var(--apple-leading-caption))); }
+  /* 短屏按完整行收口，超出的说明仍可滚动。 */
+  .connection-banner > span {
+    max-height: var(--apple-leading-caption);
+    max-height: clamp(1lh, round(down, 8dvh, 1lh), 3lh);
+  }
   .connection-banner:has(.connection-banner-actions > button:nth-child(2)) > span { flex-basis: 100%; }
   .connection-banner-actions:has(> button:nth-child(2)) { flex-basis: 100%; overflow: auto; }
 }

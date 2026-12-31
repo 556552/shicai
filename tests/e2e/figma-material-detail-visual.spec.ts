@@ -103,6 +103,10 @@ test('Figma material detail uses the design default geometry and separated heade
 
 test('Figma material detail keeps tabs, local find and customized dimensions functional', async ({ context, page }, info) => {
   const { dialog, reopen } = await openDetail(context, page)
+  const textModes = dialog.getByRole('radiogroup', { name: '正文展示方式', exact: true })
+  await textModes.getByRole('radio', { name: '原文', exact: true }).click()
+  await expect(dialog.getByRole('button', { name: '前往生成模块', exact: true })).toBeVisible()
+  await textModes.getByRole('radio', { name: '自动', exact: true }).click()
   await dialog.getByRole('radio', { name: '版本', exact: true }).click()
   await expect(dialog.getByText('暂无版本记录', { exact: true })).toBeVisible()
   await dialog.getByRole('radio', { name: '预览', exact: true }).click()

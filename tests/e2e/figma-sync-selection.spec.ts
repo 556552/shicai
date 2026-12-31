@@ -290,6 +290,10 @@ test('mixed sync queue and offline messages keep every action reachable at large
   await page.locator('.native-toast').getByRole('button', { name: '关闭', exact: true }).click()
   await expect(page.locator('.connection-banner')).toHaveCount(2)
   const offline = page.locator('.connection-banner.offline > span')
+  // 即使短屏只放得下一行，也不应露出下一行的半截文字。
+  await page.setViewportSize({ width: 320, height: 568 })
+  await expect.poll(() => offline.evaluate(node => node.clientHeight % parseFloat(getComputedStyle(node).lineHeight))).toBe(0)
+  await page.setViewportSize({ width: 320, height: 844 })
   await offline.focus()
   await offline.press('ArrowDown')
   await expect.poll(() => offline.evaluate((node) => node.scrollTop)).toBeGreaterThan(0)

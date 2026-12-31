@@ -510,7 +510,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   .topbar-activity-rail { height: var(--apple-control-height-stacked); align-items: center; gap: var(--apple-space-2); }
   .topbar-activity-rail > .timer-widget { height: var(--apple-control-height-stacked); min-height: var(--apple-control-height-stacked); }
   .topbar .timer-widget > .native-popover-anchor { height: var(--apple-control-height-stacked); }
-  .topbar .timer-trigger:not(:hover, [aria-expanded='true']), .topbar-activity-rail .action-counter-widget, .topbar-actions { border-color: transparent; border-radius: var(--apple-radius-control); background: var(--apple-surface-secondary); }
+  .topbar .timer-trigger:not(:hover, [aria-expanded='true']), .topbar-activity-rail .action-counter-widget { background: var(--apple-surface); }
   .topbar .timer-trigger { height: var(--apple-control-height-stacked); min-height: var(--apple-control-height-stacked); padding: var(--apple-space-px) calc(var(--apple-space-3) - var(--apple-space-px)); }
   .topbar .timer-trigger > .native-asset-icon { color: var(--apple-text-secondary); }
   .topbar .timer-trigger-copy { gap: 0; max-width: 180px; }
@@ -655,6 +655,11 @@ html[data-desktop-platform='macos'] .app-toolbar {
   height: var(--apple-control-height);
   padding-inline: calc(var(--apple-space-2) - var(--apple-space-px));
   background: var(--apple-bg-elevated);
+}
+
+/* 侧栏自身可滚动，焦点环向内绘制以免被边缘裁掉。 */
+.global-search-panel .native-search-field:focus-within {
+  box-shadow: inset var(--apple-focus-ring);
 }
 
 .global-search-control-row {

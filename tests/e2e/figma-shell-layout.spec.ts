@@ -52,6 +52,10 @@ test('shared header and sidebar preserve compact token geometry in both themes',
     })
     expect(alignment.centers.every(offset => offset <= 1)).toBe(true)
     expect(alignment.gaps.every(gap => gap >= 8)).toBe(true)
+    const search = page.locator('.global-search-field-row .native-search-input')
+    await search.focus()
+    await expect(search).toHaveCSS('box-shadow', 'none')
+    await expect(page.locator('.global-search-field-row .native-search-field')).not.toHaveCSS('box-shadow', 'none')
     await page.locator('.timer-trigger').click()
     const anchor = (await page.locator('.timer-trigger').boundingBox())!
     await expectBox(page.locator('.timer-widget .native-popover'), { x: Math.max(8, Math.min(anchor.x - 22, 1440 - 520 - 8)), y: anchor.y + anchor.height + 3, width: 520, height: 720 })

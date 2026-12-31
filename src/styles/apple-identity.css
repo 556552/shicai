@@ -83,10 +83,8 @@
   border-radius: var(--apple-radius-card);
 }
 
-.workspace-identity-empty {
-  width: 48px;
-  height: 48px;
-  border-radius: var(--apple-radius-card);
+.native-empty-state-icon > .workspace-identity-icon {
+  background: transparent;
 }
 
 .module-nav-row > .workspace-identity-icon {
@@ -171,25 +169,10 @@
   box-shadow: none;
 }
 
-.workspace-page-header > .workspace-page-identity {
-  min-width: 0;
-  display: flex;
-  align-items: flex-start;
-  gap: var(--apple-space-1-25);
-  flex-direction: column;
-}
+.workspace-page-header > .workspace-page-identity { min-width: 0; }
 
-/* 核心工作区标题与图标同行，给空态和列表保留正文空间。 */
-:is(.workspace-page-header-generator, .workspace-page-header-materials, .workspace-page-header-history, .workspace-page-header-memory) > .workspace-page-identity {
-  flex-direction: row;
-  align-items: center;
-  gap: var(--apple-space-2);
-}
-
-/* 桌面顶栏与侧栏已有模块图标，正文只保留标题。 */
-@media (min-width: 1024px) {
-  .workspace-page-identity > .workspace-identity-page { display: none; }
-}
+/* 模块图标由导航展示，正文标题在各屏宽保持一致。 */
+.workspace-page-identity > .workspace-identity-page { display: none; }
 
 .workspace-page-header-copy {
   min-width: 0;

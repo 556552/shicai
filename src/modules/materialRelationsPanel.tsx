@@ -544,15 +544,17 @@ export function MaterialRelationsPanel({
           </details>
           <div className="button-row material-relation-editor-tools">
             <NativeButton className="native-action-button" disabled={busy} onClick={openTypes}>关系类型设置</NativeButton>
-            <NativeButton className="native-action-button" disabled={busy} onClick={() => { setFormOpen(false); setEditing(null) }}>取消</NativeButton>
-            <NativeButton
-              className="native-action-button primary"
-              busy={busy}
-              disabled={targetsLoading || !targetId || !typeKey}
-              onClick={() => void saveRelation()}
-            >
-              {editing ? '更新关系' : '保存关系'}
-            </NativeButton>
+            <div className="button-row">
+              <NativeButton className="native-action-button" disabled={busy} onClick={() => { setFormOpen(false); setEditing(null) }}>取消</NativeButton>
+              <NativeButton
+                className="native-action-button primary"
+                busy={busy}
+                disabled={targetsLoading || !targetId || !typeKey}
+                onClick={() => void saveRelation()}
+              >
+                {editing ? '更新关系' : '保存关系'}
+              </NativeButton>
+            </div>
           </div>
         </div>
       ) : (

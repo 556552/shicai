@@ -127,7 +127,7 @@
 .material-relations-subview :is(.material-relation-context-options,.material-relation-editor-tools){grid-column:1/-1}
 .material-relations-subview :is(.material-relation-context-options,.material-relation-type-options){display:grid;gap:var(--apple-space-3);padding:var(--apple-space-2-5) var(--apple-space-3);background:var(--apple-surface-secondary)}
 .material-relations-subview .material-relation-editor-tools{flex-wrap:wrap;padding-top:var(--apple-space-1)}
-.material-relations-subview .material-relation-editor-tools>:first-child{margin-right:auto}
+.material-relations-subview .material-relation-editor-tools>.button-row{flex-wrap:wrap;margin-left:auto}
 .material-relations-subview :is(.material-relation-context-options,.material-relation-type-options)>summary{color:var(--apple-text-secondary);font-size:var(--apple-type-caption);cursor:pointer}
 .material-relations-subview .material-relation-editor>.native-segmented{grid-column:1/-1}
 .material-relations-subview .material-relation-type-editor>label{gap:var(--apple-space-1)}

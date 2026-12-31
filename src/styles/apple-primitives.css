@@ -307,6 +307,8 @@ input[type='radio'] {
   }
 }
 
+input[type='radio'] { border-radius: 50%; }
+
 .native-checkbox-input {
   margin: var(--apple-space-2);
 }

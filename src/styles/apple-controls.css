@@ -50,7 +50,6 @@ input[type='color'] {
 }
 input[type='color']::-webkit-color-swatch-wrapper { padding: 0; }
 input[type='color']::-webkit-color-swatch { border: 0; border-radius: var(--apple-radius-inner); }
-input[type='radio'] { border-radius: 50%; }
 input[type='radio']:checked { border: 5px solid var(--apple-accent); background: var(--apple-switch-knob); }
 input[type='range'] {
   appearance: none;
@@ -119,7 +118,8 @@ textarea:read-only:not(:disabled) {
   background: var(--apple-fill-quaternary);
 }
 
-:is(input:not([type='range']), textarea):focus,
+/* 带图标的输入由外壳绘制焦点，避免内外各画一圈。 */
+:is(input:not([type='range'], :where(.native-field-shell input)), textarea):focus,
 .code-input-shell:focus-within,
 :is(select, .image-drop-zone, .material-display-button):focus-visible {
   border-color: var(--semantic-focus-ring);

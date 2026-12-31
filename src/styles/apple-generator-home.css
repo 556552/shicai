@@ -69,7 +69,7 @@
 .generator-home-page .generator-home-results .result-header .eyebrow { color: var(--apple-text); font-size: var(--apple-type-title-2); font-weight: var(--apple-weight-medium); }
 .generator-home-page .generator-home-results .result-header strong { color: var(--apple-text-secondary); font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-medium); }
 .generator-home-page .generator-home-empty { flex: 1 1 auto; min-height: 200px; background: transparent; }
-.generator-home-page .generator-home-empty > .native-empty-state-icon { width: 64px; height: 64px; border-radius: var(--apple-radius-overlay); background: var(--apple-surface-secondary); }
+.generator-home-page .generator-home-empty > .native-empty-state-icon { width: 64px; height: 64px; }
 .generator-home-page .generator-home-recent { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--apple-space-3); padding: var(--apple-space-3); border-radius: var(--apple-radius-panel); background: var(--apple-surface-secondary); }
 .generator-home-page .generator-home-recent-copy { display: grid; flex: 1 1 auto; min-width: 0; gap: var(--apple-space-1); }
 .generator-home-page .generator-home-recent-copy strong { overflow: hidden; font-size: var(--apple-type-subheadline); text-overflow: ellipsis; white-space: nowrap; }
