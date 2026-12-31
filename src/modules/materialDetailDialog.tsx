@@ -816,9 +816,6 @@ export function MaterialDetailDialog({
                 ...(generationEnabled ? [{ value: 'random' as const, label: '随机', title: '按正文标题切分并随机生成' }] : []),
               ]}
             />
-            {!generationEnabled && onOpenRandomGenerator ? (
-              <NativeButton className="native-action-button" type="button" onClick={() => runUiAction(onOpenRandomGenerator)}>前往生成模块</NativeButton>
-            ) : null}
             <div className="material-detail-actions">
             {outlineVisible ? (
               <NativeButton
@@ -859,6 +856,9 @@ export function MaterialDetailDialog({
             >
               <span>诊断</span>
             </NativeButton>
+            {!generationEnabled && onOpenRandomGenerator ? (
+              <NativeButton className="native-action-button" type="button" onClick={() => runUiAction(onOpenRandomGenerator)}>前往生成模块</NativeButton>
+            ) : null}
             {mutationPending ? <small role="status">正在保存素材设置…</small> : null}
             <span className="material-detail-extra-actions">
             <NativeButton className="native-action-button" type="button" aria-expanded={metadataKey === metadataSourceKey} onClick={() => setMetadataKey((current) => current === metadataSourceKey ? null : metadataSourceKey)}>素材信息</NativeButton>

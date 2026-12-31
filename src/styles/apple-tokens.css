@@ -253,8 +253,8 @@
   --apple-shadow-dialog: 0 12px 30px rgba(0, 0, 0, 0.14);
   --apple-shadow-action-inset: inset 0 1px 0 rgba(255, 255, 255, 0.12);
   --apple-dialog-backdrop: var(--semantic-surface-overlay);
-  /* macOS 焦点是干净的 3px 色环，不再叠 8px 光晕。 */
-  --apple-focus-ring: 0 0 0 2px var(--apple-surface), 0 0 0 4px var(--semantic-focus-ring);
+  /* 紧凑单层焦点环：配合输入框描边不再拆出内外双框。 */
+  --apple-focus-ring: 0 0 0 2px var(--semantic-focus-ring);
   /* 0.45 叠到浅色画布只有约 2.7:1，禁用态虽豁免对比度，仍应能辨认控件本身。 */
   --apple-disabled-opacity: 0.55;
   --apple-checkbox-size: 16px;

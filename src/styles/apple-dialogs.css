@@ -1035,13 +1035,15 @@
 
   .material-library-dialog .material-add-disclosure {
     margin: var(--apple-space-3) var(--apple-space-3) 0;
-    padding-bottom: var(--apple-space-3);
-    background: transparent;
+    padding: var(--apple-space-2-5) var(--apple-space-3);
+    border: 0.5px solid var(--apple-separator);
+    border-radius: var(--apple-radius-panel);
+    background: var(--apple-surface-secondary);
   }
 
   .material-library-dialog .material-add-disclosure > summary {
     min-height: 36px;
-    gap: var(--apple-space-3);
+    gap: var(--apple-space-2);
     padding: 0;
     font-size: var(--apple-type-subheadline);
     line-height: var(--apple-leading-caption);
@@ -1052,7 +1054,8 @@
   }
 
   .material-library-dialog .material-add-disclosure > summary > span {
-    flex: 0 0 140px;
+    flex: 0 0 auto;
+    font-weight: var(--apple-weight-medium);
   }
 
   .material-library-dialog .material-add-disclosure > summary > span::before {
@@ -1060,21 +1063,21 @@
   }
 
   .material-library-dialog .material-add-disclosure > summary::after {
-    width: 64px;
-    flex-shrink: 0;
+    margin-left: auto;
     color: var(--apple-link);
-    text-align: center;
     font-size: var(--apple-type-subheadline);
+    font-weight: var(--apple-weight-medium);
   }
 
   .material-library-dialog .material-add-disclosure[open] > summary {
-    border: 0;
+    padding-bottom: var(--apple-space-2);
+    border-bottom-color: var(--apple-divider);
   }
 
   .material-library-dialog .material-add-disclosure[open] > .bulk-area {
-    padding: var(--apple-space-3) 0;
+    padding: var(--apple-space-2-5) 0 0;
     background: transparent;
-    gap: var(--apple-space-3);
+    gap: var(--apple-space-2-5);
     scrollbar-gutter: auto;
   }
   /* 轨道由按钮与内边距撑高，避免固定总高小于按钮导致选中背景下溢。 */

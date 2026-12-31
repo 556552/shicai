@@ -140,13 +140,14 @@
 }
 
 /* 连接与队列状态可同时出现；保留处理按钮，长说明独立滚动。 */
-.connection-banner > span { max-height: 16dvh; overflow: auto; overflow-wrap: anywhere; overscroll-behavior: contain; }
+.connection-banner > span { max-height: 16dvh; line-height: var(--apple-leading-caption); overflow: auto; overflow-wrap: anywhere; overscroll-behavior: contain; }
 .connection-banner .native-action-button { flex-shrink: 0; }
-.connection-banner-actions { display: flex; min-width: 0; gap: var(--apple-space-2-5); }
+.connection-banner-actions { display: flex; min-width: 0; gap: var(--apple-space-2); }
 .connection-banner-actions > button:focus-visible { outline-offset: -3px; }
 @media (max-width: 760px) {
+  .connection-banner { padding: var(--apple-space-2) var(--apple-space-2-5); gap: var(--apple-space-2); }
   .connection-banner:has(.connection-banner-actions > button:nth-child(2)) { flex-wrap: wrap; }
-  .connection-banner > span { max-height: 8dvh; }
+  .connection-banner > span { max-height: min(8dvh, calc(3 * var(--apple-leading-caption))); }
   .connection-banner:has(.connection-banner-actions > button:nth-child(2)) > span { flex-basis: 100%; }
   .connection-banner-actions:has(> button:nth-child(2)) { flex-basis: 100%; overflow: auto; }
 }
@@ -257,6 +258,7 @@
 .connection-banner,
 .upload-progress,
 .import-task-panel {
+  border-width: 0.5px;
   border-color: var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface-secondary);

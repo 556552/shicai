@@ -63,7 +63,8 @@
 }
 
 .quote-detail-actions > button {
-  flex: 1 1 100px;
+  flex: 1 0 auto;
+  white-space: nowrap;
 }
 
 .quote-detail-settings {
@@ -79,7 +80,7 @@
 .quote-detail-mode-row {
   min-width: 0;
   display: grid;
-  grid-template-columns: 76px minmax(0, 1fr);
+  grid-template-columns: minmax(max-content, 4.75rem) minmax(0, 1fr);
   align-items: center;
   gap: var(--apple-space-2-5);
   color: var(--apple-text-secondary);

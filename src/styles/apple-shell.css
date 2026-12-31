@@ -173,8 +173,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .quote-widget-popover-anchor .native-popover {
-  width: min(430px, calc(100vw - 32px));
-  max-width: min(430px, calc(100vw - 32px));
+  width: min(27rem, calc(100vw - 32px));
+  max-width: min(27rem, calc(100vw - 32px));
   padding: 0;
   overflow: hidden;
 }
@@ -4312,7 +4312,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 @media (pointer: coarse) {
   .topbar { flex-wrap: wrap; }
-  .quote-widget { flex-basis: 280px; }
+  .quote-widget { flex-basis: max(280px, 16rem); }
   .topbar .timer-trigger, .topbar-activity-rail > .timer-widget, .topbar .timer-widget > .native-popover-anchor { height: var(--apple-touch-height); min-height: var(--apple-touch-height); }
   .system-settings-drawer[data-settings-level='basic'] .system-settings-primary :is(.native-text-field, .native-select) { font-size: var(--apple-type-form-mobile); }
 }
