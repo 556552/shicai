@@ -94,13 +94,13 @@
 
 /* 触屏没有悬停入口，次级操作保持可发现；鼠标仍按悬停/键盘焦点展开。 */
 @media (hover: hover) and (pointer: fine) {
-  .material-detail-extra-actions,
   .material-detail-copy-source .display-card-menu-anchor,
   .has-outline .material-text-outline-top { opacity: 0; }
 }
 
-.material-detail-actions:is(:hover, :focus-within) .material-detail-extra-actions {
-  opacity: 1;
+/* 窄屏次级操作会独占一行，直接显示，避免留下空行。 */
+@media (min-width: 781px) and (hover: hover) and (pointer: fine) {
+  .material-detail-actions:not(:hover, :focus-within) .material-detail-extra-actions { opacity: 0; }
 }
 
 .material-detail-actions > .active,
@@ -191,7 +191,9 @@
 }
 
 .material-detail-preview-stack .material-detail-copy-source .media-result-card {
-  padding: 0 calc(var(--apple-icon-control-height) + var(--apple-space-2)) 0 0;
+  /* 更多按钮绝对定位，单行正文也要给它留足高度。 */
+  min-height: var(--apple-touch-height);
+  padding: 0 calc(var(--apple-touch-height) + var(--apple-space-2)) 0 0;
   border: 0;
   border-radius: 0;
   background: transparent;

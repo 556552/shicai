@@ -258,6 +258,10 @@ test('mixed sync queue and offline messages keep every action reachable at large
   const queueBanner = page.locator('.connection-banner:not(.offline)')
   const summary = queueBanner.locator(':scope > span')
   const actions = queueBanner.getByRole('group', { name: '同步队列操作' })
+  // 默认字号下无需横向滚动即可看全三个操作。
+  await page.setViewportSize({ width: 320, height: 844 })
+  await expect(actions.getByRole('button')).toHaveCount(3)
+  await expect.poll(() => actions.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
   // macOS Safari 默认只用 Tab 遍历文本框，Option+Tab 才遍历全部操作控件。
   const tabKey = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab'
   for (const [width, size, theme] of [[1440, 16, 'light'], [390, 32, 'light'], [320, 32, 'dark']] as const) {

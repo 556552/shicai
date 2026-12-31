@@ -877,7 +877,8 @@
     scroll-padding-bottom: calc(var(--mobile-nav-height) + 18px + env(safe-area-inset-bottom));
   }
 
-  .ambient-workbench .workspace-module-page {
+  /* 生成首页自带留白，切换屏宽后按需加载的导航样式不能把它清零。 */
+  .ambient-workbench .workspace-module-page:not(:where(.generator-home-page)) {
     padding: 0;
   }
 

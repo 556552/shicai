@@ -2058,6 +2058,18 @@ for (const theme of ['light', 'dark'] as const) {
   })
 }
 
+test('short material keeps the entire more button inside the preview card', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await mockApp(page, { sectionText: '单行正文' })
+  await page.goto('/')
+  await openFixtureLibrary(page)
+  await page.locator('.material-display-button').first().click()
+  const more = page.locator('.material-detail-copy-source .display-card-menu-anchor button').first()
+  await expect(more).toBeInViewport({ ratio: 1 })
+  await page.evaluate(() => { document.documentElement.style.fontSize = '24px' })
+  await expect(more).toBeInViewport({ ratio: 1 })
+})
+
 test('正文随机 can search and select beyond eighty candidates and preserves the exact selected pool', async ({ page }) => {
   const sectionText = Array.from({ length: 96 }, (_, index) => `## 候选${String(index + 1).padStart(3, '0')}\n这是正文候选段落的完整内容。`).join('\n\n')
   const api = await mockApp(page, { sectionText })

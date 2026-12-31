@@ -114,4 +114,11 @@ test('Apple generator preserves readable cards with the inspector opened and clo
       if (inspector) await page.locator('#workspace-inspector').getByRole('button', { name: '关闭检查器', exact: true }).click()
     }
   }
+  // 先加载桌面生成页，再触发移动导航样式，左右仍应留白。
+  await page.setViewportSize({ width: 375, height: 812 })
+  await expect(page.locator('.mobile-nav')).toBeVisible()
+  await expect.poll(() => page.locator('.generator-home-heading').evaluate(node => {
+    const bounds = node.getBoundingClientRect()
+    return bounds.left > 0 && bounds.right < innerWidth
+  })).toBe(true)
 })

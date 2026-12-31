@@ -157,6 +157,7 @@ test('Figma material detail keeps its header and find controls inside a phone vi
   await page.setViewportSize({ width: 390, height: 844 })
   const close = dialog.locator('.material-detail-header').getByRole('button', { name: '关闭', exact: true })
   await expect(close).toBeVisible()
+  await expect(dialog.locator('.material-detail-extra-actions')).toHaveCSS('opacity', '1')
   await dialog.getByRole('button', { name: '在正文中查找', exact: true }).click()
   const search = dialog.getByRole('searchbox', { name: '在正文中查找', exact: true })
   await search.fill('复习')

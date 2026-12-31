@@ -153,6 +153,8 @@
     max-height: clamp(1lh, round(down, 8dvh, 1lh), 3lh);
   }
   .connection-banner:has(.connection-banner-actions > button:nth-child(2)) > span { flex-basis: 100%; }
+  /* 常规字号下完整展示队列操作，大字仍可横向滚动。 */
+  .connection-banner-actions > button { min-width: var(--apple-touch-height); padding-inline: var(--apple-space-1-5); gap: var(--apple-space-1); }
   .connection-banner-actions:has(> button:nth-child(2)) { flex-basis: 100%; overflow: auto; }
 }
 
