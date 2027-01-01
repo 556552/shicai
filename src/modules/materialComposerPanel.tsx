@@ -121,10 +121,21 @@ export function MaterialComposerPanel({
   }, [initiallyOpen])
   return (
     <details className="material-add-disclosure" ref={disclosureRef}>
-      <summary>
+      <summary onClick={() => {
+        // 只跟随用户主动展开，避免空库自动打开时滚过子库目录或弹出软键盘。
+        requestAnimationFrame(() => {
+          const panel = disclosureRef.current
+          const viewport = panel?.parentElement
+          const form = panel?.querySelector('.bulk-area')
+          if (!panel?.open || !viewport || !form) return
+          // 整组放不下时优先露出当前输入框，后续按钮仍可随正文滚动。
+          const input = model.materialInputMode === 'lines' ? bulkTextareaRef.current : complexTextAreaRef.current
+          const target = input && form.clientHeight > viewport.clientHeight ? input : form
+          target.scrollIntoView({ block: 'nearest' })
+        })
+      }}>
         <Plus size={17} />
         <span>添加素材</span>
-        <small>按行、图文或文档导入</small>
       </summary>
       <div className="bulk-area">
         <div className="material-input-tabs" role="group" aria-label="素材添加方式">

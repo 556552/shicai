@@ -977,7 +977,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   font: inherit;
 }
 
-.global-search-row {
+.global-search-row,
+.command-palette-row {
   width: 100%;
   min-width: 0;
   display: grid;
@@ -1011,23 +1012,19 @@ html[data-desktop-platform='macos'] .app-toolbar {
   color: var(--apple-link);
 }
 
-.global-search-row-main strong {
+.global-search-row-main strong,
+.command-palette-copy strong {
   font-size: var(--apple-type-subheadline);
   font-style: normal;
   font-weight: var(--apple-weight-medium);
 }
 
-.global-search-row-main :is(small, em) {
+.global-search-row-main :is(small, em),
+.command-palette-copy :is(small, em) {
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
   font-style: normal;
   font-weight: var(--apple-weight-regular);
-}
-
-.command-palette-search .native-search-field {
-  width: 100%;
-  gap: 0;
-  border-radius: calc(var(--apple-radius-control) - var(--apple-space-0-5));
 }
 
 .command-palette-list {
@@ -1036,17 +1033,13 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .command-palette-row {
-  width: 100%;
-  min-width: 0;
-  display: grid;
+  /* 当前命令在列表内滚动，不重复预留工作区顶栏和底栏。 */
+  scroll-margin-block: 0;
+  min-height: 60px;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--apple-space-2-5);
-  border: 0;
-  border-radius: var(--apple-radius-control);
-  color: var(--apple-text);
-  background: transparent;
-  text-align: left;
-  transition: background var(--apple-motion-fast) var(--apple-ease), transform var(--apple-motion-fast) var(--apple-ease);
+  padding: var(--apple-space-1-5) var(--apple-space-2-5);
 }
 
 .command-palette-row:is(:hover, :focus-visible) {
@@ -1064,183 +1057,43 @@ html[data-desktop-platform='macos'] .app-toolbar {
   opacity: 0.55;
 }
 
-.command-palette-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--apple-text-secondary);
-}
+.command-palette-icon { display: grid; place-items: center; }
 
 .command-palette-copy {
+  line-height: var(--apple-leading-caption);
   min-width: 0;
   display: grid;
   gap: var(--apple-space-1);
 }
 
-.command-palette-copy strong {
-  font-size: var(--apple-type-subheadline);
-  font-weight: var(--apple-weight-medium);
-  line-height: var(--apple-leading-caption);
-}
+.command-palette-shortcut { min-width: var(--apple-shortcut-width); }
 
-.command-palette-copy :is(em, small) {
-  color: var(--apple-text-secondary);
-  font-size: var(--apple-type-caption-2);
-  font-style: normal;
-  font-weight: var(--apple-weight-regular);
-  line-height: var(--apple-leading-caption);
-}
-
-.command-palette-copy em {
-  flex: 0 0 auto;
-}
-
-.command-palette-shortcut {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--apple-space-1);
-  min-width: var(--command-palette-shortcut-width);
-  color: var(--apple-text-secondary);
-  font-size: var(--apple-type-caption);
-  line-height: var(--apple-leading-caption);
-}
-
-.command-palette-row > svg {
-  color: var(--apple-text-tertiary);
-}
-
-/* 与原命令列表共用已有首屏样式，不新增工具首次打开的样式请求。 */
 .native-dialog-overlay.command-palette-overlay {
   z-index: var(--apple-z-command);
-  align-items: flex-start;
-  padding: 14vh var(--apple-space-5) var(--apple-space-5);
   background: var(--apple-dialog-backdrop, var(--apple-overlay));
-  backdrop-filter: none;
 }
 
+/* 桌面查询结果按内容收紧，手机沿用可用高度，避免查询时覆盖底栏。 */
 .native-dialog.command-palette-dialog {
-  --command-palette-shortcut-width: var(--apple-shortcut-width);
   width: min(680px, 100%);
   height: min(720px, calc(86dvh - var(--apple-space-5)));
   max-height: none;
-  border: 0;
-  border-radius: var(--apple-radius-dialog, var(--apple-radius-overlay));
-  box-shadow: var(--apple-shadow-dialog, var(--apple-shadow-strong));
 }
 
-/* 有查询时使用结果/空态的紧凑尺寸，默认命令列表保留完整高度。 */
-.native-dialog.command-palette-dialog.has-command-query {
-  height: min(440px, calc(86dvh - var(--apple-space-5)));
+@media (min-width: 1024px) {
+  .native-dialog.command-palette-dialog.has-command-query {
+    height: auto;
+    max-height: min(440px, calc(86dvh - var(--apple-space-5)));
+  }
 }
 
-.command-palette-dialog .native-dialog-header {
-  min-height: 82px;
-  padding: var(--apple-space-4);
-  background: var(--apple-surface);
-}
-
-.command-palette-dialog .native-dialog-header > div {
-  display: grid;
-  gap: var(--apple-space-1);
-}
-
-.command-palette-dialog .native-icon-button {
-  width: var(--apple-space-8);
-  min-height: var(--apple-space-8);
-  background: transparent;
-}
-
-.command-palette-dialog .native-icon-button::before {
-  inset: calc((var(--apple-touch-height) - var(--apple-space-8)) / -2);
-}
+.command-palette-dialog .native-dialog-header > div { flex: 1; }
+.command-palette-dialog .native-icon-button::before { inset: 0; }
 
 .command-palette-dialog .native-dialog-body {
   display: flex;
   flex-direction: column;
-  gap: var(--apple-space-3);
-  padding: var(--apple-space-4);
-  overflow: hidden;
-}
-
-.command-palette-search {
-  flex: 0 0 auto;
-  display: grid;
-  gap: var(--apple-space-1);
-}
-
-.command-palette-search > label {
-  color: var(--apple-text-secondary);
-  font-size: var(--apple-type-subheadline);
-  font-weight: var(--apple-weight-medium);
-  line-height: var(--apple-leading-caption);
-}
-
-.command-palette-search .native-field-icon {
-  display: none;
-}
-
-.command-palette-search .native-search-input {
-  height: calc(var(--apple-control-height) - 2px);
-  padding: 0 var(--apple-space-2);
-  font-size: var(--apple-type-body);
-  line-height: var(--apple-leading-form);
-}
-
-.command-palette-dialog .command-palette-list {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  max-height: none;
-  padding: 0;
-}
-
-.command-palette-dialog .command-palette-row {
-  /* 列表已在弹层内避让键盘，不继承页面按钮的顶栏/底栏滚动留白。 */
-  scroll-margin-block: 0;
-  position: relative;
-  flex: 0 0 auto;
-  min-height: 60px;
-  grid-template-columns: 18px minmax(0, 1fr) auto;
-  margin-bottom: var(--apple-space-px);
-  padding: var(--apple-space-2-5);
-}
-
-/* 分隔线位于圆角行外侧，避免把普通命令画成带弧线的卡片。 */
-.command-palette-row::after {
-  position: absolute;
-  right: 0;
-  bottom: -1px;
-  left: 0;
-  height: 1px;
-  content: "";
-  background: var(--apple-divider, var(--apple-separator));
-}
-
-.command-palette-dialog .command-palette-icon {
-  width: 18px;
-  height: 18px;
-  background: transparent;
-}
-
-.command-palette-icon > svg {
-  width: 18px;
-  height: 18px;
-}
-
-.command-palette-row.active .command-palette-icon {
-  color: var(--apple-selected);
-}
-
-.command-palette-row kbd {
-  min-width: 0;
-  height: auto;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  font: inherit;
+  padding: var(--apple-space-2) var(--apple-space-3);
 }
 
 @media (max-width: 1023px) {
@@ -1260,22 +1113,11 @@ html[data-desktop-platform='macos'] .app-toolbar {
     min-height: var(--apple-touch-height);
   }
 
-  .command-palette-dialog .native-icon-button::before {
-    inset: 0;
-  }
-
-  .command-palette-search .native-search-input {
-    height: calc(var(--apple-touch-height) - 2px);
-    font-size: var(--apple-type-form-mobile);
-  }
-
   .command-palette-dialog .command-palette-row {
     grid-template-columns: 18px minmax(0, 1fr);
   }
 
-  .command-palette-shortcut {
-    display: none;
-  }
+  .command-palette-row > :is(.command-palette-shortcut, svg) { display: none; }
 }
 
 
@@ -2349,17 +2191,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .material-library-page {
   overflow: hidden;
-}
-
-.workspace-page-header-materials {
-  min-height: 0;
-  align-items: stretch;
-  flex-direction: column;
-}
-
-.workspace-page-header-materials .workspace-page-header-actions {
-  width: 100%;
-  justify-content: stretch;
 }
 
 .material-library-header-actions {
@@ -4199,7 +4030,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .native-dialog.confirmation-dialog .native-dialog-title,
 :is(.apple-widget-preview-dialog, .import-preview-dialog).native-dialog .native-dialog-title,
 .topbar-more-dialog .native-dialog-title,
-.command-palette-dialog .native-dialog-title,
 [data-material-filter] .native-dialog-title { font-size: var(--apple-type-title-2); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-section); }
 /* 只有窄屏显示标题菜单，桌面标题由当前分区派生；两者共用同一份状态。 */
 .system-settings-title .native-menu-field { display: none; max-width: 100%; }
@@ -4465,17 +4295,13 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .system-settings-drawer[data-settings-level='advanced'] small,
 .release-center-summary span,
 .learning-progress .memory-progress-row small, .scene-template-highlights span, .tag-center-group-title, .tag-center-row-main small, .analytics-metric-card em { line-height: var(--apple-leading-caption); }
-.command-palette-dialog .eyebrow,
 .system-settings-drawer[data-settings-level='advanced'] .eyebrow { margin: 0; font-size: var(--apple-type-caption); font-weight: var(--apple-weight-regular); line-height: var(--apple-leading-caption); }
 .system-settings-drawer[data-settings-level='advanced'] .system-settings-card { padding-top: 0; }
 .system-settings-drawer[data-settings-level='advanced'] .system-settings-governance { padding-block: 0 var(--apple-space-4); }
 .confirmation-with-metrics .workspace-dialog-note { color: var(--apple-warning); }
 .confirmation-with-metrics .confirmation-actions > button { padding-inline: var(--apple-space-3); }
 
-.command-palette-dialog .command-palette-empty{flex:0 0 200px;min-height:200px}
-.command-palette-dialog .command-palette-empty p{font-size:var(--apple-type-body);line-height:var(--apple-leading-form)}
-
-@media(min-width:781px){.native-dialog-overlay.command-palette-overlay{align-items:center;padding:var(--apple-space-5)}}
+.command-palette-dialog .command-palette-empty { flex: 1 0 auto; min-height: 0; padding: var(--apple-space-2); }
 
 .native-dialog[data-material-filter] .material-filter-primary-fields select.native-select { padding: var(--apple-space-1) var(--apple-space-8) var(--apple-space-1) var(--apple-space-2); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-field); background: var(--apple-input); font-weight: var(--apple-weight-regular); }
 
@@ -4494,7 +4320,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .open-capability-code .open-capability-title > button { min-width: 88px; }
 .open-capability-form-grid + .button-row > button:first-child { min-width: 110px; }
 
-.material-library-page .workspace-page-header-materials { gap: var(--apple-space-3); }
+.material-library-page .workspace-page-header-materials { flex-wrap: wrap; min-height: 0; gap: var(--apple-space-3); }
 
 /* 设置各子面板沿用同一标题节奏，移除全局眉题重复留白。 */
 .system-settings-governance .backup-panel > div:first-child > span { font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }

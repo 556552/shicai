@@ -251,8 +251,8 @@ export function AppGeneratorRoute({ active, hierarchy, onGenerationCommandChange
             <NativeEmptyState
               className="generator-home-empty"
               icon={<WorkspaceIcon module="generator" size="entry" />}
-              title="准备好，开始生成"
-              description={<>选择生成范围，设置数量，<br />点击“开始生成”即可查看结果。</>}
+              title="等待生成"
+              description="生成后可复制、导出或收藏结果。"
             />
           ) : result.presentation.kind === 'structured' ? (
             <div className="media-result-box">
@@ -273,7 +273,6 @@ export function AppGeneratorRoute({ active, hierarchy, onGenerationCommandChange
             />
           )}
         </div>
-        {readyToGenerate ? <p className="generator-home-result-hint">生成后，可复制、导出或收藏结果。</p> : null}
       </AmbientSurface>
   )
 

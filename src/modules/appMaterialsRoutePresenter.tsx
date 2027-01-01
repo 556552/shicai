@@ -209,7 +209,7 @@ export function createAppMaterialsRoutePresenter({
       dialog: {
         busy: runtime.busy,
         title: selectedGroup?.name ?? '未选择素材库',
-        description: `${materialTotalCount} 条素材 · ${materialLoadedCount} 已载入`,
+        description: materialLoadedCount < materialTotalCount ? `已载入 ${materialLoadedCount} / ${materialTotalCount} 条素材` : `${materialTotalCount} 条素材`,
         onClose: library.closeDialog,
       },
       composer: {

@@ -136,13 +136,10 @@ export function CommandPaletteDialog({ commands, onClose, onSearch }: CommandPal
         label="命令面板"
         leaveWorkspaceChrome={leaveWorkspaceChrome}
         overlayClassName="command-palette-overlay"
-        title={trimmedQuery ? visibleCommands.length ? '命令面板 · 匹配结果' : '命令面板 · 没有匹配命令' : '命令面板'}
-        eyebrow="快捷操作"
         onClose={onClose}
-      >
-        <div className="command-palette-search">
-          <label htmlFor={searchId}>搜索命令</label>
+        headerContent={
           <NativeSearchField
+            fieldClassName="command-palette-search"
             aria-label="搜索命令"
             aria-autocomplete="list"
             aria-controls={visibleCommands.length ? listId : undefined}
@@ -155,8 +152,8 @@ export function CommandPaletteDialog({ commands, onClose, onSearch }: CommandPal
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={handleKeyDown}
           />
-        </div>
-
+        }
+      >
         {visibleCommands.length ? (
           <div className="command-palette-list" id={listId} role="listbox" aria-label="可执行命令" ref={listRef}>
             {visibleCommands.map((command, index) => (
@@ -193,7 +190,6 @@ export function CommandPaletteDialog({ commands, onClose, onSearch }: CommandPal
             className="command-palette-empty"
             icon={<NativeAssetIcon asset={commandEmptyAsset} size={24} />}
             title="没有匹配命令"
-            description="换一个关键词或直接输入搜索词。"
           />
         )}
         {!visibleCommands.length && trimmedQuery ? (

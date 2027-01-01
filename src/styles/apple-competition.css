@@ -97,7 +97,8 @@
 @media (max-width: 780px), (max-width: 1023px) and (max-height: 520px) {
   /* 页面跟随当前手机视图，且不受移动样式晚加载的通用隐藏规则覆盖。 */
   .ambient-workbench.mobile-view-competition .content-pane { display: block; }
-  .competition-page, .competition-card { padding: var(--apple-space-3); }
+  .competition-page { padding: 0 0 var(--apple-space-3); }
+  .competition-card { padding: var(--apple-space-3); }
   .competition-form-grid, .competition-diagnostics { grid-template-columns: minmax(0, 1fr); }
   .competition-submit-row { position: static; }
   .competition-toolbar { align-items: stretch; flex-direction: column; }

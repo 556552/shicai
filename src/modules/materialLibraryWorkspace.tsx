@@ -168,7 +168,8 @@ export function MaterialLibraryWorkspace({
   const [newCategoryParentId, setNewCategoryParentId] = useState<number | null>(null)
   const [creatingGroup, setCreatingGroup] = useState(false)
   const compact = useMobileTabBarLayout()
-  const [categoriesCollapsed, setCategoriesCollapsed] = useState(false)
+  // 小屏首次进入先展示搜索和素材，之后尊重用户手动展开或收起的状态。
+  const [categoriesCollapsed, setCategoriesCollapsed] = useState(() => compact && window.matchMedia('(max-width: 599px) and (max-height: 640px)').matches)
   const [toolsMenu, setToolsMenu] = useState<{ x: number; y: number; trigger: HTMLButtonElement } | null>(null)
   const [creatingCategory, setCreatingCategory] = useState(false)
   const [categoryFilter, setCategoryFilter] = useState<MaterialCategoryFilter>('all')
@@ -588,9 +589,8 @@ export function MaterialLibraryWorkspace({
   }
 
   function renderOverview() {
-    // 同一组操作在宽屏平铺、手机收进菜单，权限与禁用条件保持一致。
+    // 各端共用次级操作菜单，保留创建、层级、导入和整理的直接入口。
     function secondaryAction(run: () => void) {
-      if (!compact) return { className: 'native-action-button', onClick: run }
       return {
         role: 'menuitem',
         onClick: () => {
@@ -634,7 +634,6 @@ export function MaterialLibraryWorkspace({
             <NativeButton className="native-action-button" type="button" aria-label="素材库与模块管理" disabled={!statusOk || busy} onClick={() => showHierarchy({ categoryFilter: effectiveCategoryFilter })}>
               <Layers size={16} /><span>{compact ? '层级' : '管理层级'}</span>
             </NativeButton>
-            {!compact && secondaryActions}
             <NativeButton
               className={runningImportCount ? 'native-action-button import-tasks-pill active' : 'native-action-button import-tasks-pill'}
               type="button"
@@ -656,20 +655,18 @@ export function MaterialLibraryWorkspace({
               <Layers size={16} />
               <span>{compact ? (organizing ? '退出' : '整理') : organizeLabel}</span>
             </NativeButton>
-            {compact && <>
-              <NativeButton className="native-action-button" aria-label="更多素材库操作" aria-haspopup="menu" aria-expanded={Boolean(toolsMenu)}
-                onPointerDown={toolsMenu ? event => event.stopPropagation() : undefined}
-                onClick={(event) => {
-                  const trigger = event.currentTarget
-                  const rect = trigger.getBoundingClientRect()
-                  setToolsMenu(toolsMenu ? null : { x: rect.left, y: rect.bottom, trigger })
-                }}>
-                <span>更多</span>
-              </NativeButton>
-              <NativeContextMenu label="更多素材库操作" open={Boolean(toolsMenu)} x={toolsMenu?.x ?? 0} y={toolsMenu?.y ?? 0} onClose={() => setToolsMenu(null)}>
-                {secondaryActions}
-              </NativeContextMenu>
-            </>}
+            <NativeButton className="native-action-button" aria-label="更多素材库操作" aria-haspopup="menu" aria-expanded={Boolean(toolsMenu)}
+              onPointerDown={toolsMenu ? event => event.stopPropagation() : undefined}
+              onClick={(event) => {
+                const trigger = event.currentTarget
+                const rect = trigger.getBoundingClientRect()
+                setToolsMenu(toolsMenu ? null : { x: rect.left, y: rect.bottom, trigger })
+              }}>
+              <span>更多</span>
+            </NativeButton>
+            <NativeContextMenu label="更多素材库操作" open={Boolean(toolsMenu)} x={toolsMenu?.x ?? 0} y={toolsMenu?.y ?? 0} onClose={() => setToolsMenu(null)}>
+              {secondaryActions}
+            </NativeContextMenu>
           </div>
         )}
       />

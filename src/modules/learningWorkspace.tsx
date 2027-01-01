@@ -635,14 +635,13 @@ export function LearningWorkspace({
         <div className="learning-today">
           <section className="learning-today-hero">
             <div>
-              <span className="eyebrow">今天</span>
-              <h2>{!overview ? overviewStatusTitle : activeSession ? '继续上次的进度' : totalTodayItems ? '保持今天的学习节奏' : '开始一次有目标的学习'}</h2>
+              <h2>{!overview ? overviewStatusTitle : activeSession ? '继续上次的进度' : totalTodayItems ? '今日复习' : '今日暂无复习'}</h2>
               <p>
                 {!overview ? overviewStatusDescription : activeSession
                   ? `${activeSession.sourceTitle} · ${activeSession.currentStep + 1}/${activeSession.steps.length}`
                   : totalTodayItems || totalUpcomingReviews || stats?.completedSessions
                     ? `到期 ${dueLearningReviews.length + dueCount} 项 · 未来复习 ${totalUpcomingReviews} 项 · 本周完成 ${stats?.completedSessions ?? 0} 次`
-                    : '还没有学习记录。从一次练习开始，或从素材详情选择开始学习。'}
+                    : '可在素材详情中选择“开始学习”。'}
               </p>
             </div>
             <NativeButton

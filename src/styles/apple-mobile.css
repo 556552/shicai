@@ -66,7 +66,7 @@
     left: 0;
     width: 100vw;
     height: 100dvh;
-    padding-top: env(safe-area-inset-top, 0px);
+    padding-top: var(--apple-safe-area-top, env(safe-area-inset-top));
     padding-bottom: calc(var(--mobile-nav-height) + max(var(--apple-space-2), var(--apple-safe-area-bottom)));
     min-height: 0;
     display: flex;
@@ -329,31 +329,13 @@
     grid-template-areas: "library";
   }
 
-  .ambient-workbench.mobile-view-materials .workspace,
-  .ambient-workbench.mobile-view-history .workspace,
-  .ambient-workbench.mobile-view-memory .workspace,
-  .ambient-workbench.mobile-view-generator .workspace {
-    grid-template-areas:
-      "content"
-      "inspector";
-    grid-template-rows: auto auto;
-  }
-
-  .ambient-workbench.mobile-view-materials .workspace {
-    align-content: start;
-    grid-template-rows: max-content max-content;
-    overflow-y: auto;
-  }
-
-  .ambient-workbench.mobile-view-generator .workspace,
-  .ambient-workbench.mobile-view-history .workspace,
-  .ambient-workbench.mobile-view-memory .workspace {
+  .ambient-workbench:is(.mobile-view-materials, .mobile-view-history, .mobile-view-memory, .mobile-view-generator) .workspace {
+    grid-template-areas: "content" "inspector";
     align-content: start;
     grid-template-rows: max-content max-content;
   }
 
-  .ambient-workbench.mobile-view-generator .workspace {
-    grid-template-rows: max-content max-content;
+  .ambient-workbench:is(.mobile-view-generator, .mobile-view-materials) .workspace {
     overflow-y: auto;
   }
 
@@ -404,15 +386,15 @@
     overflow: visible;
   }
 
-  .ambient-workbench.mobile-view-history .workspace {
-    grid-template-rows: max-content max-content;
-  }
-
   .ambient-workbench.mobile-view-history :is(.content-pane, .history-page) {
     height: auto;
     min-height: 0;
     overflow: visible;
   }
+
+  /* 展开的筛选项随页面滚动，避免短屏下始终盖住第一条记录。 */
+  .ambient-workbench.mobile-view-history .history-tools { position: static; }
+  .history-tools .history-filter-search { flex-basis: 120px; }
 
   .ambient-workbench.mobile-view-history .history-list {
     min-height: 0;
@@ -559,12 +541,6 @@
     min-height: var(--apple-touch-height);
   }
 
-  body .system-settings-drawer {
-    width: 100%;
-    height: 100%;
-    border-radius: 0;
-  }
-
   body :is(.system-settings-drawer:not(.native-dialog), .result-fullscreen, .background-library-backdrop) {
     padding: var(--apple-safe-area-top) var(--apple-safe-area-right) 0 var(--apple-safe-area-left);
   }
@@ -575,6 +551,12 @@
 
   .system-settings-header {
     flex-wrap: wrap;
+  }
+
+  /* 分区菜单已展示当前标题，主题选项组保留独立的无障碍名称。 */
+  .system-settings-title > .eyebrow,
+  .experience-theme-card > .system-settings-card-head {
+    display: none;
   }
 
   .system-settings-title {
@@ -589,6 +571,11 @@
   .system-settings-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     margin: var(--apple-space-2-5) var(--apple-space-2-5) 0;
+  }
+
+  .system-settings-drawer .system-settings-summary :is(small, strong) {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .system-settings-body {
@@ -766,7 +753,6 @@
     display: none;
   }
 
-  .material-library-page .module-page-header,
   .random-diagnostic-head,
   .display-feedback-head,
   .fairness-section-head {
@@ -774,22 +760,18 @@
     flex-direction: column;
   }
 
+  /* 标题与正文共用页边距，空间不足时让整组操作自然换行。 */
   .workspace-page-header {
     min-height: 0;
-    align-items: stretch;
-    flex-direction: column;
-    padding: var(--apple-space-3);
+    padding: 0;
+    flex-wrap: wrap;
+    gap: var(--apple-space-2);
   }
 
-  .workspace-page-header-actions {
-    width: 100%;
-    justify-content: stretch;
-  }
-
-  .workspace-page-header-actions > .button-row,
-  .workspace-page-header-actions > .native-action-button,
-  .workspace-page-header-actions > .generate-button {
-    width: 100%;
+  .workspace-page-header .workspace-page-header-actions {
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
   }
 
   .workspace-metric-strip {
@@ -895,6 +877,16 @@
     text-align: left;
   }
 
+  /* 分类工具与名称同排，编辑、窄栏和大字号仍可独占一行。 */
+  @container material-category-tree (min-width: 16.75rem) {
+    .material-category-outline .category-outline-mobile-list { gap: var(--apple-space-1); }
+    .material-category-outline .category-outline-mobile-row { min-height: var(--apple-space-14); }
+
+    .material-category-outline .category-outline-mobile-row:not(:has(input, select)) > .category-outline-actions {
+      grid-column: auto;
+    }
+  }
+
   .material-category-list[hidden] { display: none; }
 
   /* 根层已有“全部素材库”和当前分类，保留子层返回栏，移除重复的根层说明。 */
@@ -907,7 +899,7 @@
     margin-right: 0;
   }
 
-  .material-library-grid {
+  .material-library-page .material-library-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -957,23 +949,9 @@
     align-items: flex-start;
   }
 
-  .material-library-dialog-header > .button-row {
-    width: 100%;
-    justify-content: stretch;
-  }
-
-  .material-library-dialog-header .native-action-button {
-    flex: 1 1 0;
-    min-width: 0;
-  }
-
   .material-library-dialog .material-input-tabs > button,
   .material-library-dialog .row-actions .native-icon-action {
     min-height: var(--apple-touch-height);
-  }
-
-  .material-library-dialog-body > .material-add-disclosure > .bulk-area {
-    max-height: min(380px, 42dvh);
   }
 
   .material-library-dialog-body > .list-tools {
@@ -1047,6 +1025,8 @@
     scroll-snap-align: center;
   }
 
+  .mobile-nav-item .workspace-identity-icon { color: inherit; }
+
   .mobile-nav-item span {
     max-width: 100%;
     overflow: hidden;
@@ -1104,26 +1084,6 @@
     width: 100%;
     max-height: calc(100dvh - 16px);
     min-height: 0;
-  }
-
-  .command-palette-list {
-    max-height: calc(100dvh - 178px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-  }
-
-  .command-palette-row {
-    min-height: 50px;
-    grid-template-columns: 30px minmax(0, 1fr);
-    gap: var(--apple-space-2);
-  }
-
-  .command-palette-icon {
-    width: 30px;
-    height: 30px;
-  }
-
-  .command-palette-row kbd,
-  .command-palette-row > svg:last-child {
-    display: none;
   }
 
   .native-dialog-header,
@@ -1387,13 +1347,15 @@
     white-space: normal;
   }
 
-  .material-library-dialog-body > .material-add-disclosure > .bulk-area {
-    max-height: min(360px, 46dvh);
+  /* 短屏录入和保存共用弹窗正文滚动，消除输入区内部的第二层裁切。 */
+  .material-library-dialog .material-library-dialog-body > .material-add-disclosure[open] > .bulk-area {
+    max-height: none;
+    overflow: visible;
+    padding-block: var(--apple-space-2);
   }
 
-  .material-library-dialog-body > .list-tools {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
+  .material-add-disclosure .toolbar.split { padding-block: 0; }
+  .material-add-disclosure textarea { scroll-margin-block: var(--apple-space-2); }
 
   .material-library-dialog-body {
     overflow-y: auto;
@@ -1618,17 +1580,13 @@
 
   .workspace-module-materials .material-category-sidebar {
     border-right: 0;
-    padding-inline-end: 0;
+    padding: 0;
   }
 
   .material-library-page .material-category-list {
     max-height: 176px;
     padding: 0 var(--apple-space-0-5) var(--apple-space-0-5) 0;
     scrollbar-width: thin;
-  }
-
-  .material-category-scope-list:has(> :nth-child(2)) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .material-category-resizer {
@@ -1851,6 +1809,14 @@
   /* 极窄屏将标题放到首行并把右侧操作对齐到次行末尾，避免标题被挤成单字。 */
   .topbar > .topbar-context { flex: 1 0 100%; }
   .topbar-actions { margin-left: 0; }
+
+  /* 极窄目录中让视图切换和排序共用一行。 */
+  .material-library-catalog .material-library-view-toolbar > .native-menu-field { flex: 1 1 8rem; min-width: 0; }
+  .material-library-catalog .native-menu-field > .native-menu { width: 100%; }
+}
+
+@media (max-width: 599px) and (max-height: 640px) {
+  .mobile-view-materials .topbar .quote-widget { display: none; }
 }
 
 @media (max-width: 480px) {
@@ -1901,6 +1867,32 @@
   .workspace-module-generator .generator-home-page .generator-home-heading h1 { font-size: var(--apple-type-title-2); }
 }
 @media (min-width: 600px) and (max-width: 1023px) and (max-height: 520px) {
+  /* 横屏并排浏览目录与素材，展开分类后搜索和卡片仍在首屏。 */
+  .material-library-page .material-library-browser {
+    display: grid;
+    grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
+    align-items: start;
+  }
+
+  /* 目录收起后只保留入口宽度，卡片的操作与名称尽量同行。 */
+  .material-library-page .material-library-browser:has(.material-category-list[hidden]) {
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  }
+
+  .material-library-page .material-category-list { gap: var(--apple-space-0-5); max-height: 140px; }
+  .material-library-page .material-category-scope-list { padding-bottom: 0; }
+  .material-library-page .category-outline-mobile-list .category-outline-mobile-row { min-height: var(--apple-touch-height); }
+  .material-library-page .category-outline-mobile-select { padding-block: var(--apple-space-1); }
+
+  .material-library-grid[data-view="grid"] .material-library-card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    min-height: 0;
+    padding: var(--apple-space-2) var(--apple-space-3);
+  }
+  .material-library-catalog .material-library-card-main { flex: 1 1 10rem; }
+
   .workspace-module-generator .generator-home-page:not(.generation-stage-page) { grid-template-columns: minmax(0, 1fr); }
   .generator-home-page:not(.generation-stage-page) > .generator-home-settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .generator-home-page:not(.generation-stage-page) > .generator-home-settings .generator-home-source { grid-row: span 2; }

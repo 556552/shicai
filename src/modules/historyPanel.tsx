@@ -14,6 +14,7 @@ import {
 } from './appSupport'
 import { HISTORY_VIRTUAL_ROW_HEIGHT, HISTORY_VIRTUAL_THRESHOLD, IMPORT_REPORT_OVERSCAN } from './appRuntimeConstants'
 import { VirtualFixedList } from './VirtualFixedList'
+import { useMobileTabBarLayout } from './useAppEnvironment'
 import {
   NativeButton,
   BufferedSearchField,
@@ -215,7 +216,10 @@ export function HistoryPanel({
   onOpenGenerator,
   catalogLoading = false,
 }: HistoryPanelProps) {
-  const hasActiveFilter = Boolean(searchTerm || dateFilter || favoriteOnly || groupFilter !== 'all')
+  const compact = useMobileTabBarLayout()
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const hasExtraFilter = Boolean(dateFilter || favoriteOnly || groupFilter !== 'all')
+  const hasActiveFilter = Boolean(searchTerm || hasExtraFilter)
   const isFirstRun = !catalogLoading && !hasActiveFilter && (totalCount ?? histories.length) === 0
   const [contextMenu, setContextMenu] = useState<{ entry: GenerationHistory; x: number; y: number } | null>(null)
 
@@ -235,9 +239,8 @@ export function HistoryPanel({
     <div className="tab-page history-page workspace-module-page history-workspace-page">
       <WorkspacePageOverview
         module="history"
-        eyebrow={isFirstRun ? undefined : '活动记录'}
         title="生成历史"
-        description={isFirstRun ? undefined : `${totalCount ?? histories.length} 条记录 · 可回放规则、复制或导出结果`}
+        description={isFirstRun ? undefined : `${totalCount ?? histories.length} 条记录`}
         actions={isFirstRun ? null : (
           <div className="button-row">
             <NativeButton
@@ -264,7 +267,7 @@ export function HistoryPanel({
           <NativeEmptyState
             icon={<NativeAssetIcon asset={fileAsset} size={24} />}
             title="生成第一条可回放记录"
-            description="每次生成都会自动保存规则与结果。之后可以一键复用、收藏、复制或导出，不必重新配置。"
+            description="生成后自动保存规则和结果，方便下次复用。"
             action={(
               <div className="empty-guide-actions">
                 <NativeButton className="native-action-button primary" type="button" onClick={onOpenGenerator}>
@@ -277,14 +280,23 @@ export function HistoryPanel({
       ) : (
         <>
           <div className="history-tools">
-        <label className="history-filter-field history-filter-search"><span>搜索</span>
-        <BufferedSearchField
-          fieldClassName="search-box"
-          value={searchTerm}
-          onValueChange={onSearchTermChange}
-          placeholder="搜索历史"
-        />
-        </label>
+            <div className="history-filter-field history-filter-search">
+              {!compact ? <span>搜索</span> : null}
+              <BufferedSearchField
+                fieldClassName="search-box"
+                value={searchTerm}
+                onValueChange={onSearchTermChange}
+                aria-label="搜索历史"
+                placeholder="搜索历史"
+              />
+            </div>
+            {/* 手机首屏保留搜索，收起时提示仍在生效的筛选和排序。 */}
+            {compact ? (
+              <NativeButton className="native-action-button" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
+                {filtersOpen ? '收起筛选' : hasExtraFilter ? '已筛选' : sortMode !== 'newest' ? '已排序' : '筛选'}
+              </NativeButton>
+            ) : null}
+            {!compact || filtersOpen ? <>
         <label className="history-filter-field"><span>来源</span>
         <NativeMenu
           className="filter-select"
@@ -338,6 +350,7 @@ export function HistoryPanel({
             onChange={
               (event) => onFavoriteOnlyChange(event.target.checked)}
         />
+            </> : null}
           </div>
           {/* 中文注释：R3——滚动窗口 state 收敛进 VirtualFixedList，滚动只重渲染列表容器组件 */}
           <VirtualFixedList
@@ -367,7 +380,6 @@ export function HistoryPanel({
             className="native-empty-state"
             icon={<WorkspaceIcon module="history" size="empty" />}
             title="没有匹配的历史"
-            description={hasActiveFilter ? '可以重置筛选条件查看完整历史。' : '生成结果后，这里会保留可复用的历史记录。'}
             action={hasActiveFilter ? (
               <NativeButton
                 className="native-action-button"

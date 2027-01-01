@@ -424,7 +424,7 @@ export function SystemSettingsDialog({
     />
   )
 
-  // 中文注释：基础页摘要随内容一起滚动，高级页仍沿用原有双列布局。
+  // 主题切换先于状态摘要，短屏打开分区时就能操作；高级页仍沿用原有双列布局。
   const statusSummary = (
     <div className="system-settings-summary" aria-label="系统状态摘要">
       <span>
@@ -475,7 +475,7 @@ export function SystemSettingsDialog({
                 if (value === 'connection') setConnectionInfoOpen(true)
                 else setBasicSection(value as BasicSettingsSection)
               }}>
-                {BASIC_SETTINGS_SECTIONS.map((section) => <option value={section.id} key={section.id}>设置 · {section.id === basicSection ? sectionTitle : section.label}</option>)}
+                {BASIC_SETTINGS_SECTIONS.map((section) => <option value={section.id} key={section.id}>{section.id === basicSection ? sectionTitle : section.label}</option>)}
                 <option value="connection">数据连接</option>
               </NativeMenu>
             </> : <>
@@ -515,7 +515,6 @@ export function SystemSettingsDialog({
             ) : settingsLevel === 'basic' ? (
               <>
             {basicSection === 'theme' ? <>
-              {statusSummary}
             <section className="system-settings-card experience-theme-card">
               <div className="system-settings-card-head">
                 <span className="eyebrow">体验</span>
@@ -528,6 +527,7 @@ export function SystemSettingsDialog({
                 onChange={(mode) => runUiAction(() => onThemeModeChange(mode))}
               />
             </section>
+            {statusSummary}
             </> : null}
             {basicSection === 'appearance' ? <AppearanceSettingsPanel disabled={busy} onValidityChange={setAppearanceValid} /> : null}
             {basicSection === 'icons' ? <IconSettingsPanel disabled={busy} /> : null}

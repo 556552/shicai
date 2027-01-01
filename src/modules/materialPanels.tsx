@@ -163,7 +163,6 @@ export function MaterialLibraryDialog({
           <header className="material-library-dialog-header" style={headerActions ? { gridTemplateColumns: 'minmax(0, 1fr) auto auto' } : undefined}>
             {header ?? <>
             <div>
-              <span className="eyebrow">素材库内容</span>
               <strong>{title}</strong>
               <small>{description}</small>
             </div>

@@ -170,6 +170,25 @@ test('a mixed library keeps its material reachable in a short viewport with chil
   await expect(lastChild).toBeInViewport()
 })
 
+test('landscape mixed library reveals the input on expansion without a manual scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 667, height: 375 })
+  await openCategories(page, { groups: [
+    { id: 1, name: '父库', categoryId: 1, contentMode: 'mixed', itemCount: 1, moduleCount: 1 },
+    { id: 2, name: '子库', categoryId: 1, parentGroupId: 1, contentMode: 'direct', itemCount: 0 },
+  ] })
+  const card = page.locator('[data-material-group-id="1"] .material-library-card-main')
+  await expect(card).toBeInViewport({ ratio: 1 })
+  await card.click()
+  const form = page.locator('.material-add-disclosure')
+  await form.locator('summary').click()
+  await expect(form.getByRole('textbox', { name: '按行添加素材，每行一条' })).toBeInViewport({ ratio: 1 })
+  await expect(form.getByRole('button', { name: '保存素材', exact: true })).toBeInViewport({ ratio: 1 })
+  await form.locator('summary').click()
+  await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
+  await form.locator('summary').click()
+  await expect(form.getByRole('textbox', { name: '按行添加素材，每行一条' })).toBeInViewport({ ratio: 1 })
+})
+
 test('narrow mixed-library navigation wraps long-path actions and resets only a new library body', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
   const names = ['连续整理的混合父素材库', '第二层需要显示完整来源的混合素材库', '第三层继续新建的混合素材库', '下一层素材库']
@@ -189,6 +208,9 @@ test('narrow mixed-library navigation wraps long-path actions and resets only a 
   await page.locator('[data-material-group-id="1"] .material-library-card-main').click()
   const content = page.getByRole('dialog', { name: '素材库内容', exact: true })
   const body = content.locator('.material-library-dialog-body')
+  // 目录异步加载完成后再滚动正文，避免滚动到仅有加载提示的空容器。
+  await expect(content.locator('.material-library-children')).toBeVisible()
+  await expect(content.locator('.material-library-dialog-header small')).toHaveText('1 条素材')
   const initialBody = await body.elementHandle()
   for (const index of [1, 2]) {
     await body.evaluate((element) => { element.scrollTop = 64 })

@@ -318,8 +318,7 @@
 .material-section-random-candidate small,
 .material-section-random-candidate em,
 .memory-snapshot-warning span,
-:is(.memory-card-answer, .memory-card-explanation) > span,
-.material-add-disclosure > summary small {
+:is(.memory-card-answer, .memory-card-explanation) > span {
   color: var(--apple-text-secondary);
 }
 
@@ -1006,19 +1005,13 @@
   /* 短列表随内容收合；虚拟列表保留稳定的阅读窗口和滚动边界。 */
   .material-library-dialog:not(:has(.material-list.virtualized)) { height: auto; min-height: 0; }
 
-  .material-library-dialog-header {
-    height: 99px;
-    min-height: 99px;
-    padding: var(--apple-space-4);
-  }
-
   .material-library-dialog-header strong {
     font-size: var(--apple-type-title-2);
     line-height: var(--apple-leading-section);
     font-weight: var(--apple-weight-medium);
   }
 
-  .material-library-dialog-header :is(small, .eyebrow) {
+  .material-library-dialog-header small {
     font-size: var(--apple-type-caption);
     line-height: var(--apple-leading-caption);
   }
@@ -1207,7 +1200,7 @@
   display: flex;
   width: 100%;
   min-width: 0;
-  max-width: 360px;
+  max-width: 22.5rem;
   gap: var(--apple-space-0-5);
 }
 

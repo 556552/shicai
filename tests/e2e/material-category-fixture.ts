@@ -76,6 +76,15 @@ export async function openCategories(page: Page, options: { groups?: FixtureGrou
   await page.addInitScript(() => localStorage.setItem('random-token-studio-workspace-module', 'materials'))
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/', { waitUntil: 'domcontentloaded' })
-  await expect(page.locator('.material-category-outline')).toBeVisible({ timeout: 15_000 })
+  await showCategoryOutline(page)
   return state
+}
+
+// 小屏默认收起目录，按实际入口展开后继续验收分类与层级操作。
+export async function showCategoryOutline(page: Page) {
+  const outline = page.locator('.material-category-outline')
+  await outline.waitFor({ state: 'attached', timeout: 15_000 })
+  const collapsed = page.locator('.material-category-heading button[aria-expanded="false"]').filter({ hasText: '大类' })
+  if (await collapsed.isVisible()) await collapsed.click()
+  await expect(outline).toBeVisible({ timeout: 15_000 })
 }

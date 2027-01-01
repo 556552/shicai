@@ -1,7 +1,7 @@
 .material-library-grid {
   flex: 1 1 auto;
   min-height: 0;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13.75rem), 1fr));
   /* 固定高度目录仍按内容撑开每行，说明和编辑控件不能被 auto 轨道压缩裁切。 */
   grid-auto-rows: max-content;
   overflow-x: hidden;
@@ -105,6 +105,13 @@
 
 .material-library-card-actions .native-action-button {
   min-width: 72px;
+}
+
+/* 仅鼠标环境淡出闲置工具，保留菜单、置顶状态和键盘焦点入口。 */
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .material-library-catalog .material-library-card:not(:hover, :focus-within) .material-library-card-actions > :is(.reorder-handle, [aria-pressed="false"]) {
+    opacity: 0;
+  }
 }
 
 /* 视图样式随素材库懒加载；按内容区宽度收拢列，分类栏调整后也能及时适配。 */

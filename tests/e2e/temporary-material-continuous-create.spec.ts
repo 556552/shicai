@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openCategories } from './material-category-fixture'
+import { openCategories, showCategoryOutline } from './material-category-fixture'
 import { projectMaterialGroupHierarchy } from '../../shared/materialHierarchy.mjs'
 
 type Mode = 'modules' | 'mixed'
@@ -14,7 +14,7 @@ async function fixture(page: Page, mode: Mode, siblingCount = 0) {
   if (siblingCount) {
     state.data.categories.push(...Array.from({ length: siblingCount }, (_, index) => ({ ...state.data.categories[0], id: 1000 + index, name: `已有目录 ${index + 1}`, parentId: 1, sortOrder: index + 2 })))
     await page.reload({ waitUntil: 'domcontentloaded' })
-    await expect(page.locator('.material-category-outline')).toBeVisible()
+    await showCategoryOutline(page)
   }
   await page.evaluate(async (value) => {
     const { rememberMaterialLibraryMode } = await import('../../src/modules/materialLibraryModes.ts')

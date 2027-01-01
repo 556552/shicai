@@ -1,6 +1,4 @@
-import { Brain } from 'lucide-react'
 import { useMemo } from 'react'
-import { NativeEmptyState } from '../ui/native'
 import type {
   AppSettings,
   MaterialGroup,
@@ -20,7 +18,7 @@ import {
   MemoryUpcomingPanel,
   useMemoryReviewOrder,
 } from './memoryPanels'
-import { WorkspaceIcon, WorkspaceModuleLoading, WorkspacePageOverview } from './workspaceIdentity'
+import { WorkspaceModuleLoading, WorkspacePageOverview } from './workspaceIdentity'
 import { LearningWorkspace } from './learningWorkspace'
 import type { LearningStartSource } from './learningTypes'
 
@@ -115,6 +113,7 @@ export function MemoryWorkspace({
           const review = orderedReviews[0]
           if (review) void onBeginReview(review)
         }}
+        // 今日和进度页已有各自的空态，无记忆计划时不再追加第二份引导。
         reviewContent={hasPlans ? (
           <MemoryDueReviewPanel
             reviews={orderedReviews}
@@ -129,13 +128,7 @@ export function MemoryWorkspace({
             onReorderReview={reorderReview}
             onUpdateReview={onUpdateReview}
           />
-        ) : (
-          <NativeEmptyState
-            icon={<WorkspaceIcon module="memory" size="empty" />}
-            title="还没有到期复习"
-            description="可以从“练习”开始一次学习，或从素材详情直接选择“开始学习”。"
-          />
-        )}
+        ) : null}
         progressContent={hasPlans ? (
           <>
             <MemorySummaryGrid summary={summary} />
@@ -183,13 +176,7 @@ export function MemoryWorkspace({
               onAdjustWeights={onAdjustWeights}
             />
           </>
-        ) : (
-          <NativeEmptyState
-            icon={<Brain size={24} />}
-            title="完成学习后，这里会出现进展"
-            description="系统将根据无提示回忆、信心评分和错误类型生成可行动的反馈。"
-          />
-        )}
+        ) : null}
       />}
     </div>
   )

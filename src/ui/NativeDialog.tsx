@@ -14,6 +14,8 @@ export type NativeDialogProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & 
   'data-dialog-layout'?: 'compact'
   description?: ReactNode
   eyebrow?: ReactNode
+  /** 搜索等页头控件与关闭按钮同排。无标题时仍用 label 标识弹窗。 */
+  headerContent?: ReactNode
   footer?: ReactNode | ((requestClose: () => void) => ReactNode)
   label: string
   /** 窄屏让出顶栏/底栏时保持非模态，触摸与键盘都可继续访问工作区导航。 */
@@ -34,6 +36,7 @@ export function NativeDialog({
   description,
   eyebrow,
   footer,
+  headerContent,
   label,
   leaveWorkspaceChrome = false,
   closeBehavior = 'dismiss',
@@ -91,12 +94,13 @@ export function NativeDialog({
         aria-describedby={hasDescription ? descriptionId : undefined}
         {...props}
       >
-        {title || eyebrow || description || onClose ? (
+        {title || eyebrow || description || headerContent || onClose ? (
           <header className="native-dialog-header">
             <div>
               {eyebrow ? <span className="eyebrow">{eyebrow}</span> : null}
               {title ? <h2 className="native-dialog-title" id={headingId}>{title}</h2> : null}
               {description ? <p id={descriptionId}>{description}</p> : null}
+              {headerContent}
             </div>
             {onClose ? <NativeIconButton icon={closeIcon ?? <NativeCloseIcon />} label="关闭" disabled={locked} onClick={requestClose} /> : null}
           </header>

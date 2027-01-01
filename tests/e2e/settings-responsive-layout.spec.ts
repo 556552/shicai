@@ -40,6 +40,8 @@ for (const [width, height, fontSize] of [[900, 700, 16], [320, 844, 32], [768, 1
       const menu = dialog.getByRole('combobox', { name: '基础设置分区', exact: true })
       if (await menu.isVisible()) await menu.selectOption('theme')
       else await dialog.getByRole('navigation', { name: '基础设置分区' }).getByRole('button', { name: '主题模式', exact: true }).click()
+      // 首屏应能直接切换主题，无需先滚过系统状态摘要。
+      await expect(dialog.getByRole('radiogroup', { name: '主题模式', exact: true })).toBeInViewport({ ratio: 1 })
       const assertLabels = async () => {
         const clipped = await dialog.locator('.native-segmented-option > span').evaluateAll(elements => elements.filter(element => element.clientWidth && (element.scrollWidth > element.clientWidth + 1 || element.scrollHeight > element.clientHeight + 1)).map(element => element.textContent))
         expect.soft(clipped, 'segmented labels remain complete').toEqual([])

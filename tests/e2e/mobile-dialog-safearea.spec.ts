@@ -70,7 +70,19 @@ test('设置和命令面板旋转后仍避开顶部和两侧安全区', async ({
   await close.click()
   await expect(close).toBeHidden()
   await page.keyboard.press('ControlOrMeta+k')
-  await expect.poll(() => page.getByRole('searchbox', { name: '搜索命令', exact: true }).evaluate(inside)).toBe(true)
+  const search = page.getByRole('searchbox', { name: '搜索命令', exact: true })
+  await expect.poll(() => search.evaluate(inside)).toBe(true)
+
+  // 搜索后高度也要让出底栏，放大文字时至少能读完当前命令。
+  await page.setViewportSize({ width: 667, height: 375 })
+  await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
+  await search.fill('打开设置')
+  const list = page.getByRole('listbox', { name: '可执行命令' })
+  await expect(list.getByRole('option').first()).toBeInViewport({ ratio: 1 })
+  await search.press('ArrowDown')
+  await expect(list.getByRole('option', { selected: true })).toBeInViewport({ ratio: 1 })
+  const nav = await page.locator('.mobile-nav').boundingBox()
+  expect(await list.evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(nav!.y + 1)
 })
 
 test('mobile lazy dialog fits above navigation while its tool is loading', async ({ page }) => {

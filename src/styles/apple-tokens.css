@@ -468,6 +468,15 @@
 .reader-line-standard { --apple-reader-leading: var(--apple-leading-reading); }
 .reader-line-relaxed { --apple-reader-leading: var(--apple-leading-loose); }
 
+/* 短屏弹窗页头按文字行高放大，保留触控下限和正文空间。 */
+@media (max-width: 1023px) {
+  :is(.system-settings-header, .command-palette-dialog .native-dialog-header) {
+    --apple-touch-height: max(var(--apple-space-11), var(--apple-leading-section));
+    --apple-control-height: var(--apple-touch-height);
+    --apple-icon-control-height: var(--apple-touch-height);
+  }
+}
+
 /* 宽屏平板同样使用触控尺寸，不能只依赖窄屏断点。 */
 @media (pointer: coarse) {
   :root { --apple-control-height: var(--apple-touch-height); }

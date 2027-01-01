@@ -111,8 +111,8 @@ function MaterialLibrarySurface({ view, workspace, onReturnToParent }: { view: A
   if (currentGroup?.contentMode === 'modules') return null
   // 只有启用入口时复用标题栏，目录和父库导航仍留在正文。
   const compact = currentGroup && currentGroup.parentGroupId == null && !canContainMaterialGroups(currentGroup)
-  const libraryTools = !filesOpen && groupId !== null ? <Suspense fallback={null}><MaterialLibraryChildren key={groupId} groupId={groupId} workspace={workspace} browseCache={childrenBrowseCache} onReturnToParent={onReturnToParent} onCloseContent={view.dialog.onClose} /></Suspense> : null
-  return <MaterialLibraryDialog {...view.dialog} headerActions={compact ? libraryTools : null} manageFocus contentKey={groupId ?? undefined} closeBehavior={filesOpen ? 'navigate' : 'dismiss'} className={filesOpen ? 'library-files-dialog' : undefined} label={filesOpen ? '文件保存中转' : undefined} onClose={filesOpen ? closeFiles : view.dialog.onClose} header={filesOpen ? <><div><strong>文件保存中转</strong></div><span className="library-file-button-row" onKeyDownCapture={(event) => { if (event.key === 'Escape' && fileMenu) { event.preventDefault(); event.stopPropagation(); setFileMenu(false); event.currentTarget.querySelector<HTMLButtonElement>('[aria-label="更多文件工具"]')?.focus({ preventScroll: true }) } }}>
+  const libraryTools = !filesOpen && groupId !== null ? <MaterialLibraryChildren key={groupId} groupId={groupId} workspace={workspace} browseCache={childrenBrowseCache} onReturnToParent={onReturnToParent} onCloseContent={view.dialog.onClose} /> : null
+  return <MaterialLibraryDialog {...view.dialog} headerActions={compact && libraryTools ? <Suspense fallback={null}>{libraryTools}</Suspense> : null} manageFocus contentKey={groupId ?? undefined} closeBehavior={filesOpen ? 'navigate' : 'dismiss'} className={filesOpen ? 'library-files-dialog' : undefined} label={filesOpen ? '文件保存中转' : undefined} onClose={filesOpen ? closeFiles : view.dialog.onClose} header={filesOpen ? <><div><strong>文件保存中转</strong></div><span className="library-file-button-row" onKeyDownCapture={(event) => { if (event.key === 'Escape' && fileMenu) { event.preventDefault(); event.stopPropagation(); setFileMenu(false); event.currentTarget.querySelector<HTMLButtonElement>('[aria-label="更多文件工具"]')?.focus({ preventScroll: true }) } }}>
     <NativePopover data-dialog-escape="local" open={fileMenu} placement="bottom-end" role="menu" aria-label="文件工具" onBlur={(event) => { if (!event.currentTarget.parentElement?.contains(event.relatedTarget)) setFileMenu(false) }} anchor={<NativeIconButton icon={<NativeAssetIcon asset={moreAsset} size={18} />} label="更多文件工具" data-dialog-escape={fileMenu ? 'local' : undefined} aria-expanded={fileMenu} onClick={() => setFileMenu((value) => !value)} />}><NativeButton role="menuitem" data-dialog-autofocus onClick={() => { setFileTools((value) => !value); setFileMenu(false) }}>{fileTools ? '隐藏搜索与文件工具' : '显示搜索与文件工具'}</NativeButton></NativePopover><NativeIconButton icon={<NativeCloseIcon />} label="关闭文件保存中转" onClick={closeFiles} disabled={view.dialog.busy} />
   </span></> : undefined}>
     <MaterialLibraryContents key={groupId} view={view} groups={groups} libraryTools={compact ? null : libraryTools} filesOpen={filesOpen} showFileTools={fileTools} onOpenFiles={() => { filesOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setFilesOpen(true) }} onOpenMaterials={closeFiles} />
@@ -123,8 +123,9 @@ function MaterialLibrarySurface({ view, workspace, onReturnToParent }: { view: A
 function MaterialLibraryContents({ view, groups, libraryTools, filesOpen, showFileTools, onOpenFiles, onOpenMaterials }: { view: AppMaterialLibraryDialogView; groups: AppMaterialsRouteProps['overview']['groups']; libraryTools: ReactNode; filesOpen: boolean; showFileTools: boolean; onOpenFiles: () => void; onOpenMaterials: () => void }) {
   const pagination = view.list.pagination
   const groupId = view.composer.selectedGroupId
+  // 子库目录与正文一起显示，避免目录迟到把已展开的录入区推到屏外。
   return (
-    <>
+    <Suspense fallback={<span role="status">正在加载子素材库…</span>}>
       {libraryTools}
       <MaterialComposerPanel {...view.composer} filesOpen={filesOpen} onOpenFiles={onOpenFiles} onOpenMaterials={onOpenMaterials} />
       {filesOpen && groupId !== null ? (
@@ -155,6 +156,6 @@ function MaterialLibraryContents({ view, groups, libraryTools, filesOpen, showFi
           />
         </>
       )}
-    </>
+    </Suspense>
   )
 }
