@@ -99,6 +99,7 @@ export type MaterialLibraryDialogProps = {
   className?: string
   description: ReactNode
   header?: ReactNode
+  headerActions?: ReactNode
   label?: string
   manageFocus?: boolean
   closeBehavior?: 'dismiss' | 'navigate'
@@ -113,6 +114,7 @@ export function MaterialLibraryDialog({
   className,
   description,
   header,
+  headerActions,
   label = '素材库内容',
   manageFocus = false,
   closeBehavior = 'dismiss',
@@ -158,13 +160,14 @@ export function MaterialLibraryDialog({
         }}
       >
         <div className={`material-library-dialog${className ? ` ${className}` : ''}${closing ? ' closing' : ''}`}>
-          <header className="material-library-dialog-header">
+          <header className="material-library-dialog-header" style={headerActions ? { gridTemplateColumns: 'minmax(0, 1fr) auto auto' } : undefined}>
             {header ?? <>
             <div>
               <span className="eyebrow">素材库内容</span>
               <strong>{title}</strong>
               <small>{description}</small>
             </div>
+            {headerActions}
             <NativeButton
               className="native-icon-action"
               type="button"

@@ -51,7 +51,7 @@ export function MaterialLibraryChildren({ groupId, workspace, browseCache, onRet
   const containsChildren = canContainMaterialGroups(group)
   const path = hierarchy.pathIds(groupId).map((id) => hierarchy.byId.get(id)?.name).filter(Boolean).join(' › ')
   const showContextCopy = group.parentGroupId != null || containsChildren
-  return <section className="material-library-children" aria-label="子素材库">
+  return <section className="material-library-children" style={showContextCopy ? undefined : { padding: 0, marginInlineStart: 'auto', flexShrink: 0 }} aria-label="子素材库">
     <header className="material-library-view-toolbar">
       {showContextCopy ? <div className="material-library-card-copy" style={{ flex: '1 1 14rem' }}>
         <strong title={path}>{group.parentGroupId == null && containsChildren ? '子素材库' : path}</strong>
