@@ -18,7 +18,19 @@ export const remarkDisplayAutolink: Plugin<[DisplayAutolinkRemarkOptions?], Root
 
 function repairAutolinkNodes(parent: Parent) {
   const children: RootContent[] = []
-  parent.children.forEach((child) => {
+  // GFM 可能把同一条记录切成错误的邮箱链接和零散文本，先还原相邻自动链接。
+  const merged: RootContent[] = []
+  for (const child of parent.children) {
+    const label = child.type === 'link' ? linkText(child) : ''
+    const previous = merged.at(-1)
+    const raw = child.type === 'text' ? child.value
+      : child.type === 'link' && (child.url === 'mailto:' + label || child.url === label) ? label : null
+    if (raw !== null && previous?.type === 'text' && (previous.value.includes('----') || raw.includes('----'))) {
+      previous.value += raw
+    } else if (child.type === 'link' && raw?.includes('----')) merged.push({ type: 'text', value: raw })
+    else merged.push(child)
+  }
+  merged.forEach((child) => {
     if (child.type === 'link' && isAutolinkLike(child)) {
       const text = linkText(child)
       const segments = splitDisplayLinkSegments(text)
@@ -74,7 +86,9 @@ function nodesFromSegments(segments: DisplayLinkSegment[]): PhrasingContent[] {
   return segments.map((segment) => (
     segment.type === 'link'
       ? { type: 'link', url: segment.href, children: [{ type: 'text', value: segment.text }] }
-      : { type: 'text', value: segment.text }
+      : segment.type === 'field'
+        ? { type: 'emphasis', data: { hName: 'span', hProperties: { className: ['display-copy-field'] } }, children: [{ type: 'text', value: segment.text }] }
+        : { type: 'text', value: segment.text }
   ))
 }
 

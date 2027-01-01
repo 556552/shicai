@@ -1,6 +1,7 @@
 import { Fragment, memo, useMemo } from 'react'
 import { displayReaderHighlightWithinBudget } from './displayRuntime'
 import { displayLinkifyEnabled, splitDisplayLinkSegments } from './displayLinkify'
+import { displayHoldCopy } from './displayHoldCopy'
 import './styles/apple-autolink.css'
 
 type DisplayLinkifiedTextProps = {
@@ -27,8 +28,10 @@ export const DisplayLinkifiedText = memo(function DisplayLinkifiedText({
       {segments.map((segment, index) => {
         const highlighted = highlightDisplayText(segment.text, highlightKeywords)
         if (segment.type === 'text') return <Fragment key={`${index}:${segment.text.slice(0, 24)}`}>{highlighted}</Fragment>
+        if (segment.type === 'field') return <span key={index} className="display-copy-field" {...displayHoldCopy}>{highlighted}</span>
         return (
           <a
+            {...displayHoldCopy}
             className="display-autolink"
             href={segment.href}
             key={`${index}:${segment.href}`}

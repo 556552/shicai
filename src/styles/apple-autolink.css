@@ -7,6 +7,26 @@
   text-underline-offset: 2px;
 }
 
+.display-copy-field {
+  color: var(--apple-link);
+  cursor: text;
+  overflow-wrap: anywhere;
+}
+
+[data-copy-notice] { position: relative; }
+[data-copy-notice]::before {
+  content: attr(data-copy-notice);
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  padding: 2px 6px;
+  border-radius: var(--apple-radius-small);
+  color: var(--apple-text);
+  background: var(--apple-surface-solid);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 .display-autolink:hover {
   text-decoration-thickness: 2px;
 }

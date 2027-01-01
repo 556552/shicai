@@ -16,6 +16,7 @@ export type DisplayLinkMatch = {
 
 export type DisplayLinkSegment =
   | { type: 'text'; text: string }
+  | { type: 'field'; text: string }
   | { type: 'link'; text: string; href: string; kind: DisplayLinkKind }
 
 export type DisplayLinkifyOptions = {
@@ -75,6 +76,33 @@ export function findDisplayLinks(text: string, options?: DisplayLinkifyOptions):
 }
 
 export function splitDisplayLinkSegments(text: string, options?: DisplayLinkifyOptions): DisplayLinkSegment[] {
+  // 先按记录分隔符拆开，避免邮箱域名吞掉后续字段。普通网址中的连续短横线保持原样。
+  if (options || !text.includes('----') || !text.includes('@') || text.length > DISPLAY_LINKIFY_MAX_CHARS) {
+    return splitLinks(text, options)
+  }
+  const result: DisplayLinkSegment[] = []
+  let cursor = 0
+  for (const token of text.matchAll(/\S+/g)) {
+    if (!token[0].includes('----') || !token[0].includes('@')) continue
+    const fields = token[0].split(/(-{4,})/)
+    const email = findDisplayLinks(fields[0]).at(-1)
+    if (email?.kind !== 'email' || email.end !== fields[0].length) continue
+    result.push(...splitLinks(text.slice(cursor, token.index + fields[0].length)))
+    for (let i = 1; i < fields.length; i += 2) {
+      result.push({ type: 'text', text: fields[i] })
+      const value = fields[i + 1]
+      if (/^(?:https?:\/\/|www\.)/i.test(value)) result.push(...splitLinks(value))
+      else if (value) result.push({ type: 'field', text: value })
+    }
+    cursor = token.index + token[0].length
+    if (result.length > DISPLAY_LINKIFY_MAX_MATCHES) return splitLinks(text)
+  }
+  if (!cursor) return splitLinks(text)
+  if (cursor < text.length) result.push(...splitLinks(text.slice(cursor)))
+  return result
+}
+
+function splitLinks(text: string, options?: DisplayLinkifyOptions): DisplayLinkSegment[] {
   const matches = findDisplayLinks(text, options)
   if (!matches.length) return [{ type: 'text', text }]
   const segments: DisplayLinkSegment[] = []

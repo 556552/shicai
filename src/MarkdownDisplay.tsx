@@ -9,6 +9,8 @@ import remarkMath from 'remark-math'
 import type { Code, Parent, Root, RootContent } from 'mdast'
 import type { Plugin } from 'unified'
 import './styles/apple-markdown.css'
+import './styles/apple-autolink.css'
+import { displayHoldCopy } from './displayHoldCopy'
 import { CodeBlock } from './CodeBlock'
 import { resolvedColorSchemeSnapshot, subscribeResolvedColorScheme, type ResolvedColorScheme } from './colorScheme'
 import { measureDisplayTask, recordDisplayDuration } from './displayTelemetry'
@@ -106,6 +108,7 @@ const MARKDOWN_SANITIZE_SCHEMA = {
     ...defaultSchema.attributes,
     '*': SANITIZED_GLOBAL_ATTRIBUTES,
     a: [...(defaultSchema.attributes?.a ?? []), ['id', /^user-content-fnref-[\w-]+$/]],
+    span: [...(defaultSchema.attributes?.span ?? []), ['className', 'display-copy-field']],
     audio: ['controls', 'preload', 'src'],
     h2: [...(defaultSchema.attributes?.h2 ?? []), ['id', 'user-content-footnote-label']],
     li: [...(defaultSchema.attributes?.li ?? []), ['id', /^user-content-fn-[\w-]+$/]],
@@ -163,6 +166,7 @@ const MarkdownContent = memo(function MarkdownContent({ source, config, resource
         <MarkdownInsideLinkContext.Provider value={true}>
           <a
             {...props}
+            {...(!samePageFragment && typeof children === 'string' ? displayHoldCopy : {})}
             href={safeHref}
             target={samePageFragment ? undefined : '_blank'}
             rel={samePageFragment ? undefined : 'noreferrer'}
@@ -213,6 +217,7 @@ const MarkdownContent = memo(function MarkdownContent({ source, config, resource
       return <code className={className}>{children}</code>
     },
     span({ className, children, ...props }) {
+      if (className === 'display-copy-field') return <span className={className} {...displayHoldCopy}>{children}</span>
       if (typeof className === 'string' && className.includes('math-inline')) {
         return <MarkdownKatex tex={mathChildrenText(children)} display={false} />
       }

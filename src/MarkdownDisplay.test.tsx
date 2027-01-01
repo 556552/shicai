@@ -375,6 +375,14 @@ describe('MarkdownDisplay', () => {
     expect(html).toContain('https://example.com/chart.png')
   })
 
+  it('separates email, literal fields and URL for independent copying', () => {
+    const source = '邮箱 user@example.com----demo@999----https://example.org/path'
+    const html = renderToStaticMarkup(createElement(MarkdownDisplay, { source }))
+    expect(html).toContain('href="mailto:user@example.com"')
+    expect(html).toContain('<span class="display-copy-field">demo@999</span>')
+    expect(html).toContain('href="https://example.org/path"')
+  })
+
   it('repairs CJK-swallowed autolinks and leaves fenced URLs alone', () => {
     const swallowed = renderToStaticMarkup(createElement(MarkdownDisplay, {
       source: '验证码链接https://2fa.live/tok/后面接秘钥',
