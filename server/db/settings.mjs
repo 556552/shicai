@@ -336,6 +336,7 @@ export async function loadSettings(conn, options = {}) {
   settings.pinnedMaterialGroupIds = normalizePinnedMaterialGroupIds(
     values.get('material_pinned_group_ids') ?? settings.pinnedMaterialGroupIds,
   )
+  settings.materialOutline = normalizeMaterialOutline(values.get('material_outline'))
   settings.pinnedMaterialCategoryIds = normalizePinnedMaterialCategoryIds(
     values.get('material_pinned_category_ids') ?? settings.pinnedMaterialCategoryIds,
   )
@@ -358,6 +359,17 @@ export async function loadSettings(conn, options = {}) {
   }
 
   return settings
+}
+
+// 仅保存目录节点标识，不把分类名称或设备布局写入共享设置。
+function normalizeMaterialOutline(value) {
+  if (typeof value === 'string') {
+    try { value = JSON.parse(value) } catch { return null }
+  }
+  if (!Array.isArray(value?.collapsedIds)) return null
+  const branches = Object.entries(value.branches ?? {}).filter(([key, expanded]) =>
+    /^(unclassified|library:[1-9]\d*)$/.test(key) && typeof expanded === 'boolean')
+  return { collapsedIds: normalizePinnedMaterialCategoryIds(value.collapsedIds), branches: Object.fromEntries(branches) }
 }
 
 function settingsPairs(settings) {
@@ -396,6 +408,7 @@ function settingsPairs(settings) {
     ['memory_paused_group_ids', JSON.stringify(normalizeMemoryPlanGroupIds(settings.memoryPausedGroupIds))],
     ['material_pinned_group_ids', JSON.stringify(normalizePinnedMaterialGroupIds(settings.pinnedMaterialGroupIds))],
     ['material_group_order_ids', JSON.stringify(normalizeMaterialGroupOrderIds(settings.materialGroupOrderIds))],
+    ...(settings.materialOutline ? [['material_outline', JSON.stringify(normalizeMaterialOutline(settings.materialOutline))]] : []),
     ['material_pinned_category_ids', JSON.stringify(normalizePinnedMaterialCategoryIds(settings.pinnedMaterialCategoryIds))],
     ['quote_spotlight_mode', quoteSpotlight.mode],
     ['quote_spotlight_visibility', quoteSpotlight.visibility],

@@ -41,6 +41,22 @@ test('category pins round-trip through app settings independently from group pin
   assert.deepEqual((await loadSettings(conn)).pinnedMaterialCategoryIds, [])
 })
 
+test('material outline keeps nested branches across reloads and distinguishes all expanded from unset', async () => {
+  const conn = settingsConnection()
+  const defaults = { ...DEFAULT_SETTINGS, defaultGroupId: 1 }
+  await saveSettingsToDb(conn, defaults)
+  assert.equal((await loadSettings(conn)).materialOutline, null)
+  const branches = { unclassified: false, 'library:3': true, 'library:4': false }
+  for (const collapsedIds of [[9, 12], []]) {
+    const materialOutline = { collapsedIds, branches }
+    await saveSettingsToDb(conn, { ...defaults, materialOutline })
+    await saveSettingsToDb(conn, defaults)
+    assert.deepEqual((await loadSettings(conn)).materialOutline, materialOutline)
+  }
+  conn.values.set('material_outline', '{broken')
+  assert.equal((await loadSettings(conn)).materialOutline, null)
+})
+
 test('backup restoration remaps pinned category IDs and drops missing or legacy references', async () => {
   const conn = settingsConnection()
   const context = { categoryKeyToId: new Map([['category-3', 103], ['category-9', 109]]), groupNameToId: new Map([['Library', 1]]) }

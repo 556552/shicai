@@ -194,6 +194,10 @@ export function createAppMaterialsRoutePresenter({
       onRenameCategory: libraryActions.renameMaterialCategory,
       onRenameGroup: libraryActions.renameMaterialGroup,
       onTogglePinGroup: libraryActions.togglePinnedMaterialGroup,
+      outlineSync: {
+        value: data?.settings.materialOutline,
+        save: (materialOutline) => settings.persist({ materialOutline }),
+      },
       pinnedGroupIds: data?.settings.pinnedMaterialGroupIds ?? [],
       onReorderGroup: libraryActions.reorderMaterialGroup,
       groupOrderIds: data?.settings.materialGroupOrderIds ?? [],

@@ -51,7 +51,7 @@ import {
   MATERIAL_CATEGORY_SIDEBAR_MIN_WIDTH,
   clampMaterialCategorySidebarWidth,
 } from './materialCategoryOutlinePreference'
-import { useMaterialCategoryOutlinePreference } from './useMaterialCategoryOutlinePreference'
+import { useMaterialCategoryOutlinePreference, type MaterialOutlineSync } from './useMaterialCategoryOutlinePreference'
 import { materialCategoryReorder } from './materialCategoryOrdering'
 import { orderMaterialGroups } from './materialGroupOrdering'
 import { materialLibraryOutlineIndex, materialLibraryOutlineNodes } from './materialLibraryOutline'
@@ -103,6 +103,7 @@ export type MaterialLibraryWorkspaceProps = {
   onTogglePinCategory: (categoryId: number) => Promise<boolean>
   pinnedCategoryIds: number[]
   onTogglePinGroup: (groupId: number) => void | Promise<boolean>
+  outlineSync?: MaterialOutlineSync
   pinnedGroupIds: number[]
   groupOrderIds: number[]
   onReorderGroup: MaterialLibraryReorderAction
@@ -143,6 +144,7 @@ export function MaterialLibraryWorkspace({
   onTogglePinGroup,
   onTogglePinCategory,
   pinnedCategoryIds,
+  outlineSync,
   pinnedGroupIds,
   groupOrderIds,
   onReorderGroup,
@@ -187,7 +189,6 @@ export function MaterialLibraryWorkspace({
   const [graphWorkbenchOpen, setGraphWorkbenchOpen] = useState(false)
   const newCategoryNameRef = useRef<HTMLInputElement | null>(null)
   const createCategoryTriggerRef = useRef<HTMLButtonElement | null>(null)
-  const [outlineBranches, setOutlineBranches] = useState<ReadonlyMap<string, boolean>>(() => new Map())
   const sidebarResizeRef = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(null)
   const pinnedCategorySet = useMemo(() => new Set(pinnedCategoryIds), [pinnedCategoryIds])
   const categoryIndex = useMemo(() => createMaterialCategoryIndex(categories, pinnedCategorySet), [categories, pinnedCategorySet])
@@ -206,7 +207,7 @@ export function MaterialLibraryWorkspace({
   const categoryWritePending = useRef(false)
   const [savingCategoryOrder, setSavingCategoryOrder] = useState(false)
   const categoryOrderDisabled = busy || !statusOk || savingCategoryOrder
-  const outlinePreference = useMaterialCategoryOutlinePreference(dbConfig, 'library', categories, categoryIndex)
+  const outlinePreference = useMaterialCategoryOutlinePreference(dbConfig, 'library', categories, categoryIndex, outlineSync)
   const { preference: viewPreference, setPreference: setViewPreference } = useMaterialLibraryViewPreference(dbConfig)
   const sidebarWidth = outlinePreference.sidebarWidth
   const rememberedCategoryParent = readMaterialCategoryParentPreference(dbConfig)
@@ -726,7 +727,7 @@ export function MaterialLibraryWorkspace({
     const containsSelection = (id: number) => typeof filter === 'number'
       && (filter !== id || libraryId !== null) && categoryIndex.hasDescendant(id, filter)
     const selectedAncestors = new Set(libraryId === null ? [] : libraryOutline.hierarchy.ancestorIds(libraryId).map((id) => `library:${id}`))
-    const isBranchExpanded = (key: string) => selectedAncestors.has(key) || (outlineBranches.get(key) ?? key === selectedKey)
+    const isBranchExpanded = (key: string) => selectedAncestors.has(key) || (outlinePreference.branches[key] ?? key === selectedKey)
     const unclassifiedContainsSelection = libraryId !== null && filter === 'unclassified'
     const unclassifiedExpanded = unclassifiedContainsSelection || isBranchExpanded('unclassified')
     return (
@@ -945,7 +946,7 @@ export function MaterialLibraryWorkspace({
                 if (!key.startsWith('category:')) {
                   if (key === 'unclassified' && unclassifiedContainsSelection) selectCategory('unclassified')
                   const expanded = key === 'unclassified' ? unclassifiedExpanded : isBranchExpanded(key)
-                  setOutlineBranches((previous) => new Map(previous).set(key, !expanded))
+                  outlinePreference.setBranch(key, !expanded)
                   return
                 }
                 const category = categories.find((entry) => entry.id === Number(key.slice('category:'.length)))

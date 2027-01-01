@@ -185,6 +185,7 @@ export type AppSettings = {
   memoryPlanTags: string[]
   memoryPausedStates: MemoryPauseState[]
   memoryPausedGroupIds: number[]
+  materialOutline?: { collapsedIds: number[]; branches: Record<string, boolean> } | null
   pinnedMaterialGroupIds?: number[]
   materialGroupOrderIds?: number[]
   pinnedMaterialCategoryIds?: number[]
