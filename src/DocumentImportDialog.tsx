@@ -1354,8 +1354,15 @@ export function DocumentImportDialog({
     }
   }
 
-  async function autoSliceActivePage() {
-    const targets = activePage ? [activePage] : pdfPages
+  function autoSliceActivePage() {
+    return autoSlicePages(activePage ? [activePage] : pdfPages, '已按固定高度切出')
+  }
+
+  function autoSliceRenderedPages() {
+    return autoSlicePages(pdfPages, '已批量切出')
+  }
+
+  async function autoSlicePages(targets: PdfPageImage[], message: string) {
     if (!targets.length) {
       setStatusText('请先渲染 PDF 页面')
       return
@@ -1364,29 +1371,10 @@ export function DocumentImportDialog({
     try {
       const next: DocumentPreviewItem[] = []
       for (const page of targets) {
+        // 用实际产出的切片数续编标题，跳过空白切片时也保持连续。
         next.push(...await slicePageByHeight(page, autoSliceHeight, next.length))
       }
-      appendPreviewItems(next, `已按固定高度切出 ${next.length} 块`)
-    } catch (error) {
-      setStatusText(errorMessage(error))
-      onNotice(errorMessage(error))
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  async function autoSliceRenderedPages() {
-    if (!pdfPages.length) {
-      setStatusText('请先渲染 PDF 页面')
-      return
-    }
-    setLoading(true)
-    try {
-      const next: DocumentPreviewItem[] = []
-      for (const page of pdfPages) {
-        next.push(...await slicePageByHeight(page, autoSliceHeight, next.length))
-      }
-      appendPreviewItems(next, `已批量切出 ${next.length} 块`)
+      appendPreviewItems(next, `${message} ${next.length} 块`)
     } catch (error) {
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
