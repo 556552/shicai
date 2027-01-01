@@ -1167,11 +1167,18 @@ html[data-desktop-platform='macos'] .app-toolbar {
   gap: 0;
 }
 
+/* 沿用系统字体和用户字号，分组、普通项与当前项用字重区分。 */
+.module-nav-group > span,
+.module-nav-more-toggle,
+.module-nav-row {
+  font-family: var(--apple-font);
+}
+
 .module-nav-group > span {
   padding: var(--apple-space-3) var(--apple-space-2);
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
-  font-weight: var(--apple-weight-regular);
+  font-weight: var(--apple-weight-medium);
   line-height: var(--apple-leading-caption);
 }
 
@@ -1186,7 +1193,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   border-radius: var(--apple-radius-chip);
   color: var(--apple-text-secondary);
   background: transparent;
-  font-size: var(--apple-type-subheadline);
+  font-size: var(--apple-type-caption);
   font-weight: var(--apple-weight-medium);
   line-height: var(--apple-leading-caption);
   text-align: left;
@@ -1255,7 +1262,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .module-nav-row.active strong {
-  font-weight: var(--apple-weight-semibold);
+  font-weight: var(--apple-weight-medium);
 }
 
 .module-nav-row :is(strong, small) {
@@ -1269,9 +1276,9 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .module-nav-row strong {
-  font-size: var(--apple-type-subheadline);
-  font-weight: var(--apple-weight-medium);
-  line-height: var(--apple-leading-caption);
+  font-size: var(--apple-type-body);
+  font-weight: var(--apple-weight-regular);
+  line-height: var(--apple-leading-compact);
 }
 
 .recent-open-row:is(:hover, :focus-visible),

@@ -42,9 +42,13 @@
   margin: 0;
   overflow: auto;
   color: var(--apple-text);
-  font-size: var(--apple-type-title-2);
-  font-weight: var(--apple-weight-medium);
-  line-height: var(--apple-leading-reading);
+  /* 短语录均衡断行，长文保留自然换行和系统字号调整。 */
+  font-family: var(--apple-font);
+  font-size: var(--apple-type-section);
+  font-weight: var(--apple-weight-regular);
+  line-height: var(--apple-leading-body);
+  text-wrap: balance;
+  line-break: strict;
 }
 
 .quote-detail-tags,
