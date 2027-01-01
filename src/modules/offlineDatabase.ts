@@ -1,3 +1,4 @@
+import { offlineSnapshotSize } from './offlineSnapshotSize'
 import { validateCommandPayload } from '../../shared/commandSchemas.mjs'
 
 const OFFLINE_DATABASE_NAME = 'random-token-studio-offline-v2'
@@ -528,8 +529,9 @@ function openOfflineDatabase() {
 
 function measuredSnapshot<T>(record: OfflineSnapshotRecord<T>) {
   // UTF-8 载荷预算包含键和元数据；预留新增 byteSize 字段开销，避免整库正文反复序列化。
-  const byteSize = new TextEncoder().encode(JSON.stringify(record)).byteLength + 32
-  return byteSize <= Math.min(MAX_OFFLINE_SNAPSHOT_BYTES, MAX_OFFLINE_SNAPSHOT_TOTAL_BYTES) ? { ...record, byteSize } : null
+  const limit = Math.min(MAX_OFFLINE_SNAPSHOT_BYTES, MAX_OFFLINE_SNAPSHOT_TOTAL_BYTES)
+  const byteSize = offlineSnapshotSize(record, limit)
+  return byteSize <= limit ? { ...record, byteSize } : null
 }
 
 async function trimOfflineSnapshots(store: IDBObjectStore) {

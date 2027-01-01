@@ -65,17 +65,21 @@ export function visiblePreviewTargetGroups(
   selectedId: number | '',
   query = '',
   limit = PREVIEW_TARGET_GROUP_PAGE_SIZE,
+  pageIndex = 0,
 ) {
   const keyword = query.trim().toLowerCase()
   const matched = keyword
     ? groups.filter((group) => (group.path ?? group.name).toLowerCase().includes(keyword) || String(group.id) === keyword)
     : groups
-  const page = matched.slice(0, Math.max(1, limit))
+  const pageSize = Math.max(1, Math.floor(limit))
+  const pageCount = Math.max(1, Math.ceil(matched.length / pageSize))
+  const index = Math.max(0, Math.min(pageCount - 1, pageIndex))
+  const page = matched.slice(index * pageSize, (index + 1) * pageSize)
   if (typeof selectedId === 'number') {
     const selected = groups.find((group) => group.id === selectedId)
     if (selected && !page.some((group) => group.id === selected.id)) page.unshift(selected)
   }
-  return { groups: page, truncated: matched.length > page.length, total: matched.length }
+  return { groups: page, truncated: pageCount > 1, total: matched.length, index, pageCount }
 }
 
 export function yieldToBrowser() {

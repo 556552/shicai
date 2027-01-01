@@ -62,6 +62,21 @@ import {
 import { generationHistoryGroupId, generationSourceGroupIds, normalizeGenerationSourceScope, resolveGenerationSourceScopeOnApply, sourceCategoryDescendantIds } from './generationSource'
 
 describe('app support random helpers', () => {
+  it('evaluates only the active candidate schemas and keeps each material independent', () => {
+    const groups = [
+      { id: 1, fieldSchema: { fields: [
+        { id: 'base', name: '底数', type: 'number' },
+        { id: 'double', name: '加倍', type: 'formula', formula: '{base} * 2' },
+        { id: 'sum', name: '合计', type: 'formula', formula: '{double} + {加倍}' },
+      ] } },
+      { id: 2, get fieldSchema() { throw new Error('unrelated group') } },
+    ]
+    const items = [2, 3].map((base) => ({ id: base, groupId: 1, value: String(base), customFields: { base } }))
+    expect(materialRandomCandidates(items as never, groups as never).map((item) => item.customFields))
+      .toEqual([{ base: 2, double: 4, sum: 8 }, { base: 3, double: 6, sum: 12 }])
+    expect(items[0].customFields).toEqual({ base: 2 })
+  })
+
   it('normalizes generation scopes against the current material catalog', () => {
     const groups = [
       { id: 11, name: '甲库', categoryId: 3 },

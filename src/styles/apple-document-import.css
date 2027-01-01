@@ -353,7 +353,8 @@
 .document-preview-item.text-item .document-preview-main strong { font-size: var(--apple-type-body); line-height: var(--apple-leading-form); font-weight: var(--apple-weight-regular); }
 .document-preview-item.text-item .document-preview-main small { grid-column: 1 / -1; color: var(--apple-text-secondary); font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
 
-.document-preview-actions .document-preview-target-wrap {
+.document-preview-actions .document-preview-target-wrap,
+.document-distribution-panel .document-preview-target-wrap {
   display: flex;
   flex-direction: column;
   gap: var(--apple-space-1);

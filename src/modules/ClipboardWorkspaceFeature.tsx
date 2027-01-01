@@ -11,7 +11,7 @@ import { addClipboardCapture, clipboardCaptureRecord, clipboardDraft, clipboardP
 import { normalizeNativeClipboardRecords } from './clipboardNativeRecords'
 import { mergeNativeClipboardDuplicates } from './clipboardRecordMerge'
 import { createClipboardDraftPatch } from './clipboardDraftPatch'
-import { subscribeServerChanges } from '../serverEvents'
+import { CHANGE_EVENTS_FALLBACK_POLL_MS, createCheckpointFallback, subscribeServerChanges } from '../serverEvents'
 import type { ClipboardSaveDialogProps, ClipboardSaveSummary, ClipboardState, ClipboardStateResponse } from './clipboardTypes'
 import { DeferredComponent } from '../ui/DeferredComponent'
 import { OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, offlineQueueScope } from './offlineQueueScope'
@@ -441,7 +441,8 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
       if (cached?.dirty && runtime.current.epoch === initialEpoch) void ensureLoaded().catch(() => undefined)
     }).catch(() => undefined)
     const timer = window.setInterval(() => { if (!document.hidden) void synchronize() }, CLIPBOARD_SYNC_THROTTLE_MS)
-    const poll = window.setInterval(() => { if (!document.hidden) void refresh() }, CLIPBOARD_REFRESH_MS)
+    const pollVisible = createCheckpointFallback(() => { void refresh() }, CHANGE_EVENTS_FALLBACK_POLL_MS)
+    const poll = window.setInterval(() => { if (!document.hidden) pollVisible() }, CLIPBOARD_REFRESH_MS)
     const unsubscribe = subscribeServerChanges(['clipboard'], () => { void refresh() })
     const onVisible = () => { if (document.visibilityState === 'visible') void refresh(); else void cacheLocal() }
     const onPageHide = () => { void cacheLocal() }

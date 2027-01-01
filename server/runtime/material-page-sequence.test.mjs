@@ -5,6 +5,7 @@ import { createMysqlConnection } from '../db/connection.mjs'
 import { runSchemaMigrations } from '../db/migrations.mjs'
 import { SqliteConnection } from '../db/sqlite.mjs'
 import { loadMaterialPage } from './material-helpers.mjs'
+import { materialPageWithSequenceNumbers } from './material-page-sequence.mjs'
 import { SCHEMA_MIGRATIONS } from './schema.mjs'
 
 async function verifySequencePages(conn) {
@@ -57,6 +58,12 @@ async function verifySequencePages(conn) {
     }
   }
 }
+
+test('sequence window sorts only the ID range covered by each page', () => {
+  const sql = materialPageWithSequenceNumbers('SELECT id, group_id FROM material_items LIMIT 200')
+  assert.match(sql, /ranked.id BETWEEN bounds.min_id AND bounds.max_id/)
+  assert.match(sql, /earlier.id < bounds.min_id/)
+})
 
 test('material sequence pages match legacy ranks across filters, gaps, groups and cursors', async () => {
   const conn = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')

@@ -14,6 +14,7 @@ type PaneProps = HTMLAttributes<HTMLElement>
 
 type MobileTabItem<T extends string> = {
   hasPopup?: 'dialog'
+  onIntent?: () => void
   icon?: ReactNode
   label: ReactNode
   value: T
@@ -98,6 +99,8 @@ export function MobileTabBar<T extends string>({
           className={activeValue === item.value ? 'mobile-nav-item active' : 'mobile-nav-item'}
           data-mobile-tab-value={item.value}
           key={item.value}
+          onPointerDown={item.onIntent}
+          onFocus={item.onIntent}
           onClick={(event) => {
             // Safari 触摸按钮时不一定聚焦，弹层挂载前先为它保留入口。
             if (item.hasPopup) event.currentTarget.focus({ preventScroll: true })

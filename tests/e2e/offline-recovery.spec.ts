@@ -22,6 +22,8 @@ test('断网时默认请求选择最近的完整快照，服务探测和筛选�
         if (prepare) {
           await cacheOfflineSnapshot('load_app_data', validateCommandPayload('load_app_data', { groupId: 1, memorySummary: true }), body)
           await cacheOfflineAppDataSnapshot({ ...body, items: [{ ...body.items[0], value: '新' }] })
+          // 超过单份容量时必须保留原快照和默认库重定向，不能只留下截断正文。
+          await cacheOfflineAppDataSnapshot({ ...body, items: [{ ...body.items[0], value: '测'.repeat(2 * 1024 * 1024) }] })
           await cacheOfflineAppDataSnapshot({ ...body, deferredResources: ['history'] })
           const unavailable = { ...body, status: { ok: false, message: '数据库暂不可用' }, items: [] }
           await cacheOfflineAppDataSnapshot(unavailable)

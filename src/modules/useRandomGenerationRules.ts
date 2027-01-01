@@ -2,12 +2,11 @@ import { isMaterialGenerationPathUsable } from '../../shared/materialGenerationP
 import { useMemo } from 'react'
 import { parseCustomFieldFilterText, parseCustomFieldQuotaText } from '../customFields'
 import {
-  inspectRandomSelectionPool,
+  inspectRandomSelectionCounts,
   type RandomCandidateFilters,
   type RandomExcludeScope,
   type RandomFairnessMode,
   type RandomFairnessRule,
-  type RandomSelectionRule,
   type RandomWeightMode,
 } from '../randomEngine'
 import {
@@ -136,7 +135,7 @@ export function useRandomGenerationRules({
         .map((group) => group.id)
     }
     return generationSourceGroupIds(generationSourceScope, data?.groups ?? [], data?.categories ?? [], groupRatios, effectiveSelectedMixedGroupIds)
-  }, [data, effectiveSelectedMixedGroupIds, generationSourceScope, groupRatios, smartViews])
+  }, [data?.groups, data?.categories, effectiveSelectedMixedGroupIds, generationSourceScope, groupRatios, smartViews])
   const generationWeightMode: RandomWeightMode = generationSourceScope?.kind === 'custom'
     ? 'groupRatio'
     : randomWeightMode
@@ -169,25 +168,38 @@ export function useRandomGenerationRules({
   const randomQuotaSummary = randomQuotaRules.length
     ? `配额 ${randomQuotaRules.map((rule) => `${rule.label} ${rule.count}`).join('、')}`
     : ''
-  const randomRuleForInspection = useMemo<RandomSelectionRule>(() => ({
-    count: Math.max(1, Math.floor(Number.isFinite(generationCount) ? generationCount : 1)),
-    allowRepeat,
-    weightMode: generationWeightMode,
-    groupRatios: generationSourceScope?.kind === 'custom' ? groupRatios : undefined,
-    filters: randomBaseFilters,
-    excludePrevious: excludePreviousResult || recentHistoryExcludeCount > 0,
-    excludeScope: randomExcludeScope,
-    fairness: randomFairnessRule,
-  }), [
-    allowRepeat,
+  // 两个数量提示共用一次检查。数量、重复模式和无关资源的变化不会改变可用候选数。
+  const formulaGroups = randomBaseFilters.customFields?.length ? data?.groups : undefined
+  const inspectionCandidates = useMemo(() => materialRandomCandidates(enabledItems, formulaGroups), [enabledItems, formulaGroups])
+  const inspectionRatios = generationSourceScope?.kind === 'custom' ? groupRatios : undefined
+  const inspected = useMemo(() => {
+    try {
+      return inspectRandomSelectionCounts({
+        count: 1,
+        allowRepeat: false,
+        weightMode: generationWeightMode,
+        groupRatios: inspectionRatios,
+        filters: randomBaseFilters,
+        excludePrevious: excludePreviousResult || recentHistoryExcludeCount > 0,
+        excludeScope: randomExcludeScope,
+        fairness: randomFairnessRule,
+      }, inspectionCandidates, {
+        selectedItemIds: [...lastGeneratedItemIds],
+        selectedUniqueKeys: [...lastGeneratedUniqueKeys],
+      })
+    } catch (error) {
+      return errorMessage(error)
+    }
+  }, [
+    inspectionCandidates,
     excludePreviousResult,
-    generationCount,
-    groupRatios,
+    inspectionRatios,
+    lastGeneratedItemIds,
+    lastGeneratedUniqueKeys,
     randomBaseFilters,
     randomExcludeScope,
     randomFairnessRule,
     recentHistoryExcludeCount,
-    generationSourceScope?.kind,
     generationWeightMode,
   ])
   const randomPoolRisk = useMemo<PoolRiskState>(() => {
@@ -243,45 +255,34 @@ export function useRandomGenerationRules({
       return { availableCount, uniqueCount: availableCount, warnings, errors }
     }
 
-    const previousState = {
-      selectedItemIds: [...lastGeneratedItemIds],
-      selectedUniqueKeys: [...lastGeneratedUniqueKeys],
-    }
-    try {
-      const inspected = inspectRandomSelectionPool(
-        randomRuleForInspection,
-        materialRandomCandidates(enabledItems, data?.groups),
-        previousState,
-      )
-      const hasPartialMaterialPage = Boolean(data?.materialPage?.hasMore)
-      if (hasPartialMaterialPage) warnings.push('当前只载入部分素材，服务端生成会使用完整素材池')
-      if (!allowRepeat && requestedCount > inspected.uniqueCandidateCount) {
-        if (hasPartialMaterialPage) warnings.push(`已载入素材去重后只有 ${inspected.uniqueCandidateCount} 条，完整素材池会在服务端校验`)
-        else errors.push(`不重复模式最多生成 ${inspected.uniqueCandidateCount} 条`)
-      }
-      if (inspected.diagnostics.filterExcludedCount > 0) warnings.push(`过滤条件排除了 ${inspected.diagnostics.filterExcludedCount} 条素材`)
-      if (inspected.diagnostics.previousExcludedCount > 0) warnings.push(`排除规则已移除 ${inspected.diagnostics.previousExcludedCount} 条近期素材`)
-      return {
-        availableCount: inspected.candidateCount,
-        uniqueCount: inspected.uniqueCandidateCount,
-        warnings,
-        errors,
-      }
-    } catch (error) {
-      errors.push(errorMessage(error))
+    if (typeof inspected === 'string') {
+      errors.push(inspected)
       return { availableCount: 0, uniqueCount: 0, warnings, errors }
+    }
+    const hasPartialMaterialPage = Boolean(data?.materialPage?.hasMore)
+    if (hasPartialMaterialPage) warnings.push('当前只载入部分素材，服务端生成会使用完整素材池')
+    if (!allowRepeat && requestedCount > inspected.uniqueCandidateCount) {
+      if (hasPartialMaterialPage) warnings.push(`已载入素材去重后只有 ${inspected.uniqueCandidateCount} 条，完整素材池会在服务端校验`)
+      else errors.push(`不重复模式最多生成 ${inspected.uniqueCandidateCount} 条`)
+    }
+    if (inspected.filterExcludedCount > 0) warnings.push(`过滤条件排除了 ${inspected.filterExcludedCount} 条素材`)
+    if (inspected.previousExcludedCount > 0) warnings.push(`排除规则已移除 ${inspected.previousExcludedCount} 条近期素材`)
+    return {
+      availableCount: inspected.effectiveCandidateCount,
+      uniqueCount: inspected.uniqueCandidateCount,
+      warnings,
+      errors,
     }
   }, [
     activeMixedGroupIds,
     allowRepeat,
-    data,
-    enabledItems,
+    data?.groups,
+    data?.status.ok,
+    data?.materialPage?.hasMore,
     generationCount,
-    lastGeneratedItemIds,
-    lastGeneratedUniqueKeys,
     randomQuotaRules,
     randomQuotaTotal,
-    randomRuleForInspection,
+    inspected,
     recentHistoryExcludeCount,
     generationSourceScope,
     isSmartViewSource,
@@ -290,40 +291,7 @@ export function useRandomGenerationRules({
     useMixedGroups,
   ])
 
-  const availableUniqueValueCount = useMemo(
-    () =>
-      inspectRandomSelectionPool(
-        {
-          count: 1,
-          allowRepeat: false,
-          weightMode: generationWeightMode,
-          groupRatios: generationSourceScope?.kind === 'custom' ? groupRatios : undefined,
-          filters: randomBaseFilters,
-          excludePrevious: excludePreviousResult || recentHistoryExcludeCount > 0,
-          excludeScope: randomExcludeScope,
-          fairness: randomFairnessRule,
-        },
-        materialRandomCandidates(enabledItems, data?.groups),
-        {
-          selectedItemIds: [...lastGeneratedItemIds],
-          selectedUniqueKeys: [...lastGeneratedUniqueKeys],
-        },
-      ).uniqueCandidateCount,
-    [
-      enabledItems,
-      data?.groups,
-      excludePreviousResult,
-      groupRatios,
-      lastGeneratedItemIds,
-      lastGeneratedUniqueKeys,
-      randomBaseFilters,
-      randomExcludeScope,
-      randomFairnessRule,
-      recentHistoryExcludeCount,
-      generationSourceScope?.kind,
-      generationWeightMode,
-    ],
-  )
+  const availableUniqueValueCount = typeof inspected === 'string' ? 0 : inspected.uniqueCandidateCount
 
   return {
     activeMixedGroupIds,

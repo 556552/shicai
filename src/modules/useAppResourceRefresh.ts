@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { ServerInvalidation, ServerResourcePatch } from '../serverEvents'
-import { CHANGE_EVENTS_FALLBACK_POLL_MS, subscribeServerChanges } from '../serverEvents'
+import { CHANGE_EVENTS_FALLBACK_POLL_MS, createCheckpointFallback, subscribeServerChanges } from '../serverEvents'
 import { APP_DATA_CHANGE_RESOURCES } from './useServerChangeRefresh'
 
 export type AppResourceRefreshEntry = {
@@ -167,7 +167,7 @@ export function useAppResourceRefresh({
     const unsubscribe = subscribeServerChanges(APP_DATA_CHANGE_RESOURCES, queueResources)
     const fallbackCoordinator = createVisibleFallbackCoordinator(
       () => document.visibilityState === 'visible',
-      queueFullRefresh,
+      createCheckpointFallback(queueFullRefresh, fallbackMs * 3),
     )
     const fallbackTimer = fallbackMs > 0
       ? window.setInterval(fallbackCoordinator.onTick, fallbackMs)

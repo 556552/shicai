@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   generateRandomSelection,
+  inspectRandomSelectionCounts,
   inspectRandomSelectionPool,
   prepareRandomSampler,
   normalizeRandomWeight,
@@ -28,6 +29,7 @@ const candidates: RandomCandidate<TestItem>[] = [
 describe('random engine', () => {
   it.each(RANDOM_ENGINE_FIXTURES)('matches random fixture: $name', (fixture) => {
     const result = generateRandomSelection(fixture.rule, fixture.candidates, fixture.previous)
+    expect(inspectRandomSelectionCounts(fixture.rule, fixture.candidates, fixture.previous ?? {})).toEqual(result.diagnostics)
 
     if (fixture.expectedItemIds) {
       expect(result.itemIds).toEqual(fixture.expectedItemIds)

@@ -17,7 +17,7 @@ import type {
   CustomFieldValue,
   MaterialFieldSchema,
 } from '../customFields'
-import { materialCustomFieldValue, normalizeMaterialFieldSchema } from '../customFields'
+import { createCustomFieldEvaluator, normalizeMaterialFieldSchema } from '../customFields'
 import type { ExtendedOutputFormat } from '../random'
 import type { SourceArtifactDraft } from '../sourceArtifact'
 import type {
@@ -1786,12 +1786,18 @@ function safeText(value: unknown) {
 
 export function materialRandomCandidates(items: MaterialItem[], groups?: Array<Pick<MaterialGroup, 'id' | 'fieldSchema'>>): RandomCandidate<MaterialItem>[] {
   const sourceItems = Array.isArray(items) ? items.filter((item): item is MaterialItem => Boolean(item && typeof item === 'object')) : []
-  const schemas = new Map((groups ?? []).map((group) => [group.id, normalizeMaterialFieldSchema(group.fieldSchema)]))
+  // 大目录只规范化本批素材涉及的字段定义。
+  const ids = new Set(sourceItems.map((item) => item.groupId))
+  const schemas = new Map((groups ?? []).filter((group) => ids.has(group.id)).map((group) => {
+    const schema = normalizeMaterialFieldSchema(group.fieldSchema)
+    return [group.id, { schema, formulas: schema.fields.filter((field) => field.type === 'formula') }] as const
+  }))
   return sourceItems.map((item) => {
-    const schema = schemas.get(item.groupId)
+    const plan = schemas.get(item.groupId)
     const customFields = { ...(item.customFields ?? {}) }
-    for (const field of schema?.fields ?? []) {
-      if (field.type === 'formula') customFields[field.id] = materialCustomFieldValue(item, field, schema)
+    if (plan?.formulas.length) {
+      const evaluate = createCustomFieldEvaluator(item, plan.schema)
+      for (const field of plan.formulas) customFields[field.id] = evaluate(field)
     }
     return {
     id: item.id,

@@ -1,5 +1,4 @@
 import { readableMarkdownTitle } from '../markdownUtils'
-import { richClipboardResultAsync } from '../richClipboard'
 import { sourceArtifactOriginalText, sourceArtifactPartBytes, type SourceArtifactPart } from '../sourceArtifact'
 import { CLIPBOARD_NORMALIZATION_VERSION } from '../../shared/clipboardCommandSchemas.mjs'
 import type { ClipboardDraft, ClipboardLimits, ClipboardRecord, ClipboardState } from './clipboardTypes'
@@ -83,6 +82,7 @@ export async function normalizeNativeClipboardRecords(state: ClipboardState, lim
   for (const record of state.records) {
     if (record.captureMode !== 'native-clipboard' || record.status !== 'pending' || record.normalizationVersion === CLIPBOARD_NORMALIZATION_VERSION) { records.push(record); continue }
     try {
+    const { richClipboardResultAsync } = await import('../richClipboard')
     const results = []
     for (const item of nativeTextItems(record)) results.push(await richClipboardResultAsync({ getData: (type) => type === 'text/html' ? item.html : type === 'text/plain' ? item.plain : '' }))
     const text = results.map((result) => result.text).filter((text) => text.trim()).join('\n\n') || record.text

@@ -81,6 +81,10 @@ describe('document import preview support', () => {
     const firstPage = visiblePreviewTargetGroups(groups, '', '', 80)
     expect(firstPage.groups).toHaveLength(80)
     expect(firstPage.truncated).toBe(true)
+    // 同名库仍能通过分页全部到达，选中项不挤占搜索结果。
+    const lastPage = visiblePreviewTargetGroups(groups, 1, '', 80, 1)
+    expect(lastPage.groups.map((group) => group.id)).toEqual([1, ...groups.slice(80).map((group) => group.id)])
+    expect(visiblePreviewTargetGroups(groups, 1, '100', 80, 1).groups.map((group) => group.id)).toEqual([1, 100])
     const searched = visiblePreviewTargetGroups(groups, 5, '专项', 80)
     expect(searched.groups.map((group) => group.name)).toEqual(['素材库 5', '专项档案库'])
   })

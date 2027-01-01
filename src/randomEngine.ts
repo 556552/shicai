@@ -208,6 +208,11 @@ export function shuffleWithRandom<T>(items: T[], random: RandomSource = randomFl
   return next
 }
 
+// 界面校验只需数量，避免为每次输入构造历史快照和候选指纹。
+export function inspectRandomSelectionCounts<T>(rule: RandomSelectionRule, candidates: RandomCandidate<T>[], previous: RandomPreviousState) {
+  return prepareRandomPool(rule, candidates, previous).diagnostics
+}
+
 export function inspectRandomSelectionPool<T>(
   rule: RandomSelectionRule = DEFAULT_RANDOM_RULE,
   candidates: RandomCandidate<T>[] = [],

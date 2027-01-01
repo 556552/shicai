@@ -4,6 +4,7 @@ import { publishBackendInvalidation, subscribeBackendInvalidations } from './bac
 import {
   applyServerInvalidation,
   createSseParser,
+  createCheckpointFallback,
   nextReconnectAttempt,
   readEventStream,
   SSE_MAX_EVENT_CHARS,
@@ -13,6 +14,50 @@ import {
 } from './serverEvents'
 
 describe('createSseParser', () => {
+  it('skips redundant polls only with a fresh, matching checkpoint and a bounded reconciliation delay', async () => {
+    vi.useFakeTimers()
+    const abort = new AbortController()
+    let enqueue!: (frame: string) => void
+    const stream = new ReadableStream<Uint8Array>({ start(controller) {
+      enqueue = (frame) => controller.enqueue(new TextEncoder().encode(frame))
+    } })
+    const reading = readEventStream(stream, abort.signal)
+    const refresh = vi.fn()
+    const tick = createCheckpointFallback(refresh, 30000)
+    const send = async (frame: string) => { enqueue(frame); await vi.advanceTimersByTimeAsync(0) }
+    try {
+      await send('event: snapshot\ndata: {"instanceId":"test","versions":{},"eventId":1,"heartbeatMs":10000}\n\n')
+      tick()
+      tick()
+      expect(refresh).toHaveBeenCalledTimes(2)
+      await send('event: checkpoint\ndata: 1\n\n')
+      tick()
+      tick()
+      expect(refresh).toHaveBeenCalledTimes(3)
+      await vi.advanceTimersByTimeAsync(15000)
+      await send('event: checkpoint\ndata: 1\n\n')
+      await vi.advanceTimersByTimeAsync(15000)
+      tick()
+      expect(refresh).toHaveBeenCalledTimes(4)
+      await send('event: checkpoint\ndata: 2\n\n')
+      tick()
+      expect(refresh).toHaveBeenCalledTimes(5)
+      await send('event: checkpoint\ndata: 1\n\n')
+      tick()
+      await vi.advanceTimersByTimeAsync(21000)
+      tick()
+      expect(refresh).toHaveBeenCalledTimes(7)
+      abort.abort()
+      await reading
+      tick()
+      expect(refresh).toHaveBeenCalledTimes(8)
+    } finally {
+      abort.abort()
+      await reading
+      vi.useRealTimers()
+    }
+  })
+
   it('keeps exponential retry state for short-lived connections', () => {
     expect(nextReconnectAttempt(0, 10)).toBe(1)
     expect(nextReconnectAttempt(3, 10)).toBe(4)

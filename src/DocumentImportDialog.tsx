@@ -89,6 +89,7 @@ import {
   useDismissTransition
 } from './ui/native'
 import { BufferedSearchField } from './ui/BufferedSearchField'
+import { currentPdfPage, pdfPageCache, pdfPageMetadata, type PdfPageEntry } from './modules/documentPdfPageCache'
 import { DocumentImportPdfSourcePane } from './DocumentImportPdfSourcePane'
 import { liveRegionRole } from './modules/a11yStatus'
 import { DOCUMENT_PREVIEW_SEARCH_DEBOUNCE_MS } from './modules/appRuntimeConstants'
@@ -140,7 +141,6 @@ import {
   resolveTargetGroupId,
   safeBaseName,
   safeFileName,
-  selectNumberValue,
   selectedPresetName,
   smartConfidenceLabel,
   smartImportStatus,
@@ -185,9 +185,11 @@ type PdfState = {
   pageCount: number
 }
 
+type PdfOutputTarget = PdfPageEntry | (Pick<PdfPageImage, 'sourceId' | 'sourceFileName' | 'pageNumber'> & { file?: undefined; requestedScale?: undefined })
+
 type PdfSource = PdfState & {
   id: string
-  pages: PdfPageImage[]
+  pages: PdfPageEntry[]
   pageStart: number
   pageEnd: number
   activePageId: string
@@ -345,12 +347,8 @@ export function DocumentImportDialog({
   const pdfPages = useMemo(() => activePdfSource?.pages ?? [], [activePdfSource])
   const pageStart = activePdfSource?.pageStart ?? 1
   const pageEnd = activePdfSource?.pageEnd ?? 1
-  const activePageId = activePdfSource?.activePageId ?? ''
   const cropRect = activePdfSource?.cropRect ?? null
-  const activePage = useMemo(
-    () => pdfPages.find((page) => page.id === activePageId) ?? pdfPages[0] ?? null,
-    [activePageId, pdfPages],
-  )
+  const activePage = activePdfSource ? currentPdfPage(activePdfSource) : null
   const cropPreviewFrameStyle = cropPreviewFrameStyleFor(activePage, cropRect)
   const cropPreviewImageStyle = cropPreviewImageStyleFor(activePage, cropRect)
   const cropTargetGroupName = resolvedDefaultTargetGroupId
@@ -460,14 +458,15 @@ export function DocumentImportDialog({
   useEffect(() => {
     const fallback = targetGroups.find((group) => group.id === selectedGroupId)?.id ?? targetGroups[0]?.id ?? ''
     if (!fallback) return
+    const availableTarget = (current: number | '') => current && targetGroupNames.has(current) ? current : fallback
     const timer = window.setTimeout(() => {
-      setDefaultTargetGroupId((current) => current || fallback)
-      setRangeTargetGroupId((current) => current || fallback)
-      setKeywordTargetGroupId((current) => current || fallback)
-      setSelectedTargetGroupId((current) => current || fallback)
+      setDefaultTargetGroupId(availableTarget)
+      setRangeTargetGroupId(availableTarget)
+      setKeywordTargetGroupId(availableTarget)
+      setSelectedTargetGroupId(availableTarget)
     }, 0)
     return () => window.clearTimeout(timer)
-  }, [selectedGroupId, targetGroups])
+  }, [selectedGroupId, targetGroupNames, targetGroups])
 
   function updatePdfSource(sourceId: string, updater: (source: PdfSource) => PdfSource) {
     setPdfSources((current) => current.map((source) => (
@@ -509,7 +508,7 @@ export function DocumentImportDialog({
     setCropRectForSource(sourceId, null)
     dragStartRef.current = null
     dragRectRef.current = null
-    if (renderedPage) {
+    if (renderedPage?.file) {
       setActivePageIdForSource(sourceId, renderedPage.id)
       return
     }
@@ -519,23 +518,17 @@ export function DocumentImportDialog({
     setLoading(true)
     setStatusText(`正在渲染 ${source.fileName} 第 ${pageNumber}/${source.pageCount} 页`)
     try {
-      const pages = await renderPdfPages(pdf, sourceId, source.fileName, pageNumber, pageNumber, () => isCurrentDocumentJob(jobId))
+      const pages = await renderPdfPageNumbers(pdf, sourceId, source.fileName, [pageNumber],
+        () => isCurrentDocumentJob(jobId), undefined, renderedPage?.requestedScale, documentAbortRef.current?.signal)
       const page = pages[0]
       if (!isCurrentDocumentJob(jobId) || !page) {
         revokePdfPages(pages)
         return
       }
-      setPdfSources((current) => current.map((entry) => {
-        if (entry.id !== sourceId) return entry
-        const nextPages = [...entry.pages.filter((candidate) => candidate.pageNumber !== pageNumber), page]
-          .sort((left, right) => left.pageNumber - right.pageNumber)
-        return {
-          ...entry,
-          pages: nextPages,
-          activePageId: page.id,
-          cropRect: null,
-        }
-      }))
+      const retain = pdfPageCache(pdfRenderLimit, revokePdfPages, page)
+      const nextPages = [...source.pages.filter((candidate) => candidate.pageNumber !== pageNumber), page]
+        .sort((left, right) => left.pageNumber - right.pageNumber).map(retain)
+      updatePdfSource(sourceId, (entry) => ({ ...entry, pages: nextPages, activePageId: page.id, cropRect: null }))
       setStatusText(`${source.fileName} 第 ${pageNumber} 页已加载，可框选节选`)
     } catch (error) {
       if (!isCurrentDocumentJob(jobId)) return
@@ -1056,14 +1049,15 @@ export function DocumentImportDialog({
     const end = clampPage(pageEnd, state.pageCount)
     const from = Math.min(start, end)
     const to = Math.max(start, end)
-    const pages: PdfPageImage[] = []
+    const pages: PdfPageEntry[] = []
+    const retain = pdfPageCache(pdfRenderLimit, revokePdfPages)
     setLoading(true)
     try {
       // 中文注释：按设备合适的批次处理完整页码范围，避免大范围渲染卡住界面或被静默截断。
       for (let batchFrom = from; batchFrom <= to; batchFrom += pdfRenderLimit) {
         const batchTo = Math.min(to, batchFrom + pdfRenderLimit - 1)
         setStatusText(`正在渲染 ${state.fileName} 第 ${batchFrom}-${batchTo} 页`)
-        const renderedPages = await renderPdfPages(
+        const renderedPages = (await renderPdfPages(
           pdf,
           source.id,
           state.fileName,
@@ -1071,7 +1065,7 @@ export function DocumentImportDialog({
           batchTo,
           () => isCurrentDocumentJob(jobId),
           (pageNumber) => setStatusText(`正在渲染 ${state.fileName} 第 ${pageNumber}/${to} 页`),
-        )
+        )).map(retain)
         if (!isCurrentDocumentJob(jobId)) {
           revokePdfPages(renderedPages)
           revokePdfPages(pages)
@@ -1080,6 +1074,7 @@ export function DocumentImportDialog({
         pages.push(...renderedPages)
         await yieldToBrowser()
       }
+      if (!isCurrentDocumentJob(jobId)) return revokePdfPages(pages)
       replacePdfPages(pages, source.id)
       setStatusText(`${state.fileName} 已渲染第 ${from}-${to} 页，共 ${pages.length} 页`)
     } catch (error) {
@@ -1097,14 +1092,13 @@ export function DocumentImportDialog({
       setStatusText('请先渲染 PDF 页面')
       return
     }
-    const next = pdfPages.map((page) => pageToPreviewItem(page))
-    appendPreviewItems(next, `已加入 ${next.length} 个整页图片素材`)
+    return collectPdfOutput(pdfPages, (page) => [pageToPreviewItem(page)], (count) => `已加入 ${count} 个整页图片素材`)
   }
 
   function addSourceCurrentPageToCurrentGallery(sourceId: string) {
     const source = pdfSources.find((entry) => entry.id === sourceId)
     if (!source) return setStatusText('PDF 来源不存在，请重新选择文档')
-    const page = source.pages.find((entry) => entry.id === source.activePageId) ?? source.pages[0] ?? null
+    const page = currentPdfPage(source)
     if (!page) return setStatusText(`请先渲染 ${source.fileName} 当前页`)
     setActivePdfSourceId(source.id)
     setLoading(true)
@@ -1170,7 +1164,7 @@ export function DocumentImportDialog({
   }
 
   async function addPdfPagesToCurrentGallery(
-    requests: Array<{ source: PdfSource; from?: number; to?: number; pages?: PdfPageImage[] }>,
+    requests: Array<{ source: PdfSource; from?: number; to?: number; pages?: PdfPageEntry[] }>,
     label: string,
   ) {
     const totalPages = requests.reduce((sum, request) => {
@@ -1183,47 +1177,17 @@ export function DocumentImportDialog({
       return
     }
     if (!canAppendImagesToCurrentGallery(totalPages)) return
-    const jobId = startDocumentJob()
-    setLoading(true)
-    try {
-      const pages: PdfPageImage[] = []
-      for (const request of requests) {
-        if (!isCurrentDocumentJob(jobId)) return
-        const sourcePages = request.pages ?? await ensurePdfPagesForRange(
-          request.source,
-          request.from ?? 1,
-          request.to ?? request.source.pageCount,
-          jobId,
-        )
-        pages.push(...sourcePages)
-        setStatusText(`正在准备 ${label}：${pages.length}/${totalPages} 页`)
-        await yieldToBrowser()
-      }
-      if (!isCurrentDocumentJob(jobId)) return
-      const currentBytes = previewMetrics.totalImageBytes
-      let incomingBytes = 0
-      const nextItems: DocumentPreviewItem[] = []
-      for (const page of pages) {
-        incomingBytes += page.file.size
-        if (importPolicy.maxPreviewImageBytes && currentBytes + incomingBytes > importPolicy.maxPreviewImageBytes) {
-          revokePreviewItems(nextItems)
-          setStatusText(`预览图片预计超过 ${formatFileSize(importPolicy.maxPreviewImageBytes)}，请先分批保存后继续加入`)
-          return
-        }
-        nextItems.push(pageToPreviewItem(page))
-      }
-      const target = pdfGalleryTarget
-      const message = target
-        ? `已将 ${label} ${nextItems.length} 页整页加入「${target.title}」，当前素材共 ${target.images.length + nextItems.length} 张图`
-        : `已用 ${label} ${nextItems.length} 页整页创建当前多图素材`
-      addPreviewItemsToCurrentGallery(nextItems, message)
-    } catch (error) {
-      if (!isCurrentDocumentJob(jobId)) return
-      setStatusText(errorMessage(error))
-      onNotice(errorMessage(error))
-    } finally {
-      if (isCurrentDocumentJob(jobId)) setLoading(false)
-    }
+    const targets = requests.flatMap<PdfOutputTarget>(({ source, pages, from, to }) => {
+      if (pages) return pages
+      const range = normalizePageRange(from ?? 1, to ?? source.pageCount, source.pageCount)
+      const rendered = new Map(source.pages.map((page) => [page.pageNumber, page]))
+      return pageNumberRange(range.from, range.to).map((pageNumber) =>
+        rendered.get(pageNumber) ?? { sourceId: source.id, sourceFileName: source.fileName, pageNumber })
+    })
+    const target = pdfGalleryTarget
+    return collectPdfOutput(targets, (page) => [pageToPreviewItem(page)], (count) => target
+      ? `已将 ${label} ${count} 页整页加入「${target.title}」，当前素材共 ${target.images.length + count} 张图`
+      : `已用 ${label} ${count} 页整页创建当前多图素材`, true)
   }
 
   function canAppendImagesToCurrentGallery(count: number) {
@@ -1302,56 +1266,22 @@ export function DocumentImportDialog({
     }
   }
 
-  async function applyCurrentCropToRenderedPages() {
-    if (!activePage || !cropRect) {
-      setStatusText('请先框选一个裁剪区域')
-      return
-    }
-    if (!pdfPages.length) {
-      setStatusText('请先渲染 PDF 页面')
-      return
-    }
-    setLoading(true)
-    try {
-      const next: DocumentPreviewItem[] = []
-      for (const page of pdfPages) {
-        const rect = scaleCropRect(cropRect, activePage, page)
-        next.push(await cropPageToPreviewItem(page, rect, `裁剪 ${next.length + 1}`, {}, next.length))
-      }
-      addPreviewItemsToCurrentGallery(next, `已把 ${next.length} 个已渲染页裁剪图加入当前多图素材`)
-    } catch (error) {
-      setStatusText(errorMessage(error))
-      onNotice(errorMessage(error))
-    } finally {
-      setLoading(false)
-    }
+  function applyCurrentCropToRenderedPages() {
+    return applyCropToPages(pdfPages, '裁剪', (count) => `已把 ${count} 个已渲染页裁剪图加入当前多图素材`)
   }
 
-  async function applyCurrentCropToAllPdfSources() {
-    if (!activePage || !cropRect) {
-      setStatusText('请先框选一个裁剪区域')
-      return
-    }
-    const targets = pdfSources.flatMap((source) => source.pages)
-    if (!targets.length) {
-      setStatusText('请先渲染 PDF 页面')
-      return
-    }
-    setLoading(true)
-    try {
-      const next: DocumentPreviewItem[] = []
-      for (const page of targets) {
-        const rect = scaleCropRect(cropRect, activePage, page)
-        next.push(await cropPageToPreviewItem(page, rect, `跨来源裁剪 ${next.length + 1}`, {}, next.length))
-        if (next.length % 6 === 0) await yieldToBrowser()
-      }
-      addPreviewItemsToCurrentGallery(next, `已将 ${pdfSources.length} 个 PDF 来源的 ${next.length} 张裁剪图加入当前多图素材`)
-    } catch (error) {
-      setStatusText(errorMessage(error))
-      onNotice(errorMessage(error))
-    } finally {
-      setLoading(false)
-    }
+  function applyCurrentCropToAllPdfSources() {
+    return applyCropToPages(pdfSources.flatMap((source) => source.pages), '跨来源裁剪',
+      (count) => `已将 ${pdfSources.length} 个 PDF 来源的 ${count} 张裁剪图加入当前多图素材`)
+  }
+
+  function applyCropToPages(targets: PdfPageEntry[], label: string, message: (count: number) => string) {
+    if (!activePage || !cropRect) return setStatusText('请先框选一个裁剪区域')
+    if (!canAppendImagesToCurrentGallery(targets.length)) return
+    return collectPdfOutput(targets, async (page, offset) => {
+      const rect = scaleCropRect(cropRect, activePage, page)
+      return [await cropPageToPreviewItem(page, rect, `${label} ${offset + 1}`, {}, offset)]
+    }, message, true)
   }
 
   function autoSliceActivePage() {
@@ -1362,75 +1292,83 @@ export function DocumentImportDialog({
     return autoSlicePages(pdfPages, '已批量切出')
   }
 
-  async function autoSlicePages(targets: PdfPageImage[], message: string) {
-    if (!targets.length) {
-      setStatusText('请先渲染 PDF 页面')
-      return
-    }
-    setLoading(true)
-    try {
-      const next: DocumentPreviewItem[] = []
-      for (const page of targets) {
-        // 用实际产出的切片数续编标题，跳过空白切片时也保持连续。
-        next.push(...await slicePageByHeight(page, autoSliceHeight, next.length))
-      }
-      appendPreviewItems(next, `${message} ${next.length} 块`)
-    } catch (error) {
-      setStatusText(errorMessage(error))
-      onNotice(errorMessage(error))
-    } finally {
-      setLoading(false)
-    }
+  function autoSlicePages(targets: PdfPageEntry[], message: string) {
+    return collectPdfOutput(targets, (page, offset) => slicePageByHeight(page, autoSliceHeight, offset),
+      (count) => `${message} ${count} 块`)
   }
 
-  async function smartSliceActivePage() {
-    const targets = activePage ? [activePage] : pdfPages
-    if (!targets.length) {
-      setStatusText('请先渲染 PDF 页面')
-      return
-    }
-    setLoading(true)
-    try {
-      const next = await smartSlicePages(targets)
-      appendPreviewItems(next, `已按空白间隔切出 ${next.length} 块`)
-    } catch (error) {
-      setStatusText(errorMessage(error))
-      onNotice(errorMessage(error))
-    } finally {
-      setLoading(false)
-    }
+  function smartSliceActivePage() {
+    return smartSlicePages(activePage ? [activePage] : pdfPages, '已按空白间隔切出')
   }
 
-  async function smartSliceRenderedPages() {
-    if (!pdfPages.length) {
-      setStatusText('请先渲染 PDF 页面')
-      return
-    }
-    setLoading(true)
-    try {
-      const next = await smartSlicePages(pdfPages)
-      appendPreviewItems(next, `已批量按空白间隔切出 ${next.length} 块`)
-    } catch (error) {
-      setStatusText(errorMessage(error))
-      onNotice(errorMessage(error))
-    } finally {
-      setLoading(false)
-    }
+  function smartSliceRenderedPages() {
+    return smartSlicePages(pdfPages, '已批量按空白间隔切出')
   }
 
-  async function smartSlicePages(pages: PdfPageImage[]) {
+  function smartSlicePages(targets: PdfPageEntry[], message: string) {
+    return collectPdfOutput(targets, async (page, offset) => {
+      const slices = await slicePageByWhitespace(page, offset)
+      return slices.length ? slices : slicePageByHeight(page, autoSliceHeight, offset)
+    }, (count) => `${message} ${count} 块`)
+  }
+
+  // 所有批量输出共用逐页恢复与容量检查。每页只暂存最终产物，全部成功后再更新图库和已渲染页目录。
+  async function collectPdfOutput(
+    targets: PdfOutputTarget[],
+    transform: (page: PdfPageImage, offset: number) => DocumentPreviewItem[] | Promise<DocumentPreviewItem[]>,
+    message: (count: number) => string,
+    gallery = false,
+  ) {
+    if (!targets.length) return setStatusText('请先渲染 PDF 页面')
+    const jobId = startDocumentJob()
+    const signal = documentAbortRef.current?.signal
     const next: DocumentPreviewItem[] = []
-    for (const [pageIndex, page] of pages.entries()) {
-      setStatusText(`正在智能切片第 ${pageIndex + 1}/${pages.length} 页`)
-      const pageItems = await slicePageByWhitespace(page, next.length)
-      if (pageItems.length) {
-        next.push(...pageItems)
-      } else {
-        next.push(...await slicePageByHeight(page, autoSliceHeight, next.length))
+    const added = new Map<string, PdfPageEntry[]>()
+    let bytes = previewMetrics.totalImageBytes
+    let committed = false
+    setLoading(true)
+    try {
+      for (const [index, target] of targets.entries()) {
+        if (!isCurrentDocumentJob(jobId)) return
+        const { sourceId, sourceFileName, pageNumber } = target
+        setStatusText(`正在处理 ${sourceFileName} 第 ${pageNumber} 页（${index + 1}/${targets.length}）`)
+        const page = target.file ? target : (await renderPdfPageNumbers(
+          pdfDocumentsRef.current.get(sourceId), sourceId, sourceFileName, [pageNumber],
+          () => isCurrentDocumentJob(jobId), undefined, target.requestedScale, signal,
+        ))[0]
+        if (!page) throw new Error(`${sourceFileName} 第 ${pageNumber} 页渲染失败`)
+        try {
+          if (!isCurrentDocumentJob(jobId)) return
+          const outputs = await transform(page, next.length)
+          next.push(...outputs)
+          for (const item of outputs) for (const image of item.images) bytes += image.size
+          if (importPolicy.maxPreviewImageBytes && bytes > importPolicy.maxPreviewImageBytes) {
+            return setStatusText(`预览图片预计超过 ${formatFileSize(importPolicy.maxPreviewImageBytes)}，请先分批保存后继续加入`)
+          }
+          if (!gallery && importPolicy.maxPreviewItems && items.length + next.length > importPolicy.maxPreviewItems) {
+            return setStatusText(`预览最多保留 ${importPolicy.maxPreviewItems} 块，请先保存或调整运行时导入策略`)
+          }
+          if (!('id' in target)) {
+            const pages = added.get(sourceId) ?? []
+            pages.push(pdfPageMetadata(page))
+            added.set(sourceId, pages)
+          }
+        } finally {
+          if (!target.file) revokePdfPages([page])
+        }
+        if ((index + 1) % pdfRenderLimit === 0) await yieldToBrowser()
       }
-      await yieldToBrowser()
+      if (!isCurrentDocumentJob(jobId)) return
+      committed = (gallery ? addPreviewItemsToCurrentGallery : appendPreviewItems)(next, message(next.length))
+      if (committed) for (const [sourceId, pages] of added) mergePdfPages(pages, sourceId)
+    } catch (error) {
+      if (!isCurrentDocumentJob(jobId)) return
+      setStatusText(errorMessage(error))
+      onNotice(errorMessage(error))
+    } finally {
+      if (!committed) revokePreviewItems(next)
+      if (isCurrentDocumentJob(jobId)) setLoading(false)
     }
-    return next
   }
 
   function addPreviewItemsToCurrentGallery(sourceItems: DocumentPreviewItem[], message: string) {
@@ -1535,8 +1473,8 @@ export function DocumentImportDialog({
     setPdfDisplayRevision((current) => current + 1)
   }
 
-  async function loadPdfDisplayPreview(page: PdfPageImage, pixelWidth: number, signal: AbortSignal) {
-    if (pixelWidth <= page.width) return null
+  async function loadPdfDisplayPreview(page: PdfPageEntry, pixelWidth: number, signal: AbortSignal) {
+    if (page.file && pixelWidth <= page.width) return null
     const jobId = documentJobRef.current
     const scale = (page.renderScale ?? PDF_RENDER_SCALE) * pixelWidth / page.width
     const pages = await renderPdfPageNumbers(
@@ -2139,7 +2077,7 @@ export function DocumentImportDialog({
     return true
   }
 
-  function replacePdfPages(nextPages: PdfPageImage[], sourceId = activePdfSource?.id ?? '') {
+  function replacePdfPages(nextPages: PdfPageEntry[], sourceId = activePdfSource?.id ?? '') {
     if (!sourceId) return
     setPdfSources((current) => current.map((source) => {
       if (source.id !== sourceId) return source
@@ -2153,15 +2091,13 @@ export function DocumentImportDialog({
     }))
   }
 
-  function mergePdfPages(nextPages: PdfPageImage[], sourceId: string) {
+  function mergePdfPages(nextPages: PdfPageEntry[], sourceId: string) {
     if (!sourceId || !nextPages.length) return
     setPdfSources((current) => current.map((source) => {
       if (source.id !== sourceId) return source
       const pagesByNumber = new Map(source.pages.map((page) => [page.pageNumber, page]))
       for (const page of nextPages) {
-        const previous = pagesByNumber.get(page.pageNumber)
-        if (previous && previous.id !== page.id) revokePdfPages([previous])
-        pagesByNumber.set(page.pageNumber, page)
+        if (!pagesByNumber.has(page.pageNumber)) pagesByNumber.set(page.pageNumber, page)
       }
       const pages = [...pagesByNumber.values()].sort((left, right) => left.pageNumber - right.pageNumber)
       return {
@@ -2438,8 +2374,8 @@ export function DocumentImportDialog({
     return url
   }
 
-  function revokePdfPages(pages: PdfPageImage[]) {
-    const urls = new Set(pages.map((page) => page.previewUrl))
+  function revokePdfPages(pages: PdfPageEntry[]) {
+    const urls = new Set(pages.flatMap((page) => page.previewUrl ? [page.previewUrl] : []))
     urls.forEach((url) => URL.revokeObjectURL(url))
     pageUrlsRef.current = pageUrlsRef.current.filter((url) => !urls.has(url))
   }
@@ -3347,20 +3283,13 @@ export function DocumentImportDialog({
                 </div>
               ) : null}
               <div className="document-distribution-panel">
-                <label>
-                  <span>默认目标库</span>
-                  <NativeMenu
-                    value={defaultTargetGroupId}
-                    onChange={
-                      (event) => setDefaultTargetGroupId(selectNumberValue(event.target.value))}
-                    disabled={loading || !targetGroups.length}
-                  >
-                    {targetGroups.map(
-                      (group) => (
-                      <option key={group.id} value={group.id}>{group.path ?? group.name}</option>
-                    ))}
-                  </NativeMenu>
-                </label>
+                <PreviewTargetGroupMenu
+                  label="默认目标库"
+                  value={defaultTargetGroupId}
+                  groups={targetGroups}
+                  onChange={setDefaultTargetGroupId}
+                  disabled={loading || !targetGroups.length}
+                />
                 <label>
                   <span>页码从</span>
                   <NativeTextField
@@ -3383,20 +3312,13 @@ export function DocumentImportDialog({
                     disabled={loading}
                   />
                 </label>
-                <label>
-                  <span>分发到</span>
-                  <NativeMenu
-                    value={rangeTargetGroupId}
-                    onChange={
-                      (event) => setRangeTargetGroupId(selectNumberValue(event.target.value))}
-                    disabled={loading || !targetGroups.length}
-                  >
-                    {targetGroups.map(
-                      (group) => (
-                      <option key={group.id} value={group.id}>{group.path ?? group.name}</option>
-                    ))}
-                  </NativeMenu>
-                </label>
+                <PreviewTargetGroupMenu
+                  label="分发到"
+                  value={rangeTargetGroupId}
+                  groups={targetGroups}
+                  onChange={setRangeTargetGroupId}
+                  disabled={loading || !targetGroups.length}
+                />
                 <NativeButton className="native-action-button" onClick={applyTargetToPageRange} disabled={loading || !targetGroups.length}>
                   按页码分发
                 </NativeButton>
@@ -3412,39 +3334,25 @@ export function DocumentImportDialog({
                         disabled={loading}
                       />
                     </label>
-                    <label>
-                      <span>分发到</span>
-                      <NativeMenu
-                        value={keywordTargetGroupId}
-                        onChange={
-                          (event) => setKeywordTargetGroupId(selectNumberValue(event.target.value))}
-                        disabled={loading || !targetGroups.length}
-                      >
-                        {targetGroups.map(
-                          (group) => (
-                          <option key={group.id} value={group.id}>{group.path ?? group.name}</option>
-                        ))}
-                      </NativeMenu>
-                    </label>
+                    <PreviewTargetGroupMenu
+                      label="分发到"
+                      value={keywordTargetGroupId}
+                      groups={targetGroups}
+                      onChange={setKeywordTargetGroupId}
+                      disabled={loading || !targetGroups.length}
+                    />
                     <NativeButton className="native-action-button" onClick={applyTargetByKeyword} disabled={loading || !keywordRule.trim() || !targetGroups.length}>
                       按关键词分发
                     </NativeButton>
                   </>
                 ) : null}
-                <label>
-                  <span>选中分发到</span>
-                  <NativeMenu
-                    value={selectedTargetGroupId}
-                    onChange={
-                      (event) => setSelectedTargetGroupId(selectNumberValue(event.target.value))}
-                    disabled={loading || !targetGroups.length}
-                  >
-                    {targetGroups.map(
-                      (group) => (
-                      <option key={group.id} value={group.id}>{group.path ?? group.name}</option>
-                    ))}
-                  </NativeMenu>
-                </label>
+                <PreviewTargetGroupMenu
+                  label="选中分发到"
+                  value={selectedTargetGroupId}
+                  groups={targetGroups}
+                  onChange={setSelectedTargetGroupId}
+                  disabled={loading || !targetGroups.length}
+                />
                 <NativeButton className="native-action-button" onClick={applyTargetToSelected} disabled={loading || !selectedItems.length || !targetGroups.length}>
                   应用选中
                 </NativeButton>
@@ -3598,37 +3506,6 @@ export function DocumentImportDialog({
     </DialogPortal>
   )
 
-  async function ensurePdfPagesForRange(source: PdfSource, fromPage: number, toPage: number, jobId: number) {
-    const pdf = pdfDocumentsRef.current.get(source.id)
-    if (!pdf && !pdfWorkerSourcesRef.current.has(source.id)) throw new Error(`PDF 来源不可用：${source.fileName}`)
-    const range = normalizePageRange(fromPage, toPage, source.pageCount)
-    const pageNumbers = pageNumberRange(range.from, range.to)
-    const pagesByNumber = new Map(source.pages.map((page) => [page.pageNumber, page]))
-    const missingPageNumbers = pageNumbers.filter((pageNumber) => !pagesByNumber.has(pageNumber))
-
-    for (let index = 0; index < missingPageNumbers.length; index += pdfRenderLimit) {
-      if (!isCurrentDocumentJob(jobId)) return []
-      const batch = missingPageNumbers.slice(index, index + pdfRenderLimit)
-      const first = batch[0] ?? range.from
-      const last = batch.at(-1) ?? first
-      setStatusText(`正在渲染 ${source.fileName} 第 ${first}-${last} 页`)
-      const renderedPages = await renderPdfPageNumbers(pdf, source.id, source.fileName, batch, () => isCurrentDocumentJob(jobId), (pageNumber) => {
-        setStatusText(`正在渲染 ${source.fileName} 第 ${pageNumber}/${source.pageCount} 页`)
-      })
-      if (!isCurrentDocumentJob(jobId)) {
-        revokePdfPages(renderedPages)
-        return []
-      }
-      renderedPages.forEach((page) => pagesByNumber.set(page.pageNumber, page))
-      mergePdfPages(renderedPages, source.id)
-      await yieldToBrowser()
-    }
-
-    return pageNumbers
-      .map((pageNumber) => pagesByNumber.get(pageNumber))
-      .filter((page): page is PdfPageImage => Boolean(page))
-  }
-
   async function renderPdfPages(
     pdf: PdfDocumentLike | null | undefined,
     sourceId: string,
@@ -3672,6 +3549,7 @@ export function DocumentImportDialog({
             name,
             rendered.pageNumber,
             rendered.scale,
+            renderScaleOverride,
           ))
         } catch (error) {
           // 用户切页的取消不应误判成 Worker 故障，更不能再启动主线程渲染。
@@ -3737,7 +3615,7 @@ export function DocumentImportDialog({
         signal?.throwIfAborted()
         const blob = await canvasToImageBlob(canvas, 'image/webp', 0.9)
         signal?.throwIfAborted()
-        return pdfPageImageFromBlob(blob, canvas.width, canvas.height, sourceId, name, pageNumber, renderScaleOverride * constrained.scaleFactor)
+        return pdfPageImageFromBlob(blob, canvas.width, canvas.height, sourceId, name, pageNumber, renderScaleOverride * constrained.scaleFactor, renderScaleOverride)
       } finally {
         signal?.removeEventListener('abort', cancel)
       }
@@ -3758,6 +3636,7 @@ export function DocumentImportDialog({
     name: string,
     pageNumber: number,
     actualRenderScale: number,
+    requestedScale: number,
   ): PdfPageImage {
     const file = new File([blob], withImageExtension(`${safeBaseName(name)}-p${padNumber(pageNumber)}`, blob.type), {
       type: blob.type,
@@ -3770,6 +3649,7 @@ export function DocumentImportDialog({
       pageNumber,
       previewUrl: trackPageUrl(URL.createObjectURL(file)),
       renderScale: actualRenderScale,
+      requestedScale,
       width,
       height,
     }

@@ -250,15 +250,12 @@ function materialCursorSelect() {
 
 function materialWhereClause(filters = {}, options = {}) {
   const query = normalizeMaterialQuery(filters)
-  const conditions = [
-    'i.deleted_at IS NULL',
-    `EXISTS (SELECT 1 FROM material_groups g WHERE g.id = i.group_id AND ${materialLeafGroupSql()})`,
-  ]
+  // 单库分页只解析一次可用库，MySQL 可以直接按游标索引取前 N 条，避免半连接后把整库正文排序。
+  const conditions = ['i.deleted_at IS NULL']
   const params = []
-
   if (!query.groupId) conditions.push('1 = 0')
   else {
-    conditions.push('i.group_id = ?')
+    conditions.push(`i.group_id = (SELECT g.id FROM material_groups g WHERE g.id = ? AND ${materialLeafGroupSql()})`)
     params.push(query.groupId)
   }
   if (query.statusFilter === 'enabled') conditions.push('i.enabled = 1')

@@ -24,6 +24,16 @@ function nativeItem(plain = '', html = '') {
 }
 
 describe('clipboard capture', () => {
+  it('keeps plain text capture independent of the deferred HTML converter', async () => {
+    const convert = vi.spyOn(richClipboard, 'richClipboardResultAsync')
+    const plain = '# 标题\n\n正文\n\n```text\nA  B\n```'
+    const capture = await capturePastedClipboard(pasted(plain), { inlineRemoteImages: false })
+    expect(capture?.text).toBe(richClipboard.richClipboardResult(pasted(plain)).text)
+    expect(convert).not.toHaveBeenCalled()
+    await capturePastedClipboard(pasted(plain, '<b>正文</b>'), { inlineRemoteImages: false })
+    expect(convert).toHaveBeenCalledOnce()
+  })
+
   it('selects one readable image representation per item and falls back without dropping later items', async () => {
     readableImages()
     const source = { readText: vi.fn(), read: vi.fn().mockResolvedValue([
@@ -87,7 +97,7 @@ describe('clipboard capture', () => {
     const file = new File(['image-bytes'], 'copied.png', { type: 'image/png' })
     const result = await capturePastedClipboard(pasted('图片说明', '', [file]))
     expect(result?.images[0]).toEqual({ fileName: 'copied.png', mimeType: 'image/png', dataBase64: 'aW1hZ2UtYnl0ZXM=' })
-    expect(JSON.parse(JSON.stringify(result)).images).toEqual(result?.images)
+    expect(JSON.parse(JSON.stringify(result))).toHaveProperty('images', result?.images)
     const skipped = await capturePastedClipboard(pasted('仍然保留说明', '', [file]), { maxImageBytes: 2 })
     expect(skipped?.text).toBe('仍然保留说明')
     expect(skipped?.images).toHaveLength(0)

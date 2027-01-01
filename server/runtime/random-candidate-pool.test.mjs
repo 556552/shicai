@@ -125,3 +125,37 @@ test('smart views keep the source snapshot separate from history groups and rech
   changeDuringDraw = true
   await assert.rejects(draw, { code: 'RANDOM_SOURCE_CHANGED' })
 })
+
+test('database draws evaluate formula dependencies only for the current filters and quotas', async () => {
+  clearRandomCandidateCache()
+  const schema = { fields: [
+    { id: 'base', name: '底数', type: 'number', importAliases: ['原始'] },
+    { id: 'double', name: '加倍', type: 'formula', formula: '{原始} * 2' },
+    { id: 'combined', name: '合计', type: 'formula', formula: '{double} + {加倍}' },
+  ] }
+  const items = [1, 2, 3].map((value) => ({ id: value, groupId: 1, value: String(value), customFields: { base: value } }))
+  let loads = 0, leases = 0
+  const conn = { query: async (sql) => {
+    if (sql.includes('AS dataset_scope')) return [[{ dataset_scope: 'formula-worker' }]]
+    assert.match(sql, /field_schema_json FROM material_groups/)
+    return [[{ id: 1, field_schema_json: JSON.stringify(schema) }]]
+  } }
+  const repo = createRandomRepository({
+    materialRandomCandidates, normalizeRandomRulePayload, normalizeRandomPreviousPayload,
+    loadItems: async () => { loads += 1; return items },
+    withConfiguredConn: async (fn) => { leases += 1; try { return await fn(conn) } finally { leases -= 1 } },
+    generateRandomSelectionAsync: (rule, candidates, previous, bundle) => {
+      assert.equal(leases, 0)
+      assert.deepEqual(candidates.map((item) => item.customFields), [{ base: 1 }, { base: 2 }, { base: 3 }])
+      return generateRandomSelectionAsync(rule, candidates, previous, bundle)
+    },
+  })
+  const draw = async (rule) => (await repo.generate_random_selection({ groupId: 1, compact: true, rule: { seed: 'x', ...rule } })).itemIds
+  const match = (fieldId, value) => ({ customFields: [{ fieldId, value, operator: 'eq' }] })
+  assert.deepEqual(await draw({ filters: match('combined', 8) }), [2])
+  assert.deepEqual(await draw({ quotas: [{ count: 1, filters: match('double', 6) }] }), [3])
+  assert.deepEqual(await draw({ filters: match('double', 2) }), [1])
+  assert.deepEqual((await draw({ count: 3 })).sort(), [1, 2, 3])
+  assert.equal(loads, 1)
+  clearRandomCandidateCache()
+})

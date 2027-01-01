@@ -95,7 +95,8 @@ describe('document import dialog contract', () => {
   })
 
   it('defers preview target-group options until the row menu opens', () => {
-    expect(dialogSource).toContain('PreviewTargetGroupMenu')
+    expect(dialogSource.match(/<PreviewTargetGroupMenu\b/g)).toHaveLength(5)
+    expect(dialogSource).not.toContain('{targetGroups.map(')
     expect(targetGroupMenuSource).toContain('flushSync')
     expect(targetGroupMenuSource).toContain('visiblePreviewTargetGroups')
     expect(targetGroupMenuSource).toContain('PREVIEW_TARGET_GROUP_PAGE_SIZE')

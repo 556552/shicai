@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { readNumberEnv } from '../utils/numbers.mjs'
 import {
   findCustomField,
-  materialCustomFieldValue,
+  createCustomFieldEvaluator,
   normalizeMaterialFieldSchema,
 } from '../../shared/customFields.mjs'
 import { parseJsonObject } from '../utils/json.mjs'
@@ -25,9 +25,9 @@ function numericIndexValue(value) {
 }
 
 function* customFieldIndexRows(item, schema) {
-  const material = { customFields: parseJsonObject(item.custom_fields_json) }
+  const evaluate = createCustomFieldEvaluator({ customFields: parseJsonObject(item.custom_fields_json) }, schema)
   for (const field of schema.fields) {
-    const value = materialCustomFieldValue(material, field, schema)
+    const value = evaluate(field)
     const values = Array.isArray(value) ? value : [value]
     for (const [ordinal, entry] of values.entries()) {
       const normalizedText = normalizedIndexText(entry)

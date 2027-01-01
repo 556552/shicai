@@ -13,9 +13,12 @@ import { WorkspaceIcon } from './workspaceIdentity'
 import { DialogPortal, MobileTabBar, NativeButton, NativeSheet } from '../ui/native'
 import '../styles/apple-mobile.css'
 
-// 中文注释：移动端无 hover，onPointerEnter 与点击同一时刻触发等于无预取，首点工作区仍要现场下载 chunk。
-// 这里按审计结论在挂载后空闲预取高频模块 generator/materials/history/exam；明确排除 bazi（约 1.1MB 低频大包），避免浪费流量。
-const MOBILE_IDLE_PREFETCH_MODULES: readonly WorkspaceModule[] = ['generator', 'materials', 'history', 'exam']
+// 只在用户触碰或聚焦入口时预热，保留首次点击的加载和失败重试路径。
+function warmWorkspace(module: WorkspaceModule) {
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
+  if (connection?.saveData || /2g|3g/.test(connection?.effectiveType ?? '')) return
+  void preloadWorkspaceModule(module).catch(() => undefined)
+}
 
 export function MobileWorkspaceNavigation({
   activeModule,
@@ -42,35 +45,6 @@ export function MobileWorkspaceNavigation({
       ? mobileView as WorkspaceModule
       : 'more'
   const closeMore = useCallback(() => setMoreOpen(false), [])
-
-  // 中文注释：挂载后在空闲时间串行预取有权限的高频模块，避免慢网络下多个 chunk 同时抢带宽；
-  // 不支持 requestIdleCallback 的环境退化为 2000ms 定时器；用户开启省流量（saveData）时整体跳过。
-  useEffect(() => {
-    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
-    if (connection?.saveData) return
-    const supportsIdle = typeof window.requestIdleCallback === 'function'
-    let cancelled = false
-    let idleHandle: number | undefined
-    let timerHandle: ReturnType<typeof setTimeout> | undefined
-    const schedule = (task: () => void) => {
-      if (supportsIdle) idleHandle = window.requestIdleCallback(task)
-      else timerHandle = setTimeout(task, 2000)
-    }
-    const prefetchFrom = (index: number) => {
-      if (cancelled || index >= MOBILE_IDLE_PREFETCH_MODULES.length) return
-      const module = MOBILE_IDLE_PREFETCH_MODULES[index]
-      if (!workspaceModuleAllowed(module, permissions)) { schedule(() => prefetchFrom(index + 1)); return }
-      void preloadWorkspaceModule(module).catch(() => undefined).then(() => {
-        if (!cancelled) schedule(() => prefetchFrom(index + 1))
-      })
-    }
-    schedule(() => prefetchFrom(0))
-    return () => {
-      cancelled = true
-      if (idleHandle !== undefined) window.cancelIdleCallback(idleHandle)
-      if (timerHandle !== undefined) clearTimeout(timerHandle)
-    }
-  }, [permissions])
 
   // 可编辑控件聚焦且 visualViewport 缩小时让出底栏，关闭键盘后恢复既有导航与占位。
   useEffect(() => {
@@ -121,6 +95,7 @@ export function MobileWorkspaceNavigation({
         items={[
           ...primaryModules.map((module) => ({
             value: module,
+            onIntent: () => warmWorkspace(module),
             hasPopup: module === 'generator' ? 'dialog' as const : undefined,
             label: workspaceRegistration(module).label.replace('库', ''),
             icon: <WorkspaceIcon module={module} />,
@@ -144,8 +119,8 @@ export function MobileWorkspaceNavigation({
                 <NativeButton
                   key={module}
                   data-mobile-more-module={module}
-                  onFocus={() => void preloadWorkspaceModule(module)}
-                  onPointerEnter={() => void preloadWorkspaceModule(module)}
+                  onFocus={() => warmWorkspace(module)}
+                  onPointerEnter={() => warmWorkspace(module)}
                   onClick={() => {
                     closeMore()
                     onOpenWorkspace(module)

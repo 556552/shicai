@@ -174,6 +174,19 @@ test('action counter mutations publish their independent state patch', () => {
   assert.deepEqual(changes.find((change) => change.name === 'action-counter')?.patch, { actionCounter: state })
 })
 
+test('a heartbeat confirms the broker position without publishing a new mutation', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const broker = createChangeEventBroker({ heartbeatMs: 1000 })
+  try {
+    const response = new MockResponse()
+    broker.subscribe(mockRequest(), response)
+    broker.publish({ resources: ['materials'] })
+    t.mock.timers.tick(1000)
+    assert.match(response.chunks.at(-1), /event: checkpoint\ndata: 1\n\n/)
+    assert.equal(broker.snapshot().eventId, 1)
+  } finally { broker.close() }
+})
+
 test('change event broker sends snapshot, versions and replayable invalidations', () => {
   const broker = createChangeEventBroker({ heartbeatMs: 60_000, replayLimit: 4 })
   const firstResponse = new MockResponse()

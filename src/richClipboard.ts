@@ -1,3 +1,4 @@
+import { clipboardTextExceedsBudget, MAX_RICH_HTML_BYTES } from './clipboardTextBudget'
 import TurndownService from 'turndown'
 import { gfm } from 'turndown-plugin-gfm'
 import { chooseConvertedClipboardText, finalizePastedMarkdown, looksLikeAuthoredMarkdown } from './clipboardTextNormalize'
@@ -21,19 +22,7 @@ const MATH_CLASS_PATTERN = /\b(?:katex(?:-display|-mathml|-html)?|MathJax(?:_Dis
 const MATH_ROOT_SELECTOR = '.katex, .katex-display, .MathJax, .MathJax_Display, .mathjax, mjx-container, .math-inline, .math-display, math'
 const CALLOUT_PATTERN = /\b(?:note|warning|tip|caution|important|info|callout|alert|admonition)\b/i
 const KNOWN_CODE_LANGUAGES = /(?:language-|lang-|highlight-source-|highlight-)([A-Za-z0-9_+-]+)/i
-const DEFAULT_MAX_RICH_HTML_BYTES = 8 * 1024 * 1024
-export const MAX_RICH_HTML_BYTES = Math.max(
-  64 * 1024,
-  Number(import.meta.env.VITE_RICH_PASTE_MAX_HTML_BYTES) || DEFAULT_MAX_RICH_HTML_BYTES,
-)
-
-export function clipboardTextExceedsBudget(value: string, maxBytes = MAX_RICH_HTML_BYTES) {
-  const limit = Math.max(0, maxBytes)
-  if (!value || !limit) return false
-  // 长度已超过字节上限时 UTF-8 必然超限，避免先为超大字符串分配 Blob。
-  if (value.length > limit) return true
-  return new Blob([value]).size > limit
-}
+export { clipboardTextExceedsBudget, MAX_RICH_HTML_BYTES }
 
 function oversizedPlaintextResult(): RichClipboardResult {
   return {

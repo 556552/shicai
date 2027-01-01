@@ -38,9 +38,9 @@ describe('quote manager keeps the item list visible', () => {
   })
 
   it('reserves the leftover dialog height for the quote list', () => {
-    expect(enhancementStyles).toContain('grid-template-rows: auto auto auto minmax(min(220px, 28dvh), 1fr)')
-    expect(enhancementStyles).toContain('grid-template-rows: auto minmax(0, 1fr)')
-    expect(enhancementStyles).toContain('max-height: min(240px, 34dvh)')
+    expect(enhancementStyles).toMatch(/\.quote-editor-panel \{[^}]*display: flex;[^}]*flex-direction: column;/)
+    expect(enhancementStyles).toMatch(/\.quote-editor-panel > \* \{[^}]*flex: 0 0 auto;/)
+    expect(enhancementStyles).toMatch(/\.quote-editor-panel > \.quote-item-list \{[^}]*flex: 1 1 0;[^}]*min-height: min\(200px, 26dvh\);/)
     expect(enhancementStyles).toMatch(/\.quote-manager > \.quote-manager-body \{[\s\S]*overflow:\s*hidden/)
   })
 
@@ -71,10 +71,10 @@ describe('quote manager keeps the item list visible', () => {
     expect(dialogSource).toContain('正在载入语录库')
   })
 
-  it('reserves the leftover dialog height for the quote list', () => {
-    expect(enhancementStyles).toContain('grid-template-rows: auto auto auto minmax(min(220px, 28dvh), 1fr)')
+  it('keeps expanded controls and the quote list reachable on narrow screens', () => {
+    expect(enhancementStyles).toMatch(/\.quote-add-disclosure\[open\] \{[^}]*max-height: min\(340px, 46dvh\);[^}]*overflow: auto;/)
     expect(enhancementStyles).toContain('grid-template-rows: auto minmax(0, 1fr)')
-    expect(enhancementStyles).toContain('max-height: min(240px, 34dvh)')
+    expect(enhancementStyles).toMatch(/@media \(max-width: 1023px\) \{\s*\.quote-manager > \.quote-manager-body \{[^}]*overflow: auto;/)
     expect(enhancementStyles).toMatch(/\.quote-manager > \.quote-manager-body \{[\s\S]*overflow:\s*hidden/)
   })
 })

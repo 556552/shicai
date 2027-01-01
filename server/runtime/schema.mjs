@@ -1,5 +1,6 @@
 import { addMaterialGroupCategoryNameScope, addMaterialGroupHierarchy, repairSqliteMaterialGroupNames } from './material-hierarchy-schema.mjs'
 import { createPersonalKnowledgeSchema } from './personal-knowledge-schema.mjs'
+import { addMaterialCatalogTotals } from './material-catalog-totals.mjs'
 import { addHistorySequenceProjection } from './history-sequence.mjs'
 import { ensureDatabase as ensureDbSchema, withMigratedConnection, withMigratedReadConnection } from '../db/migrations.mjs'
 import { parseJsonStringArray } from '../utils/json.mjs'
@@ -4381,6 +4382,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v91-20261115-r1',
     implementationHash: '2267bdbf61ce8b37ff9c3fb2aa6176c2c336edaec5897a505707af278182d275',
     up: addMaterialGroupCategoryNameScope,
+  },
+  {
+    version: 92,
+    name: 'transactional_material_catalog_totals',
+    fingerprint: 'schema-v92-20270101-r1',
+    implementationHash: '21918b58a92323771bcbe8f61af7982419573b7fbc07ca8732d9272e4138eec5',
+    up: addMaterialCatalogTotals,
   },
 ].map((migration) => Object.freeze({
   ...migration,

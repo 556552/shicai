@@ -34,7 +34,7 @@ async function workerHarness() {
       setTimer, clearTimer,
     }), () => 'inline', (_name, fallback) => fallback,
   )
-  return { workers, timers, generate: () => generate({}, Array(2000).fill('candidate'), []) }
+  return { workers, timers, generate: (bundle) => generate({}, bundle?.candidates ?? Array(2000).fill('candidate'), [], bundle) }
 }
 
 test('a retired random worker cannot reject requests owned by its replacement', async () => {
@@ -95,4 +95,53 @@ test('actual random worker preserves seeded selections and diagnostics across qu
     actual.meta.generatedAt = expected.meta.generatedAt
     assert.deepEqual(actual, expected)
   }
+})
+
+test('only an identical database bundle on the same live worker can skip candidate transfer', async () => {
+  const { workers, timers, generate } = await workerHarness()
+  const bundle = { candidates: Array(2000).fill('candidate'), schemas: new Map() }
+  const first = generate(bundle)
+  const next = generate(bundle)
+  const answer = (worker) => worker.emit('message', { id: worker.messages.at(-1).id, result: 'ok' })
+  assert.equal(workers[0].messages[0].sharedInput, bundle)
+  answer(workers[0])
+  assert.equal(workers[0].messages[1].sharedInput, undefined)
+  assert.equal(workers[0].messages[1].payload.candidates, undefined)
+  answer(workers[0])
+  await Promise.all([first, next])
+  const replacement = { ...bundle }
+  const changed = generate(replacement)
+  assert.equal(workers[0].messages[2].sharedInput, replacement)
+  answer(workers[0])
+  await changed
+  timers.values().next().value.callback()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(workers[0].terminated, true)
+  const resumed = generate(replacement)
+  assert.equal(workers[1].messages[0].sharedInput, replacement)
+  answer(workers[1])
+  await resumed
+})
+
+test('cached weighted draws preserve rule, seed, history and version boundaries', async () => {
+  const candidates = Array.from({ length: 2000 }, (_, i) => ({
+    id: i + 1, groupId: 1 + i % 2, uniqueKey: `u${i % 1500}`, value: `素材${i}`, weight: i % 7 + 1,
+  }))
+  const bundle = { candidates, schemas: new Map() }
+  const previous = { selectedItemIds: [1, 4, 5], statsByItemId: { 3: { missRounds: 7 } } }
+  for (const overrides of [
+    {}, { seed: 'another' }, { count: 7 }, { allowRepeat: true, count: 12 },
+    { weightMode: 'groupRatio', groupRatios: { 1: 9, 2: 1 } },
+    { filters: { groupIds: [1] } }, { excludePrevious: true },
+    { fairness: { enabled: true, mode: 'cooldown' } }, {},
+  ]) {
+    const rule = { count: 1, seed: 'seed', ...overrides }
+    const expected = generateRandomSelection(rule, candidates, previous)
+    const result = await generateRandomSelectionAsync(rule, candidates, previous, bundle)
+    result.meta.generatedAt = expected.meta.generatedAt
+    assert.deepEqual(result, expected)
+  }
+  const updated = candidates.map((candidate) => ({ ...candidate, value: '版本更新' }))
+  const result = await generateRandomSelectionAsync({ seed: 'seed' }, updated, {}, { ...bundle, candidates: updated })
+  assert.deepEqual(result.values, ['版本更新'])
 })

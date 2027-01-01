@@ -77,6 +77,23 @@ let retryMs = 1000
 let heartbeatMs = 20_000
 let serverInstanceId = ''
 let lastEventId = 0
+let checkpointId = -1
+let checkpointAt = 0
+
+/** 首次、版本变化、断线和旧服务都照常刷新。即使版本稳定也定期校准，覆盖未发事件的外部写入。 */
+export function createCheckpointFallback(refresh: () => void, maxIntervalMs: number) {
+  let previous = ''
+  let refreshedAt = 0
+  return () => {
+    const now = Date.now()
+    const confirmed = serverInstanceId && checkpointId === lastEventId && now >= checkpointAt && now - checkpointAt < heartbeatMs * 2
+      ? `${serverInstanceId}:${lastEventId}` : ''
+    if (confirmed && confirmed === previous && now >= refreshedAt && now - refreshedAt < maxIntervalMs) return
+    previous = confirmed
+    refreshedAt = now
+    refresh()
+  }
+}
 
 function validVersion(value: unknown) {
   const version = Math.floor(Number(value))
@@ -189,6 +206,7 @@ function applySnapshot(payload: SnapshotPayload) {
     const version = validVersion(rawVersion)
     if (version !== null && /^[a-z][a-z0-9-]{0,63}$/.test(name)) resourceVersions.set(name, version)
   })
+  checkpointId = -1
   serverInstanceId = nextInstanceId
   const snapshotEventId = validVersion(payload.eventId)
   if (snapshotEventId !== null) lastEventId = snapshotEventId
@@ -248,6 +266,11 @@ function handleParsedEvent(event: ParsedSseEvent) {
   try {
     payload = JSON.parse(event.data)
   } catch {
+    return
+  }
+  if (event.event === 'checkpoint') {
+    checkpointId = Number.isSafeInteger(payload) ? Number(payload) : -1
+    checkpointAt = Date.now()
     return
   }
   if (!payload || typeof payload !== 'object') return
@@ -351,6 +374,7 @@ export async function readEventStream(body: ReadableStream<Uint8Array>, signal: 
   } finally {
     clearTimeout(timer)
     signal.removeEventListener('abort', cancel)
+    checkpointId = -1
     reader.releaseLock()
   }
 }

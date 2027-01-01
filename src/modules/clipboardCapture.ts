@@ -1,8 +1,9 @@
 import { CLIPBOARD_IMAGE_WARNINGS } from '../clipboardImageWarnings'
 import type { ComplexMaterialPayload } from './appSupport'
 import { CLIPBOARD_IMAGE_NAME_LIMIT, CLIPBOARD_WARNING_LIMITS } from '../../shared/clipboardCommandSchemas.mjs'
+import { finalizePastedMarkdown } from '../clipboardTextNormalize'
 import { readableMarkdownTitle } from '../markdownUtils'
-import { clipboardTextExceedsBudget, MAX_RICH_HTML_BYTES, richClipboardResultAsync } from '../richClipboard'
+import { clipboardTextExceedsBudget, MAX_RICH_HTML_BYTES } from '../clipboardTextBudget'
 import { inlineClipboardMarkdownImages, type ClipboardImageReplacement } from '../clipboardMarkdownImages'
 import { withClipboardReadBudget, type ClipboardReadOptions, type ClipboardReader } from './clipboardReadRequest'
 import { captureClipboardSourceArtifact, DEFAULT_SOURCE_ARTIFACT_LIMITS, withCanonicalSourceText, type SourceArtifactDraft } from '../sourceArtifact'
@@ -207,6 +208,15 @@ async function captureSnapshot(snapshot: ClipboardSnapshot, mode: SourceArtifact
   const textParts: string[] = []
   // 各 item 的纯文本/HTML 是同一段的替代表示；逐段择优后再合并，避免混合格式漏段。
   for (const strings of snapshot.textItems?.length ? snapshot.textItems : [snapshot.strings]) {
+    const original = strings['text/plain'] ?? ''
+    // 沿用纯文本的排版和容量规则，读取图片和纯文本无需等待 HTML 转换分包。
+    if (!strings['text/html']?.trim() && !clipboardTextExceedsBudget(original)) {
+      const text = finalizePastedMarkdown(original) || original
+      if (text.trim()) textParts.push(text)
+      continue
+    }
+    const { richClipboardResultAsync } = await import('../richClipboard')
+    check()
     const rich = await richClipboardResultAsync({ getData: (type) => strings[type] ?? '' }, maxTextBytes)
     check()
     const text = rich.text || (!rich.htmlTooLarge ? strings['text/plain'] ?? '' : '')

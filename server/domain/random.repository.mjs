@@ -138,11 +138,13 @@ export function createRandomRepository(ctx) {
             for (const row of rows) {
               let value
               try { value = JSON.parse(row.field_schema_json || '{}') } catch { value = {} }
-              schemas.set(Number(row.id), normalizeMaterialFieldSchema(value))
+              const schema = normalizeMaterialFieldSchema(value)
+              if (schema.fields.some((field) => field.type === 'formula')) schemas.set(Number(row.id), schema)
             }
           }
-          const candidates = materialRandomCandidates(items, schemas, { includeItem: false })
-          return { candidates }
+          // 缓存原始候选，筛选用的公式在释放数据库连接后按本轮规则求值。
+          const candidates = materialRandomCandidates(items, undefined, { includeItem: false })
+          return { candidates, schemas }
         }, { estimateBytes: estimateCandidateBundleBytes })
         const { candidates } = bundle
         // 历史查询使用命中素材库，来源快照保留原值供生成后复核。
@@ -164,10 +166,10 @@ export function createRandomRepository(ctx) {
         previous.statsByItemId = rule.fairness?.enabled && rule.fairness.mode !== 'off'
           ? await loadRandomItemStats(conn, candidates.map((item) => item.id))
           : {}
-        return { candidates, previous, version, requestedSource }
+        return { bundle, previous, version, requestedSource }
       })
       // Worker 等待期间不持有数据库租约，尤其不能阻塞 SQLite 的唯一写连接。
-      const result = await (generateRandomSelectionAsync ?? generateRandomSelection)(rule, prepared.candidates, prepared.previous)
+      const result = await (generateRandomSelectionAsync ?? generateRandomSelection)(rule, prepared.bundle.candidates, prepared.previous, prepared.bundle)
       const { items: selectedItems, assetsByItem } = await withReadConn(async (conn) => {
         const items = payload.compact ? [] : await loadItemsByIds(conn, result.itemIds)
         const assetsByItem = payload.includeResultAssets === true
@@ -211,6 +213,7 @@ export function createRandomRepository(ctx) {
 
 function estimateCandidateBundleBytes(bundle) {
   let bytes = 0
+  for (const schema of bundle.schemas.values()) bytes += JSON.stringify(schema).length * 2
   for (const candidate of bundle?.candidates ?? []) {
     bytes += 160
     bytes += `${candidate.value ?? ''}`.length * 2

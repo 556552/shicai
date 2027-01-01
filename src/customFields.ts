@@ -254,11 +254,11 @@ export function materialCustomFieldValue(
   visited = new Set<string>(),
 ): CustomFieldValue {
   if (field.type !== 'formula') return item.customFields?.[field.id] ?? field.defaultValue ?? null
-  return createCustomFieldEvaluator(item, schemaValue)(field, visited)
+  return createCustomFieldEvaluator(item, normalizeMaterialFieldSchema(schemaValue))(field, visited)
 }
 
-function createCustomFieldEvaluator(item: CustomFieldMaterial, schemaValue: unknown) {
-  const schema = normalizeMaterialFieldSchema(schemaValue)
+// 调用方按素材库规范化一次字段定义，每条素材独立复用它的依赖结果。
+export function createCustomFieldEvaluator(item: CustomFieldMaterial, schema: MaterialFieldSchema) {
   // 缓存只属于本次素材求值；循环路径的回退结果不能被其他根字段复用。
   const values = new Map<string, CustomFieldValue>()
   const cycleValues = new Map<string, CustomFieldValue>()

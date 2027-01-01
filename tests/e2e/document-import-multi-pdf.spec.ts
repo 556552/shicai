@@ -852,6 +852,76 @@ test('renders the complete selected page range beyond the internal batch size', 
   await expect(dialog.getByText(/range-pages\.pdf 已渲染第 2-14 页，共 13 页/)).toBeVisible()
 })
 
+test('distribution menus open with the selected library only and allow every writable destination', async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 })
+  await mockApp(page)
+  const data = appData()
+  data.groups = Array.from({ length: 5000 }, (_, index) => ({ ...data.groups[0], id: index + 1, name: '目标库 ' + (index + 1) }))
+  await page.route('**/api/load_app_data', (route) => route.fulfill({ json: data }))
+  await page.addInitScript(() => localStorage.setItem('random-token-studio-workspace-module', 'materials'))
+  await page.goto('/')
+  await page.locator('[data-import-tasks-trigger]').click()
+  await page.locator('.import-tasks-sheet').getByRole('button', { name: /导入文档|新建导入/ }).click()
+  const panel = page.locator('.document-distribution-panel')
+  await expect(panel.locator('select option')).toHaveCount(4)
+  // 空导入态隐藏分发区，选择文件后按真实键盘路径切换目标。
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('dialog', { name: /文档导入拆分/ }).getByRole('button', { name: /选择文档/ }).first().click()
+  await (await chooser).setFiles({ name: 'targets.txt', mimeType: 'text/plain', buffer: Buffer.from('目标库测试') })
+  const menu = panel.getByLabel('默认目标库', { exact: true })
+  await expect(menu).toBeVisible()
+  await expect(menu).toBeEnabled()
+  await menu.focus()
+  const pages = panel.getByLabel('素材库页码')
+  await expect(pages).toBeVisible()
+  await pages.focus()
+  await pages.selectOption({ index: (await pages.locator('option').count()) - 1 })
+  await menu.focus()
+  await menu.selectOption('5000')
+  await panel.getByLabel('页码从').focus()
+  await expect(menu).toHaveValue('5000')
+  await expect(panel.locator('select option')).toHaveCount(4)
+})
+
+test('keeps PDF page images bounded and restores the original output scale and order', async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 })
+  await page.addInitScript(() => {
+    const urls = new Set<string>()
+    const create = URL.createObjectURL.bind(URL)
+    const revoke = URL.revokeObjectURL.bind(URL)
+    URL.createObjectURL = (blob) => {
+      const url = create(blob)
+      if (blob instanceof File && blob.type.startsWith('image/')) urls.add(url)
+      return url
+    }
+    URL.revokeObjectURL = (url) => { urls.delete(url); revoke(url) }
+    Object.assign(window, { __pdfImageUrls: urls })
+  })
+  const dialog = await openPdfImport(page, [{ name: 'cache.pdf', buffer: tinyPdfBuffer('Cache', 24) }])
+  await dialog.getByLabel('渲染倍率', { exact: true }).fill('0.8')
+  await dialog.getByLabel('结束页').fill('24')
+  await dialog.getByRole('button', { name: '渲染页码', exact: true }).click()
+  await expect(dialog.locator('.pdf-page-thumb:not(.pending)')).toHaveCount(24, { timeout: 20_000 })
+  const urls = await page.evaluate(() => (window as Window & { __pdfImageUrls?: Set<string> }).__pdfImageUrls!.size)
+  expect(urls).toBeLessThan(24)
+  await dialog.getByLabel('渲染倍率', { exact: true }).fill('1.5')
+  const last = dialog.getByRole('button', { name: '选择第 24 页' })
+  await last.scrollIntoViewIfNeeded()
+  await expect(last.locator('img')).toHaveAttribute('src', /^blob:/)
+  await expectImageHasVisibleInk(last.locator('img'))
+  await last.click()
+  await expect(last).toHaveAttribute('aria-pressed', 'true')
+  await dialog.getByRole('button', { name: '整页加入', exact: true }).click()
+  const items = dialog.locator('.document-preview-item')
+  await expect(items).toHaveCount(24, { timeout: 20_000 })
+  for (const index of [0, 11, 23]) {
+    await expect(items.nth(index)).toContainText('第 ' + (index + 1) + ' 页')
+    const image = items.nth(index).locator('img').first()
+    await image.scrollIntoViewIfNeeded()
+    await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBe(256)
+  }
+})
+
 test('can add each PDF source current full page into the active multi-image material', async ({ page }) => {
   await mockApp(page)
   await page.addInitScript(() => {

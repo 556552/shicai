@@ -385,6 +385,22 @@ async function loadDisplayFeedbackStats(conn) {
 }
 
 async function loadGroups(conn, options = {}) {
+  const itemTotals = conn.driver === 'mysql' ? 'material_catalog_totals' : `(
+      SELECT
+        group_id,
+        COUNT(id) AS item_count,
+        SUM(CASE WHEN enabled = 1 THEN 1 ELSE 0 END) AS enabled_item_count,
+        SUM(OCTET_LENGTH(value)) AS content_bytes,
+        MAX(updated_at) AS updated_at
+      FROM material_items
+      WHERE deleted_at IS NULL
+      GROUP BY group_id
+    )`
+  const lastItemUpdate = conn.driver === 'mysql' ? `(
+    SELECT m.updated_at FROM material_items m
+    WHERE m.group_id = g.id AND m.deleted_at IS NULL
+    ORDER BY m.updated_at DESC, m.id DESC LIMIT 1
+  )` : 'c.updated_at'
   // 正文与有效文件分别聚合，避免附件/资源的一对多关联放大素材数量；同库共享文件按存储路径只计一次。
   const [rows] = await conn.query(`
     SELECT
@@ -404,20 +420,10 @@ async function loadGroups(conn, options = {}) {
       COALESCE(c.item_count, 0) AS item_count,
       COALESCE(c.enabled_item_count, 0) AS enabled_item_count,
       COALESCE(c.content_bytes, 0) + COALESCE(f.file_bytes, 0) AS size_bytes,
-      DATE_FORMAT(c.updated_at, '%Y-%m-%d %H:%i:%s') AS item_updated_at,
+      DATE_FORMAT(${lastItemUpdate}, '%Y-%m-%d %H:%i:%s') AS item_updated_at,
       DATE_FORMAT(f.updated_at, '%Y-%m-%d %H:%i:%s') AS file_updated_at
     FROM material_groups g
-    LEFT JOIN (
-      SELECT
-        group_id,
-        COUNT(id) AS item_count,
-        SUM(CASE WHEN enabled = 1 THEN 1 ELSE 0 END) AS enabled_item_count,
-        SUM(OCTET_LENGTH(value)) AS content_bytes,
-        MAX(updated_at) AS updated_at
-      FROM material_items
-      WHERE deleted_at IS NULL
-      GROUP BY group_id
-    ) c ON c.group_id = g.id
+    LEFT JOIN ${itemTotals} c ON c.group_id = g.id
     LEFT JOIN (
       SELECT group_id, SUM(file_size) AS file_bytes, MAX(updated_at) AS updated_at
       FROM (

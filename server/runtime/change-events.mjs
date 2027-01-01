@@ -377,7 +377,8 @@ export function createChangeEventBroker(options = {}) {
   }
 
   const heartbeatTimer = setInterval(() => {
-    const frame = `: heartbeat ${Date.now()}\n\n`
+    // 复用心跳核对版本，不递增事件号，也不写入重放队列。
+    const frame = eventFrame('checkpoint', eventId)
     for (const client of clients) write(client, frame)
   }, heartbeatMs)
   heartbeatTimer.unref?.()

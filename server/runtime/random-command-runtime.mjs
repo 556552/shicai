@@ -1,5 +1,6 @@
 import { normalizeRandomQuotaRules } from '../../shared/randomQuotaRules.mjs'
-import { materialCustomFieldValue, normalizeCustomFieldFilters } from '../../shared/customFields.mjs'
+import { normalizeCustomFieldFilters } from '../../shared/customFields.mjs'
+import { withRandomFormulas } from './random-candidate-formulas.mjs'
 import { MAX_GENERATION_COUNT } from '../../shared/commandSchemaUtils.mjs'
 import { optionalLabel } from '../utils/names.mjs'
 import { safeNumber } from '../utils/numbers.mjs'
@@ -7,14 +8,7 @@ import { allowedValue, objectOrEmpty } from '../utils/validation.mjs'
 import { MAX_RANDOM_WEIGHT, normalizedWeight } from './backup-data-helpers.mjs'
 
 export function materialRandomCandidates(items, schemas = new Map(), options = {}) {
-  return items.map((item) => {
-    const schema = schemas.get(Number(item.groupId))
-    const formulaFields = (schema?.fields ?? []).filter((field) => field.type === 'formula')
-    const customFields = formulaFields.length ? { ...(item.customFields ?? {}) } : (item.customFields ?? {})
-    for (const field of formulaFields) {
-      customFields[field.id] = materialCustomFieldValue(item, field, schema)
-    }
-    return {
+  const candidates = items.map((item) => ({
     id: item.id,
     groupId: item.groupId,
     value: item.value,
@@ -23,9 +17,10 @@ export function materialRandomCandidates(items, schemas = new Map(), options = {
     uniqueKey: item.contentHash || `${item.groupId}:id:${item.id}`,
     tags: Array.isArray(item.tags) ? item.tags : [],
     itemType: item.itemType,
-      customFields,
-      item: options.includeItem === false ? undefined : item,
-  }})
+    customFields: item.customFields ?? {},
+    item: options.includeItem === false ? undefined : item,
+  }))
+  return schemas.size ? withRandomFormulas(candidates, schemas) : candidates
 }
 
 export function normalizeRandomRulePayload(rule = {}) {

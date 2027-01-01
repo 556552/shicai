@@ -348,7 +348,8 @@ export function useRandomGenerationExecution({
     }
     return generateRandomSelection(
       { ...randomRule, engine: 'client' },
-      materialRandomCandidates(enabledItems, data?.groups),
+      materialRandomCandidates(enabledItems, filters.customFields?.length || quotas.some((quota) => quota.filters?.customFields?.length)
+        ? data?.groups : undefined),
       previous,
     )
   }

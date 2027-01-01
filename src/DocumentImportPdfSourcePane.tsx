@@ -1,4 +1,6 @@
 import { type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
+import { currentPdfPage, type PdfPageEntry } from './modules/documentPdfPageCache'
+import type { PdfPageImage } from './modules/documentImportCropGeometry'
 import { ImagePlus } from 'lucide-react'
 import { NativeButton, NativeTooltip } from './ui/native'
 import { scrollableKeyDown } from './ui/scrollableKeyboard'
@@ -7,17 +9,7 @@ import { PDF_DISPLAY_PREVIEW_DEBOUNCE_MS } from './modules/appRuntimeConstants'
 
 const MAX_VISIBLE_PAGE_THUMBNAILS = 80
 
-export type PdfSourcePanePage = {
-  id: string
-  sourceId: string
-  sourceFileName: string
-  file: File
-  pageNumber: number
-  previewUrl: string
-  renderScale?: number
-  width: number
-  height: number
-}
+export type PdfSourcePanePage = PdfPageImage
 
 export type PdfSourcePaneCropRect = {
   x: number
@@ -30,7 +22,7 @@ export type PdfSourcePaneSource = {
   id: string
   fileName: string
   pageCount: number
-  pages: PdfSourcePanePage[]
+  pages: PdfPageEntry[]
   activePageId: string
   cropRect: PdfSourcePaneCropRect | null
 }
@@ -40,7 +32,7 @@ type DocumentImportPdfSourcePaneProps = {
   cropOverlayStyleFor: (page: PdfSourcePanePage, rect: PdfSourcePaneCropRect | null) => CSSProperties | null
   loading: boolean
   displayRevision: number
-  onLoadDisplayPreview: (page: PdfSourcePanePage, pixelWidth: number, signal: AbortSignal) => Promise<PdfSourcePanePage | null>
+  onLoadDisplayPreview: (page: PdfPageEntry, pixelWidth: number, signal: AbortSignal) => Promise<PdfSourcePanePage | null>
   onReleaseDisplayPreview: (page: PdfSourcePanePage) => void
   onCropPointerDown: (event: ReactPointerEvent<HTMLDivElement>, page: PdfSourcePanePage) => void
   onCropPointerMove: (event: ReactPointerEvent<HTMLDivElement>, page: PdfSourcePanePage) => void
@@ -132,8 +124,45 @@ function PdfDisplayImage({
   return <img ref={imageRef} src={previewUrl} alt={`${page.sourceFileName} 第 ${page.pageNumber} 页`} draggable={false} />
 }
 
-function currentPageForPdfSource(source: PdfSourcePaneSource) {
-  return source.pages.find((page) => page.id === source.activePageId) ?? source.pages[0] ?? null
+// 被回收的整页仍可浏览，只为可见缩略图请求小尺寸副本，滚出时中止并释放。
+function PdfThumbnail({ page, loading, onLoadDisplayPreview, onReleaseDisplayPreview }:
+  Pick<DocumentImportPdfSourcePaneProps, 'loading' | 'onLoadDisplayPreview' | 'onReleaseDisplayPreview'> & { page: PdfPageEntry }) {
+  const ref = useRef<HTMLImageElement>(null)
+  const callbacks = useRef({ load: onLoadDisplayPreview, release: onReleaseDisplayPreview })
+  useEffect(() => {
+    callbacks.current = { load: onLoadDisplayPreview, release: onReleaseDisplayPreview }
+  }, [onLoadDisplayPreview, onReleaseDisplayPreview])
+  useEffect(() => {
+    const image = ref.current
+    if (!image || page.file || loading) return
+    let disposed = false
+    let request: AbortController | undefined
+    let thumbnail: PdfSourcePanePage | null = null
+    const clear = () => {
+      request?.abort()
+      request = undefined
+      if (thumbnail) callbacks.current.release(thumbnail)
+      thumbnail = null
+      image.removeAttribute('src')
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (disposed) return
+      if (!entry.isIntersecting) return clear()
+      if (request) return
+      request = new AbortController()
+      const width = Math.max(1, Math.ceil(entry.boundingClientRect.width * window.devicePixelRatio))
+      const { signal } = request
+      void callbacks.current.load(page, width, signal).then((preview) => {
+        if (!preview) return
+        if (signal.aborted) return callbacks.current.release(preview)
+        thumbnail = preview
+        image.src = preview.previewUrl
+      }).catch(() => { /* 缩略图失败时页码入口仍可加载原页。 */ })
+    })
+    observer.observe(image)
+    return () => { disposed = true; observer.disconnect(); clear() }
+  }, [loading, page])
+  return <img ref={ref} src={page.previewUrl} alt={`${page.sourceFileName} 第 ${page.pageNumber} 页`} loading="lazy" />
 }
 
 export function DocumentImportPdfSourcePane({
@@ -152,7 +181,7 @@ export function DocumentImportPdfSourcePane({
   sourceLabel = source.fileName,
   viewScale,
 }: DocumentImportPdfSourcePaneProps) {
-  const sourcePage = currentPageForPdfSource(source)
+  const sourcePage = currentPdfPage(source)
   const renderedPagesByNumber = useMemo(() => new Map(source.pages.map((page) => [page.pageNumber, page])), [source.pages])
   const sourcePageNumbers = useMemo(() => {
     if (source.pageCount <= MAX_VISIBLE_PAGE_THUMBNAILS) {
@@ -183,12 +212,13 @@ export function DocumentImportPdfSourcePane({
               className={['pdf-page-thumb', renderedPage ? '' : 'pending', isActivePage ? 'active' : ''].filter(Boolean).join(' ')}
               data-page-number={pageNumber}
               data-source-id={source.id}
-              disabled={loading && !renderedPage}
+              disabled={loading && !renderedPage?.file}
               onClick={onPageThumbClick}
               type="button"
             >
               {renderedPage ? (
-                <img src={renderedPage.previewUrl} alt={`${sourceLabel} 第 ${pageNumber} 页`} loading="lazy" />
+                <PdfThumbnail key={renderedPage.id} page={renderedPage} loading={loading}
+                  onLoadDisplayPreview={onLoadDisplayPreview} onReleaseDisplayPreview={onReleaseDisplayPreview} />
               ) : (
                 <em className="pdf-page-thumb-placeholder">第 {pageNumber} 页</em>
               )}

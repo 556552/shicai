@@ -1,4 +1,5 @@
 import { randomFillSync } from 'node:crypto'
+import { withRandomFormulas } from './runtime/random-candidate-formulas.mjs'
 import { safeOptionalNumber as safeNumber } from './utils/numbers.mjs'
 import { isPlainObject as isRecord } from './utils/validation.mjs'
 import { normalizeRandomQuotaRules } from '../shared/randomQuotaRules.mjs'
@@ -17,10 +18,22 @@ const RANDOM_BUFFER_SIZE = 1024
 const randomBuffer = new Uint32Array(RANDOM_BUFFER_SIZE)
 let randomBufferIndex = RANDOM_BUFFER_SIZE
 
-export function generateRandomSelection(rule = DEFAULT_RANDOM_RULE, candidates = [], previous = {}) {
+export function generateRandomSelection(rule = DEFAULT_RANDOM_RULE, candidates = [], previous = {}, bundle, poolCache) {
   const normalizedRule = normalizeRule(rule)
-  const prepared = prepareRandomPool(normalizedRule, candidates, previous)
   const count = normalizedRule.count
+  // 公平、历史排除和配额每轮独立建池。固定池只在同一候选包内按规范化规则复用。
+  const stable = poolCache && !normalizedRule.fairness.enabled && !normalizedRule.excludePrevious && !normalizedRule.quotas.length
+  const key = stable && JSON.stringify([normalizedRule.allowRepeat, normalizedRule.weightMode, normalizedRule.groupRatios, normalizedRule.filters])
+  let prepared = stable && poolCache.key === key ? poolCache.prepared : null
+  if (!prepared) {
+    if (bundle?.schemas.size) {
+      const fieldIds = new Set(normalizedRule.filters.customFields.map((entry) => entry.fieldId))
+      for (const quota of normalizedRule.quotas) for (const entry of quota.filters.customFields) fieldIds.add(entry.fieldId)
+      if (fieldIds.size) candidates = withRandomFormulas(candidates, bundle.schemas, fieldIds)
+    }
+    prepared = prepareRandomPool(normalizedRule, candidates, previous)
+    if (stable) Object.assign(poolCache, { key, prepared })
+  }
   const pool = normalizedRule.allowRepeat ? prepared.pool : prepared.uniquePool
 
   if (!prepared.pool.length) throw new Error('没有可随机抽取的素材')
@@ -31,11 +44,18 @@ export function generateRandomSelection(rule = DEFAULT_RANDOM_RULE, candidates =
 
   const random = normalizedRule.seed ? createSeededRandom(normalizedRule.seed) : randomFloat
   const quotaPools = prepareRandomQuotaPools(normalizedRule, candidates, previous)
-  const selections = quotaPools.length
-    ? selectRandomQuotas({ quotas: quotaPools, candidates: pool, count, allowRepeat: normalizedRule.allowRepeat,
+  let selections
+  if (quotaPools.length) {
+    selections = selectRandomQuotas({ quotas: quotaPools, candidates: pool, count, allowRepeat: normalizedRule.allowRepeat,
       sample: (items, quantity, repeat) => repeat ? pickWithRepeat(items, quantity, random) : weightedSampleWithoutRepeat(items, quantity, random) }).selections
-    : normalizedRule.allowRepeat ? pickWithRepeat(pool, count, random) : weightedSampleWithoutRepeat(pool, count, random)
-  const sourceGroups = new Set(prepared.pool.map((item) => item.groupId).filter((id) => id !== null))
+  } else if (normalizedRule.allowRepeat || count === 1) {
+    // 单抽和有放回抽样不修改精确权重树。每轮独立传入随机源，不能缓存随机序列。
+    prepared.sampler ??= createWeightedSampler(pool)
+    selections = Array.from({ length: count }, () => prepared.sampler.pick(random))
+  } else {
+    selections = weightedSampleWithoutRepeat(pool, count, random)
+  }
+  prepared.sourceGroupCount ??= new Set(prepared.pool.map((item) => item.groupId).filter((id) => id !== null)).size || 1
   const meta = {
     algorithm: RANDOM_ENGINE_VERSION,
     generatedAt: new Date().toISOString(),
@@ -50,12 +70,12 @@ export function generateRandomSelection(rule = DEFAULT_RANDOM_RULE, candidates =
     mixedMode: normalizedRule.weightMode === 'groupRatio',
     candidateCount: prepared.pool.length,
     uniqueCandidateCount: prepared.uniquePool.length,
-    sourceGroupCount: sourceGroups.size || 1,
+    sourceGroupCount: prepared.sourceGroupCount,
     seed: normalizedRule.seed || undefined,
     excludePreviousResult: normalizedRule.excludePrevious || undefined,
-    poolHash: fingerprintPool(prepared.pool),
-    poolSnapshot: snapshotPool(prepared.pool),
-    selectionPoolSnapshot: snapshotPool(pool),
+    poolHash: prepared.poolHash ??= fingerprintPool(prepared.pool),
+    poolSnapshot: prepared.poolSnapshot ??= snapshotPool(prepared.pool),
+    selectionPoolSnapshot: prepared.selectionPoolSnapshot ??= snapshotPool(pool),
     diagnostics: prepared.diagnostics,
   }
 
@@ -165,82 +185,43 @@ function prepareRandomPool(rule, candidates, previous) {
     uniqueCandidateCount: 0,
   }
 
-  const pool = safeCandidates
-    .map((candidate, order) => ({ candidate, order }))
-    .filter(({ candidate }) => {
-      if (!isRecord(candidate)) {
-        diagnostics.emptyValueCount += 1
-        return false
-      }
-      if (candidate.enabled === false) {
-        diagnostics.disabledCount += 1
-        return false
-      }
-      if (!candidateText(candidate.value).trim()) {
-        diagnostics.emptyValueCount += 1
-        return false
-      }
-      if (!candidateMatchesFilters(candidate, rule.filters)) {
-        diagnostics.filterExcludedCount += 1
-        return false
-      }
-      return true
+  // 只分配通过筛选的候选，避免多轮中间数组和逐项删除对象属性。
+  const pool = []
+  for (let order = 0; order < safeCandidates.length; order += 1) {
+    if (!(order in safeCandidates)) continue
+    const candidate = safeCandidates[order]
+    if (!isRecord(candidate)) { diagnostics.emptyValueCount += 1; continue }
+    if (candidate.enabled === false) { diagnostics.disabledCount += 1; continue }
+    const value = candidateText(candidate.value)
+    if (!value.trim()) { diagnostics.emptyValueCount += 1; continue }
+    if (!candidateMatchesFilters(candidate, rule.filters)) { diagnostics.filterExcludedCount += 1; continue }
+    if (groupRatioFor(rule, candidate.groupId) <= 0) { diagnostics.groupRatioExcludedCount += 1; continue }
+    const baseWeight = baseCandidateWeight(candidate, rule, groupTotals)
+    if (baseWeight <= 0) { diagnostics.zeroWeightCount += 1; continue }
+    const uniqueKey = candidateText(candidate.uniqueKey).trim() ||
+      `${candidateText(candidate.groupId) || 'none'}:id:${candidateText(candidate.id)}`
+    const id = normalizedCandidateId(candidate.id)
+    if (rule.excludePrevious && isPreviousExcluded({ id, uniqueKey }, rule, previousItemIds, previousUniqueKeys)) {
+      diagnostics.previousExcludedCount += 1
+      continue
+    }
+    const fairnessMultiplier = fairnessMultiplierFor(candidate, uniqueKey, rule.fairness, safePrevious, previousItemIds, previousUniqueKeys)
+    const effectiveWeight = rule.weightMode === 'equal' ? fairnessMultiplier : baseWeight * fairnessMultiplier
+    if (effectiveWeight <= 0) { diagnostics.fairnessExcludedCount += 1; continue }
+    pool.push({
+      id,
+      groupId: normalizedGroupId(candidate.groupId),
+      value,
+      weight: effectiveWeight,
+      uniqueKey,
+      item: candidate.item,
+      baseWeight,
+      effectiveWeight,
+      fairnessMultiplier,
+      order,
     })
-    .map(({ candidate, order }) => {
-      const value = candidateText(candidate.value)
-      const baseWeight = baseCandidateWeight(candidate, rule, groupTotals)
-      const groupRatio = groupRatioFor(rule, candidate.groupId)
-      const uniqueKey = candidateText(candidate.uniqueKey).trim() ||
-        `${candidateText(candidate.groupId) || 'none'}:id:${candidateText(candidate.id)}`
-      const fairnessMultiplier = fairnessMultiplierFor(
-        candidate,
-        uniqueKey,
-        rule.fairness,
-        safePrevious,
-        previousItemIds,
-        previousUniqueKeys,
-      )
-      const effectiveWeight = rule.weightMode === 'equal' ? fairnessMultiplier : baseWeight * fairnessMultiplier
-      return {
-        id: normalizedCandidateId(candidate.id),
-        groupId: normalizedGroupId(candidate.groupId),
-        value,
-        weight: effectiveWeight,
-        uniqueKey,
-        item: candidate.item,
-        baseWeight,
-        effectiveWeight,
-        fairnessMultiplier,
-        order,
-        groupRatio,
-      }
-    })
-    .filter((candidate) => {
-      if (candidate.groupRatio <= 0) {
-        diagnostics.groupRatioExcludedCount += 1
-        return false
-      }
-      if (candidate.baseWeight <= 0) {
-        diagnostics.zeroWeightCount += 1
-        return false
-      }
-      if (isPreviousExcluded(candidate, rule, previousItemIds, previousUniqueKeys)) {
-        diagnostics.previousExcludedCount += 1
-        return false
-      }
-      if (candidate.effectiveWeight <= 0) {
-        diagnostics.fairnessExcludedCount += 1
-        return false
-      }
-      return true
-    })
-    .sort(stableCandidateSort)
-    .map((candidate) => {
-      const output = { ...candidate }
-      delete output.groupRatio
-      return output
-    })
-
+  }
+  pool.sort(stableCandidateSort)
   normalizeGroupRatioWeights(pool, rule)
   const uniquePool = aggregateUniqueCandidates(pool)
   // 跨库同唯一键沿用代表项所属库；聚合后的实际抽样池也需要保持该库的配置比例。
@@ -338,11 +319,11 @@ function aggregateUniqueCandidates(pool) {
   return [...values.values()]
 }
 
-function createWeightedSampler(items, random) {
+function createWeightedSampler(items) {
   const pool = items.filter(item => positiveFiniteWeight(item.weight) > 0)
   const weights = createExactWeightedPool(pool.map(item => positiveFiniteWeight(item.weight)))
   return {
-    pick() {
+    pick(random) {
       if (!items.length) throw new Error('没有可随机抽取的素材')
       if (!pool.length) throw new Error('当前随机策略没有可用素材')
       if (weights.total() === 1n) randomBigIntBelow(256n, random.bytes)
@@ -367,8 +348,8 @@ function weightedSampleWithoutRepeat(items, count, random) {
 }
 
 function pickWithRepeat(pool, count, random) {
-  const sampler = createWeightedSampler(pool, random)
-  return Array.from({ length: count }, () => sampler.pick())
+  const sampler = createWeightedSampler(pool)
+  return Array.from({ length: count }, () => sampler.pick(random))
 }
 
 function stableCandidateSort(left, right) {
@@ -493,8 +474,10 @@ function candidateMatchesFilters(candidate, filters) {
     if (!ids.has(Number(candidate.id))) return false
   }
   if (filters.groupIds.length && !filters.groupIds.includes(normalizedGroupId(candidate.groupId) ?? 0)) return false
-  const itemType = candidateText(candidate.itemType || recordValue(candidate.item, 'itemType')).trim().toLowerCase()
-  if (filters.itemTypes.length && !filters.itemTypes.includes(itemType)) return false
+  if (filters.itemTypes.length) {
+    const itemType = candidateText(candidate.itemType || recordValue(candidate.item, 'itemType')).trim().toLowerCase()
+    if (!filters.itemTypes.includes(itemType)) return false
+  }
   if (filters.customFields.length && !filters.customFields.every((filter) => customFieldValueMatches(candidate.customFields?.[filter.fieldId] ?? null, filter))) return false
   if (!filters.tags.length) return true
 

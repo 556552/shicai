@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
+import { createMysqlConnection } from '../db/connection.mjs'
 import { runSchemaMigrations } from '../db/migrations.mjs'
 import { SqliteConnection } from '../db/sqlite.mjs'
 import { loadGroups } from './app-data.mjs'
@@ -61,4 +62,82 @@ test('group metadata counts UTF-8 body and unique live files without multiplying
   const empty = groups.find((entry) => entry.id === emptyId)
   assert.equal(empty.sizeBytes, 0)
   assert.equal(empty.lastUpdatedAt, empty.updatedAt)
+})
+
+test('MySQL item totals match the original aggregation after upgrades, edits, moves and recovery', { skip: !process.env.MYSQL_TEST_PORT }, async () => {
+  const config = {
+    driver: 'mysql', host: process.env.MYSQL_TEST_HOST || '127.0.0.1',
+    port: Number(process.env.MYSQL_TEST_PORT), user: process.env.MYSQL_TEST_USER || 'root',
+    password: process.env.MYSQL_TEST_PASSWORD || '', database: `shicai_group_totals_${process.pid}_${Date.now()}`,
+  }
+  const admin = await createMysqlConnection(config, false)
+  let conn
+  try {
+    await admin.query(`CREATE DATABASE \`${config.database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`)
+    conn = await createMysqlConnection(config)
+    await runSchemaMigrations(conn, SCHEMA_MIGRATIONS.filter(({ version }) => version <= 91))
+    const [left] = await conn.execute("INSERT INTO material_groups (name) VALUES ('左')")
+    const [right] = await conn.execute("INSERT INTO material_groups (name) VALUES ('右')")
+    const values = Array.from({ length: 2023 }, (_, i) => [
+      i % 2 ? left.insertId : right.insertId, `第${i}条🙂`, i % 3 ? 1 : 0, i % 7 ? null : '2024-01-01 00:00:00',
+    ])
+    await conn.query('INSERT INTO material_items (group_id, value, enabled, deleted_at) VALUES ?', [values])
+    const migration = SCHEMA_MIGRATIONS.find(({ version }) => version === 92)
+    assert.ok(migration)
+    // DDL 会独立提交。模拟第二批中断，确认第一批也回滚，随后通过正常迁移入口重试。
+    let batches = 0
+    const interrupted = {
+      driver: conn.driver,
+      beginTransaction: conn.beginTransaction.bind(conn),
+      commit: conn.commit.bind(conn),
+      rollback: conn.rollback.bind(conn),
+      query(sql, params) {
+        if (sql.startsWith('INSERT INTO material_catalog_totals') && ++batches === 2) throw new Error('模拟回填中断')
+        return conn.query(sql, params)
+      },
+    }
+    await assert.rejects(migration.up(interrupted), /模拟回填中断/)
+    const [[{ count }]] = await conn.query('SELECT COUNT(*) AS count FROM material_catalog_totals')
+    assert.equal(Number(count), 0)
+    await runSchemaMigrations(conn, SCHEMA_MIGRATIONS)
+    // 使用同一 MySQL 数据集的旧全量 SQL 逐项比对，覆盖同秒等长更新和跨库移动。
+    const compare = async () => {
+      const options = { includeDisplayFeedback: false }
+      const expected = await loadGroups({ query: conn.query.bind(conn) }, options)
+      assert.deepEqual(await loadGroups(conn, options), expected)
+    }
+    await compare()
+    await migration.up(conn)
+    await compare()
+    await conn.execute("INSERT INTO material_items (group_id, value) VALUES (?, '新增')", [left.insertId])
+    await conn.query("UPDATE material_items SET enabled = 1 - enabled, value = CONCAT(value, 'a') WHERE MOD(id, 3) = 0")
+    await compare()
+    await conn.execute('UPDATE material_items SET group_id = ? WHERE MOD(id, 5) = 0', [right.insertId])
+    await compare()
+    await conn.query('UPDATE material_items SET deleted_at = CURRENT_TIMESTAMP WHERE MOD(id, 11) = 0')
+    await compare()
+    await conn.beginTransaction()
+    await conn.query('UPDATE material_items SET deleted_at = NULL')
+    await compare()
+    await conn.rollback()
+    await compare()
+    await conn.query('DELETE FROM material_items')
+    await compare()
+    // 用实际恢复流程检查清库、外键级联、重新分配的库 ID 和提交前失败回滚。
+    const { createBackupData } = await import('./backup-create.mjs')
+    const { restoreBackupData } = await import('./backup-restore.mjs')
+    await conn.execute("INSERT INTO material_items (group_id, value) VALUES (?, '恢复🙂')", [left.insertId])
+    const backup = await createBackupData(conn, { assetMode: 'omit' })
+    await conn.query("UPDATE material_items SET value = '待保留数据', enabled = 0")
+    await assert.rejects(restoreBackupData(conn, backup, {
+      afterRestore: () => { throw new Error('模拟回滚') },
+    }), /模拟回滚/)
+    await compare()
+    await restoreBackupData(conn, backup)
+    await compare()
+  } finally {
+    await conn?.end()
+    await admin.query(`DROP DATABASE IF EXISTS \`${config.database}\``)
+    await admin.end()
+  }
 })
