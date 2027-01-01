@@ -475,6 +475,13 @@
     --apple-control-height: var(--apple-touch-height);
     --apple-icon-control-height: var(--apple-touch-height);
   }
+
+  /* 顶栏纯图标按钮沿用触控下限，大字号时也能在窄屏并排。 */
+  .topbar > :is(.topbar-activity-rail, .topbar-actions) {
+    --apple-touch-height: var(--apple-space-11);
+    --apple-control-height: var(--apple-touch-height);
+    --apple-icon-control-height: var(--apple-touch-height);
+  }
 }
 
 /* 宽屏平板同样使用触控尺寸，不能只依赖窄屏断点。 */

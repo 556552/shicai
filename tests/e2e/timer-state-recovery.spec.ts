@@ -2,6 +2,18 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import type { TimerSession, TimerState } from '../../src/modules/timerTypes'
 import { mockFeedbackApp } from './feedback-fixture'
 
+// 短内容必须完整显示，正文末尾只留设计内边距，同时保留原弹层高度上限。
+async function expectFittedTimer(page: Page, maxHeight: number) {
+  const surface = page.locator('.timer-widget .native-popover')
+  const body = surface.locator('.timer-panel-body')
+  await expect(body.locator(':scope > :last-child')).toBeInViewport({ ratio: 1 })
+  await expect.poll(() => body.evaluate(element => {
+    const bottom = element.lastElementChild!.getBoundingClientRect().bottom
+    return Math.abs(element.getBoundingClientRect().bottom - bottom - parseFloat(getComputedStyle(element).paddingBottom))
+  })).toBeLessThanOrEqual(1)
+  expect((await surface.boundingBox())!.height).toBeLessThanOrEqual(maxHeight)
+}
+
 function timerState(activeSession: TimerSession | null = null): TimerState {
   return {
     activeSession,
@@ -113,7 +125,7 @@ test('timer calibration and denied notifications use recoverable compact status 
     await expect(panel.locator('input, textarea, select')).toHaveCount(0)
     if (!isMobile) {
       await expect(surface).toHaveCSS('width', '520px')
-      await expect(surface).toHaveCSS('height', '480px')
+      await expectFittedTimer(page, 480)
     } else {
       for (const button of await panel.locator('.timer-status-actions button').all()) {
         await expect.poll(async () => (await button.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
@@ -135,7 +147,7 @@ test('timer calibration and denied notifications use recoverable compact status 
   await panel.getByRole('button', { name: '重新连接', exact: true }).click()
   await expect(panel.getByRole('button', { name: '开始计时', exact: true })).toBeEnabled()
   await expect(panel.getByRole('checkbox', { name: '系统通知', exact: true })).not.toBeChecked()
-  if (!isMobile) await expect(surface).toHaveCSS('height', '720px')
+  if (!isMobile) await expectFittedTimer(page, 720)
 })
 
 test('timer keeps a cached active session visible while reconnecting and after failed retries', async ({ context, page, isMobile }) => {
@@ -154,7 +166,7 @@ test('timer keeps a cached active session visible while reconnecting and after f
   await expect(panel.getByText('缓存中的专注', { exact: true })).toBeVisible()
   await expect(panel.getByRole('button', { name: '暂停', exact: true })).toBeDisabled()
   await expect(panel.locator('.timer-status-actions')).toHaveCount(0)
-  if (!isMobile) await expect(page.locator('.timer-widget .native-popover')).toHaveCSS('height', '720px')
+  if (!isMobile) await expectFittedTimer(page, 720)
   backend.release()
   await expect(panel.getByRole('alert')).toContainText('计时服务暂不可用', { timeout: 20_000 })
   expect(backend.stats().loads).toBe(5)

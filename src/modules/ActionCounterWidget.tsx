@@ -558,11 +558,10 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
   // 读取快照成功不代表写入成功；保存、清零及校验错误只随真实写入成功清除。
   const wordsHint = '最多 20 个，每个不超过 20 个字；动画会尽量避免连续重复。'
   const visibleError = writeError || error
-  const unavailable = !state && Boolean(visibleError)
-  const panelTitle = unavailable ? '动作计数器 · 同步失败' : '动作计数器设置'
+  const panelTitle = !state && visibleError ? '动作计数器 · 同步失败' : '动作计数器设置'
   const scopeLabel = scopeType === 'global' ? '全局工作区' : `${scopeType} · ${scopeKey}`
   const content = (
-    <div className={`action-counter-panel${unavailable ? ' is-unavailable' : ''}`} aria-busy={loading}>
+    <div className="action-counter-panel" aria-busy={loading}>
       {!mobile ? <header className="action-counter-panel-head">
         <strong>{panelTitle}</strong>
         <NativeIconButton icon={<NativeCloseIcon />} label="关闭设置" onClick={() => setOpen(false)} />
@@ -571,7 +570,6 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
         {/* 初次读取失败单独呈现恢复状态；已有设置的错误保留表单草稿。 */}
         {!state ? <>
           {visibleError ? <>
-            <strong className="action-counter-status-title">动作计数器</strong>
             <p className="action-counter-error" role="alert">{visibleError}</p>
             <NativeButton variant="primary" busy={loading} disabled={!enabled} onClick={() => void load()}>重试</NativeButton>
           </> : <p role="status">正在读取动作计数器…</p>}
@@ -600,7 +598,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
           </div>
           <label className="action-counter-field">
             <span>动作文字</span>
-            <NativeTextArea className="native-text-area action-counter-words" title={wordsHint} maxLength={420} rows={3} value={wordsDraft} onChange={(event) => setWordsDraft(event.target.value)} placeholder="每行一个，例如：点击、踩、踩踏" />
+            <NativeTextArea className="native-text-area action-counter-words" title={wordsHint} maxLength={420} rows={3} value={wordsDraft} onChange={(event) => setWordsDraft(event.target.value)} placeholder="每行一个动作" />
             <small className="visually-hidden">{wordsHint}</small>
           </label>
           {visibleError ? <>

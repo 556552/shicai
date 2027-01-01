@@ -152,10 +152,19 @@ test('import task controls remain separate and reachable with large type and lon
     const header = dialog.locator('.native-dialog-header')
     expect(await header.evaluate(node => node.firstElementChild!.getBoundingClientRect().bottom <= node.getBoundingClientRect().bottom)).toBe(true)
     if (width === 1280) {
-      await expect.poll(() => header.evaluate(node => node.getBoundingClientRect().height)).toBe(99)
+      // 标题栏由长库名和关闭按钮撑开，短内容不再固定占用 99px。
+      await expect.poll(() => header.evaluate(node => {
+        const style = getComputedStyle(node)
+        const content = Math.max(...Array.from(node.children, child => child.getBoundingClientRect().height))
+        return Math.abs(node.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - content)
+      })).toBeLessThanOrEqual(1)
       await expect.poll(() => dialog.evaluate(node => node.getBoundingClientRect().width)).toBe(1120)
     }
     const tools = dialog.locator('.import-task-panel-head')
+    // 选框应覆盖整列，避免箭头落在填充背景外。
+    expect(await tools.locator('.import-cleanup-select').evaluate(node =>
+      Math.abs(node.getBoundingClientRect().width - node.closest('.native-menu-field')!.getBoundingClientRect().width),
+    )).toBeLessThanOrEqual(1)
     const controls = await tools.locator('input,select,button').evaluateAll(nodes => nodes.map(node => {
       const rect = node.getBoundingClientRect()
       return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, height: rect.height }

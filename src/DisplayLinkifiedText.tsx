@@ -1,4 +1,4 @@
-import { Fragment, memo, useMemo } from 'react'
+import { Fragment, memo, useMemo, type ReactNode } from 'react'
 import { displayReaderHighlightWithinBudget } from './displayRuntime'
 import { displayLinkifyEnabled, splitDisplayLinkSegments } from './displayLinkify'
 import { displayHoldCopy } from './displayHoldCopy'
@@ -12,6 +12,11 @@ type DisplayLinkifiedTextProps = {
 
 type DisplayPlainBodyProps = DisplayLinkifiedTextProps & {
   className?: string
+}
+
+// Markdown 和纯文本字段共用长按交互与复制提示样式。
+export function DisplayCopyField({ children }: { children: ReactNode }) {
+  return <span className="display-copy-field" {...displayHoldCopy}>{children}</span>
 }
 
 export const DisplayLinkifiedText = memo(function DisplayLinkifiedText({
@@ -28,7 +33,7 @@ export const DisplayLinkifiedText = memo(function DisplayLinkifiedText({
       {segments.map((segment, index) => {
         const highlighted = highlightDisplayText(segment.text, highlightKeywords)
         if (segment.type === 'text') return <Fragment key={`${index}:${segment.text.slice(0, 24)}`}>{highlighted}</Fragment>
-        if (segment.type === 'field') return <span key={index} className="display-copy-field" {...displayHoldCopy}>{highlighted}</span>
+        if (segment.type === 'field') return <DisplayCopyField key={index}>{highlighted}</DisplayCopyField>
         return (
           <a
             {...displayHoldCopy}

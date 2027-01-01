@@ -958,12 +958,11 @@ export function FeedbackCenter({
           <div className={`feedback-training-view${focusQuiet ? ' feedback-focus-quiet' : ''}`}>
             <section className="feedback-training-workspace">
               <article className="feedback-training-focus-card">
-                <header><span><strong>今天最值得处理的一件事</strong><small>{focusQuiet
-                  ? '今天没有必要反馈，可以继续行动'
-                  : notificationDecision.next?.title}</small></span></header>
-                {focusQuiet
-                  ? <p className="feedback-focus-notice">系统保持安静：当前证据不足以证明提醒带来的帮助大于打扰，因此不会主动介入。</p>
-                  : <><p>{notificationDecision.candidates.find((candidate) => candidate.action === notificationDecision.chosenAction)?.reason}</p><NativeButton className="native-action-button primary feedback-focus-action" type="button" onClick={() => openInboxItem(notificationDecision.next as FeedbackInboxItem)}>处理这一件事</NativeButton></>}
+                {focusQuiet ? <strong>今天暂无待处理的反馈</strong> : <>
+                  <header><span><strong>今日重点</strong><small>{notificationDecision.next?.title}</small></span></header>
+                  <p>{notificationDecision.candidates.find((candidate) => candidate.action === notificationDecision.chosenAction)?.reason}</p>
+                  <NativeButton className="native-action-button primary feedback-focus-action" type="button" onClick={() => openInboxItem(notificationDecision.next as FeedbackInboxItem)}>处理这一件事</NativeButton>
+                </>}
               </article>
               <aside className="feedback-training-principles">
                 <span><span><strong>三秒捕捉</strong>{!focusQuiet ? <small>选择场景后只点一个信号，详细内容稍后补充。</small> : null}</span></span>

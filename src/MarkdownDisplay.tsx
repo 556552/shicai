@@ -9,7 +9,7 @@ import remarkMath from 'remark-math'
 import type { Code, Parent, Root, RootContent } from 'mdast'
 import type { Plugin } from 'unified'
 import './styles/apple-markdown.css'
-import './styles/apple-autolink.css'
+import { DisplayCopyField } from './DisplayLinkifiedText'
 import { displayHoldCopy } from './displayHoldCopy'
 import { CodeBlock } from './CodeBlock'
 import { resolvedColorSchemeSnapshot, subscribeResolvedColorScheme, type ResolvedColorScheme } from './colorScheme'
@@ -217,7 +217,7 @@ const MarkdownContent = memo(function MarkdownContent({ source, config, resource
       return <code className={className}>{children}</code>
     },
     span({ className, children, ...props }) {
-      if (className === 'display-copy-field') return <span className={className} {...displayHoldCopy}>{children}</span>
+      if (className === 'display-copy-field') return <DisplayCopyField>{children}</DisplayCopyField>
       if (typeof className === 'string' && className.includes('math-inline')) {
         return <MarkdownKatex tex={mathChildrenText(children)} display={false} />
       }

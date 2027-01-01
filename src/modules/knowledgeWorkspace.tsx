@@ -113,7 +113,7 @@ function KnowledgeEntryRow({ entry, onOpen }: { entry: KnowledgeEntry; onOpen: (
 }
 
 function KnowledgeEntryList({ entries, onAdd, onOpen }: { entries: readonly KnowledgeEntry[]; onAdd?: () => void; onOpen: (entry: KnowledgeEntry) => void }) {
-  if (!entries.length) return <NativeEmptyState icon={<DesignStateIcon name="file" />} title="没有匹配的知识" description="调整搜索词或筛选条件，也可以添加一条新知识。" action={onAdd ? <NativeButton leadingIcon={<Plus size={15} />} onClick={onAdd}>添加知识</NativeButton> : undefined} />
+  if (!entries.length) return <NativeEmptyState icon={<DesignStateIcon name="file" />} title="没有匹配的知识" action={onAdd ? <NativeButton leadingIcon={<Plus size={15} />} onClick={onAdd}>添加知识</NativeButton> : undefined} />
   return (
     <VirtualFixedList
       items={entries}
@@ -248,8 +248,7 @@ function KnowledgeEntryArticle({ entry, entries, onBack, onDelete, onEdit, onOpe
   const relatedSectionNumber = entry.kind === 'built-in'
     ? '04'
     : String(2 + Number(entry.tags.length > 0) + Number(customHasSource)).padStart(2, '0')
-  const hasSourceAndRelated = entry.kind === 'built-in' || related.length > 0
-  const referenceSectionNumber = hasSourceAndRelated ? '05' : '04'
+  const referenceSectionNumber = related.length ? '05' : '04'
   return (
     <article className="knowledge-reader" data-kind={entry.kind}>
       <header>
@@ -270,7 +269,7 @@ function KnowledgeEntryArticle({ entry, entries, onBack, onDelete, onEdit, onOpe
           <section><span className="knowledge-section-number">03</span><div><h3>注意事项</h3><p className="knowledge-pitfall">{entry.topic.pitfall}</p></div></section>
         </>
       )}
-      {hasSourceAndRelated ? <section><span className="knowledge-section-number">{relatedSectionNumber}</span><div><h3>{entry.kind === 'built-in' ? '来源与关联' : '相关知识'}</h3>{entry.kind === 'built-in' ? <p className="knowledge-source-guide">保留内置条目来源、标签与相关知识入口。</p> : null}<div className="knowledge-related-topics">{related.map((candidate) => <NativeButton key={candidate.id} onClick={() => onOpen(candidate)}><strong>{candidate.title}</strong><small>{candidate.category}</small></NativeButton>)}</div></div></section> : null}
+      {related.length ? <section><span className="knowledge-section-number">{relatedSectionNumber}</span><div><h3>相关知识</h3><div className="knowledge-related-topics">{related.map((candidate) => <NativeButton key={candidate.id} onClick={() => onOpen(candidate)}><strong>{candidate.title}</strong><small>{candidate.category}</small></NativeButton>)}</div></div></section> : null}
       {references.length ? <section><span className="knowledge-section-number">{referenceSectionNumber}</span><div><h3>参考资料</h3><div className="knowledge-reference-list">{references.map((reference) => <a href={reference.url} key={reference.id} target="_blank" rel="noreferrer"><span><strong>{reference.label}</strong><small>{reference.publisher}</small></span><ExternalLink size={14} /></a>)}</div></div></section> : null}
     </article>
   )
@@ -437,7 +436,7 @@ export function KnowledgeWorkspace() {
       <WorkspacePageHeader module="knowledge" title="AI 知识库" actions={!isEmptyResult ? <NativeButton variant="primary" onClick={() => beginAdd()}>添加知识</NativeButton> : undefined} />
       <LocalKnowledgeTransfer storage={aiKnowledgeStorage} name="AI 知识" fileName="ai-knowledge.json" exportData={exportCustomKnowledge} importData={importCustomKnowledge} />
       <div className="knowledge-toolbar">
-        <div className="knowledge-search-field"><span>搜索 AI 知识</span><BufferedSearchField aria-label="搜索 AI 知识" placeholder="搜索标题、正文、分类或标签…" value={query} onValueChange={updateQuery} /></div>
+        <div className="knowledge-search-field"><BufferedSearchField aria-label="搜索 AI 知识" placeholder="搜索知识、分类或标签" value={query} onValueChange={updateQuery} /></div>
         <NativeSegmentedControl label="知识库视图" value={view === 'entry' ? lastMainView : view} onChange={openMainView} options={MAIN_VIEW_OPTIONS} />
       </div>
       <div className="knowledge-active-filters" aria-label="当前筛选">
@@ -447,14 +446,14 @@ export function KnowledgeWorkspace() {
       <div className="knowledge-content">
         {view === 'entry' && selectedEntry ? <KnowledgeEntryArticle entry={selectedEntry} entries={entries} onBack={returnToMainView} onDelete={(entry) => { deleteGuard.current = aiKnowledgeStorage.captureWriteGuard(); setDeleteError(''); setDeleteTarget(entry) }} onEdit={(entry) => setEditor({ draft: customDraftFromEntry(entry), entry })} onOpen={openEntry} />
           : query.trim() || categoryFilter || sourceFilter !== 'all' ? (
-          <section className="knowledge-results"><header><div><h2>知识条目</h2><p>搜索与筛选结果<span className="visually-hidden">，{visibleEntries.length} 条结果</span></p></div></header><KnowledgeEntryList entries={visibleEntries} onAdd={() => beginAdd(categoryFilter ?? '')} onOpen={openEntry} /></section>
+          <section className="knowledge-results"><header><h2>知识条目</h2><p>{visibleEntries.length} 条结果</p></header><KnowledgeEntryList entries={visibleEntries} onAdd={() => beginAdd(categoryFilter ?? '')} onOpen={openEntry} /></section>
         ) : view === 'all' ? <KnowledgeOverview entries={entries} onAdd={() => beginAdd()} onOpen={openEntry} onOpenCategory={showCategory} />
           : view === 'categories' ? <KnowledgeCategories entries={entries} onAdd={beginAdd} onOpen={showCategory} />
             : view === 'sources' ? <KnowledgeSources entries={entries} onAdd={() => beginAdd()} onOpenSource={showSource} />
               : null}
       </div>
       {editor ? <KnowledgeEditorDialog editing={editor.entry} initialDraft={editor.draft} onClose={() => setEditor(null)} onSaved={(entry) => { setEditor(null); openEntry(knowledgeEntryById({ ...state, customEntries: [entry, ...state.customEntries.filter((candidate) => candidate.id !== entry.id)] }, entry.id) ?? entries[0]) }} /> : null}
-      {deleteTarget ? <DialogPortal><NativeDialog className="knowledge-delete-dialog" data-dialog-busy={deleting} label="删除知识" title="删除这条知识？" onClose={() => setDeleteTarget(null)} footer={<><NativeButton variant="secondary" disabled={deleting} onClick={() => setDeleteTarget(null)}>取消</NativeButton><NativeButton variant="danger-filled" busy={deleting} onClick={deleteKnowledge}>删除知识</NativeButton></>}><p className="knowledge-delete-warning">“{deleteTarget.title}”将从当前知识库中移除，此操作不可撤销。</p><p>内置知识不会受到影响。</p>{deleteError ? <p role="alert">{deleteError}</p> : null}</NativeDialog></DialogPortal> : null}
+      {deleteTarget ? <DialogPortal><NativeDialog className="knowledge-delete-dialog" data-dialog-layout="compact" data-dialog-busy={deleting} label="删除知识" title="删除这条知识？" onClose={() => setDeleteTarget(null)} footer={<><NativeButton variant="secondary" disabled={deleting} onClick={() => setDeleteTarget(null)}>取消</NativeButton><NativeButton variant="danger-filled" busy={deleting} onClick={deleteKnowledge}>删除知识</NativeButton></>}><p className="knowledge-delete-warning">“{deleteTarget.title}”将从当前知识库中移除，此操作不可撤销。</p><p>内置知识不会受到影响。</p>{deleteError ? <p role="alert">{deleteError}</p> : null}</NativeDialog></DialogPortal> : null}
     </section>
   )
 }

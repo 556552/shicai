@@ -231,6 +231,26 @@ async function settleHeldRead(page: Page, index: number, text: string) {
   }, { index, text })
 }
 
+test('剪贴板空态只显示一个读取入口，缺少显示配置时仍可预览', async ({ page, context }) => {
+  const { groups } = await clipboardFixture(context)
+  // 模拟精简的素材库列表和首次为空的剪贴板。
+  Reflect.deleteProperty(groups[0], 'displayConfig')
+  await page.setViewportSize({ width: 667, height: 375 })
+  await page.goto('/?workspace=materials', { waitUntil: 'domcontentloaded' })
+  await page.evaluate(() => {
+    let reads = 0
+    navigator.clipboard.readText = async () => reads++ ? '预览内容' : ''
+  })
+  await page.getByRole('button', { name: '读取并保存剪贴板内容', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '保存剪贴板内容' })
+  await expect(dialog.getByText('暂无剪贴板记录')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '保存素材', exact: true })).toBeDisabled()
+  const read = dialog.getByRole('button', { name: /读取当前剪贴板/ })
+  await expect(read).toHaveCount(1)
+  await read.click()
+  await expect(dialog.locator('.clipboard-content-block')).toContainText('预览内容')
+})
+
 test('顶栏铃铛读取剪贴板，独立消息图标打开反馈且控件不挤压', async ({ page, context }) => {
   await clipboardFixture(context)
   await page.setViewportSize({ width: 1440, height: 1000 })

@@ -88,7 +88,7 @@ export function ImportTaskPanel({
           ))}
         </NativeMenu>
         <NativeButton className="native-icon-action compact" title="批量清理任务" onClick={onCleanup} disabled={busy}>
-          删
+          清理
         </NativeButton>
         <NativeButton className="native-icon-action compact" title="刷新任务" onClick={onRefresh} disabled={busy}>
           刷新

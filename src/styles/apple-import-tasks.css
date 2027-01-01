@@ -15,7 +15,6 @@
 
 .import-tasks-sheet > .native-dialog-header {
   flex: 0 0 auto;
-  min-height: 99px;
   padding: var(--apple-space-3) var(--apple-space-4);
   border-color: var(--apple-divider);
   background: var(--apple-surface);
@@ -27,13 +26,14 @@
 .import-tasks-sheet > .native-dialog-header :is(p, .eyebrow) { margin: 0; font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
 .import-tasks-sheet > .native-dialog-body { display: flex; flex-direction: column; gap: var(--apple-space-3); padding: var(--apple-space-3); }
 .import-task-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--apple-space-2); }
-.import-task-actions > strong { font-size: var(--apple-type-section); line-height: var(--apple-leading-form); font-weight: var(--apple-weight-medium); }
+.import-tasks-sheet:has(.import-empty-file-icon) { width: min(460px, 100%); }
+.import-tasks-sheet .native-empty-state:has(.import-empty-file-icon) { min-height: 0; padding: var(--apple-space-3); }
 .import-task-actions > :is(.native-button, .native-action-button) { min-width: 112px; }
 .import-tasks-sheet .import-task-panel { gap: var(--apple-space-2-5); padding: calc(var(--apple-space-2-5) - var(--apple-space-px)); box-shadow: none; }
-.import-tasks-sheet .import-task-panel-head { display: grid; grid-template-columns: 126px minmax(0, 1fr) 6.5rem max(36px, var(--apple-control-height)) max(52px, var(--apple-control-height)); align-items: center; gap: var(--apple-space-2); padding-bottom: var(--apple-space-2-5); background: var(--apple-surface); backdrop-filter: none; }
+.import-tasks-sheet .import-task-panel-head { display: grid; grid-template-columns: 126px minmax(0, 1fr) 6.5rem repeat(2, max(3.25rem, var(--apple-control-height))); align-items: center; gap: var(--apple-space-2); padding-bottom: var(--apple-space-2-5); background: var(--apple-surface); backdrop-filter: none; }
 .import-tasks-sheet .import-task-panel-head > strong { display: none; }
 .import-tasks-sheet .import-task-panel-head > :is(small, .search-box, .native-menu-field) { min-width: 0; }
-.import-tasks-sheet .import-task-panel-head .native-menu { width: 100%; min-width: 0; }
+.import-tasks-sheet .import-task-panel-head .native-menu { width: 100%; min-width: 0; max-width: none; }
 .import-tasks-sheet .import-task-panel-head > .native-icon-action { width: 100%; height: max(36px, var(--apple-control-height)); }
 .import-task-panel-head .native-field-shell { height: auto; min-height: 36px; }
 .import-task-panel-head .native-search-input { height: max(34px, var(--apple-control-height)); min-height: 0; padding-left: var(--apple-space-2); }
@@ -93,8 +93,11 @@
 .import-report-list .native-empty-state .native-action-button > svg { display: none; }
 
 @media (max-width: 780px) {
-  .import-tasks-sheet .import-task-panel-head { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .import-tasks-sheet .import-task-panel-head > :is(small, .native-menu-field) { grid-column: 1 / -1; }
+  /* 任务概况与搜索共享一行，清理范围和操作按实际字宽换行。 */
+  .import-tasks-sheet .import-task-panel-head { display: flex; flex-wrap: wrap; }
+  .import-task-panel-head .compact-search { flex: 1 1 13rem; }
+  .import-tasks-sheet .import-task-panel-head > .native-menu-field { flex: 1 1 7rem; }
+  .import-tasks-sheet .import-task-panel-head > .native-icon-action { flex: 0 0 auto; width: auto; min-width: max(3.25em, var(--apple-touch-height)); padding-inline: var(--apple-space-1); white-space: nowrap; }
   .import-report-dialog .import-report-tools { grid-template-columns: minmax(0, 1fr); }
   .import-report-tools .native-field-shell { height: calc(var(--apple-touch-height) + 2px); }
   .import-report-summary :is(th, td) { padding-inline: var(--apple-space-1); }

@@ -15,6 +15,20 @@ export type ImportTasksSheetProps = {
 export function ImportTasksSheet({ statusOk, groupName, tasks, onClose, onOpenDocumentImport }: ImportTasksSheetProps) {
   const filtered = Boolean(tasks.searchTerm.trim())
   const empty = !tasks.sessions.length && !filtered
+  // 无任务时把唯一的新建入口放在提示下方，列表状态仍保留顶部操作。
+  const createAction = (
+    <div className="import-task-actions">
+      <NativeButton
+        className="native-action-button primary"
+        data-document-import-trigger
+        type="button"
+        onClick={onOpenDocumentImport}
+        disabled={!statusOk || tasks.busy}
+      >
+        新建导入
+      </NativeButton>
+    </div>
+  )
   return (
     <DialogPortal>
       <NativeDialog
@@ -25,26 +39,19 @@ export function ImportTasksSheet({ statusOk, groupName, tasks, onClose, onOpenDo
         description={groupName ? `当前素材库：${groupName}` : undefined}
         onClose={onClose}
       >
-        <div className="import-task-actions">
-          <NativeButton
-            className="native-action-button primary"
-            data-document-import-trigger
-            type="button"
-            onClick={onOpenDocumentImport}
-            disabled={!statusOk || tasks.busy}
-          >
-            新建导入
-          </NativeButton>
-        </div>
         {empty ? (
           <NativeEmptyState
             className="native-empty-state"
             icon={<span className="import-empty-file-icon" aria-hidden="true" />}
             title="还没有导入任务"
             description="点击“新建导入”添加文件或网页。"
+            action={createAction}
           />
         ) : (
-          <ImportTaskPanel {...tasks} />
+          <>
+            {createAction}
+            <ImportTaskPanel {...tasks} />
+          </>
         )}
       </NativeDialog>
     </DialogPortal>

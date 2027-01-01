@@ -68,6 +68,17 @@ test('phone toolbar keeps the complete competition title and actions in view', a
     expect(await title.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
     await expect(page.locator('.topbar-actions')).toBeInViewport({ ratio: 1 })
   }
+
+  // 放大文字后，标题独占首行，纯图标入口仍在同一行并保留触控尺寸。
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
+  const buttons = page.locator('.topbar :is(.topbar-activity-rail, .topbar-actions) button:visible')
+  await expect(buttons).toHaveCount(5)
+  const bounds = await buttons.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()))
+  for (const box of bounds) {
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44)
+    expect(Math.abs(box.y + box.height / 2 - bounds[0].y - bounds[0].height / 2)).toBeLessThanOrEqual(1)
+  }
 })
 
 test('Apple more menu icons inherit the action color in both themes', async ({ context, page }) => {

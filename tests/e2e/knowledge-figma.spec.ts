@@ -8,7 +8,11 @@ for (const width of [1440, 390]) {
     await mockFeedbackApp(context)
     await page.goto('/?workspace=knowledge', { waitUntil: 'domcontentloaded' })
     await expect(page.locator('.knowledge-workspace-page')).toBeVisible()
-    await expect(page.locator('.knowledge-search-field > span:first-child')).toHaveText('搜索 AI 知识')
+    // 搜索名称留给辅助技术，页面只显示一行输入提示。
+    const search = page.getByRole('searchbox', { name: '搜索 AI 知识', exact: true })
+    await expect(search).toBeVisible()
+    await expect(search).toHaveAttribute('placeholder', '搜索知识、分类或标签')
+    await expect(page.getByText('搜索 AI 知识', { exact: true })).toHaveCount(0)
     const clippedTabs = await page.getByRole('radiogroup', { name: '知识库视图' }).locator('.native-segmented-option > span').evaluateAll((labels) => labels.filter((label) => label.scrollWidth > label.clientWidth + 1).map((label) => label.textContent))
     expect(clippedTabs).toEqual([])
 

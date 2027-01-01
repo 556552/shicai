@@ -4,7 +4,6 @@
   gap: var(--apple-space-3);
   /* 服务端诊断可能包含连续标识符，完整换行，不把备份操作挤出卡片。 */
   overflow-wrap: anywhere;
-  margin-bottom: var(--apple-space-4);
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-callout);
   line-height: var(--apple-leading-body);
@@ -16,6 +15,20 @@
   padding: var(--apple-space-3) 0;
   cursor: pointer;
 }
+
+/* 两个知识库共用编辑栏与空状态，短屏把高度留给表单。 */
+:is(.knowledge-editor-dialog, .knowledge-delete-dialog, .exam-knowledge-dialog) { border: 0; corner-shape: round; }
+:is(.knowledge-editor-dialog, .knowledge-delete-dialog, .exam-knowledge-dialog) .native-dialog-title { margin: 0; font-size: var(--apple-type-title-2); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-section); }
+:is(.knowledge-editor-dialog, .knowledge-delete-dialog, .exam-knowledge-dialog) .native-dialog-footer { justify-content: flex-end; }
+:is(.knowledge-editor-dialog, .knowledge-delete-dialog, .exam-knowledge-dialog) :is(.native-dialog-header, .native-dialog-footer) { padding: var(--apple-space-2) var(--apple-space-4); }
+:is(.knowledge-workspace-page[data-empty], .exam-page[data-state='empty']) .native-empty-state {
+  grid-template-columns: auto minmax(0, 1fr);
+  min-height: 0;
+  padding: var(--apple-space-3) 0;
+  justify-items: start;
+  text-align: left;
+}
+:is(.knowledge-workspace-page[data-empty], .exam-page[data-state='empty']) .native-empty-state-action { grid-column: 1 / -1; margin: 0; }
 
 .local-knowledge-transfer p { margin: 0; }
 

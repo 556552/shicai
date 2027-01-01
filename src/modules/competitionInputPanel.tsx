@@ -60,7 +60,7 @@ export function CompetitionInputPanel({ input, disabled, onChange }: InputPanelP
 
   return <fieldset className="competition-input-panel" disabled={disabled}>
     <section className="competition-card">
-      <header><div><h2>我的成绩</h2><p>输入已经取得的成绩。对手使用独立人群基准。</p></div><span className="competition-score-total">{Number.isFinite(total) ? Number(total.toFixed(4)) : '—'} / {Number.isFinite(maximum) ? Number(maximum.toFixed(4)) : '—'}</span></header>
+      <header><div><h2>我的成绩</h2><p>对手成绩独立生成。</p></div><span className="competition-score-total">{Number.isFinite(total) ? Number(total.toFixed(4)) : '—'} / {Number.isFinite(maximum) ? Number(maximum.toFixed(4)) : '—'}</span></header>
       <label className="competition-field"><span>试卷或考试名称</span><NativeTextField value={input.title} maxLength={120} onChange={(event) => onChange({ ...input, title: event.target.value })} /></label>
       <NativeCheckbox label="只有总分，不生成分部诊断" checked={input.totalOnly} onChange={(event) => changeTotalOnly(event.target.checked)} />
       <div className="competition-section-inputs">
@@ -78,7 +78,7 @@ export function CompetitionInputPanel({ input, disabled, onChange }: InputPanelP
     </section>
 
     <section className="competition-card">
-      <header><div><h2>模拟人群</h2><p>各级榜是独立假设场景，人数包含您本人；规模更大不自动代表更强。</p></div></header>
+      <header><div><h2>模拟人群</h2><p>各榜单独立模拟，人数越多不代表对手越强。</p></div></header>
       <div className="competition-form-grid">
         <NativeSelectField label="榜单场景" value={population.scope} options={COMPETITION_PRESETS.map((preset) => ({ value: preset.scope, label: preset.label }))} onChange={(scope) => {
           const preset = COMPETITION_PRESETS.find((item) => item.scope === scope)
@@ -91,11 +91,11 @@ export function CompetitionInputPanel({ input, disabled, onChange }: InputPanelP
       <details className="competition-advanced"><summary>能力关联与考试波动</summary><div className="competition-form-grid">
         <CompetitionNumberField label="分部公共能力关联（%）" value={population.correlation * 100} min={0} max={100} step="any" onChange={(value) => updatePopulation({ correlation: value / 100 })} />
         <CompetitionNumberField label="当次发挥波动（%）" value={population.volatility * 100} min={0} max={100} step="any" onChange={(value) => updatePopulation({ volatility: value / 100 })} />
-      </div><p>各部分同时受整体能力、个人分部特点和当次发挥影响。中心得分率是模型参数，生成后的平均分以报告为准。</p></details>
+      </div><p>分部成绩受整体能力、分部特点和临场发挥影响。中心得分率用于模拟，实际均分见报告。</p></details>
     </section>
 
     <section className="competition-card">
-      <header><div><h2>虚拟个人资料</h2><p>姓名、性别、年龄和职业用于展示，不影响成绩。</p></div></header>
+      <header><div><h2>虚拟个人资料</h2><p>个人资料仅供展示，不影响成绩。</p></div></header>
       <div className="competition-form-grid">
         <CompetitionNumberField label="最小年龄" value={population.ageMin} min={1} max={120} step={1} onChange={(ageMin) => updatePopulation({ ageMin })} />
         <CompetitionNumberField label="最大年龄" value={population.ageMax} min={1} max={120} step={1} onChange={(ageMax) => updatePopulation({ ageMax })} />
@@ -103,12 +103,12 @@ export function CompetitionInputPanel({ input, disabled, onChange }: InputPanelP
       </div>
       <ListField label="职业词条（逗号、顿号或换行分隔，等概率抽取）" values={population.occupations} onChange={(occupations) => updatePopulation({ occupations })} />
       <details className="competition-advanced"><summary>姓名库与固定种子</summary>
-        <p>当前 {population.surnames.length} 个姓氏、{population.givenNames.length} 个名字，可组合 {nameCapacity.toLocaleString('zh-CN')} 个不同姓名。姓名池足够时本批不重名；自定义词条不足时才会复用。</p>
+        <p>当前 {population.surnames.length} 个姓氏、{population.givenNames.length} 个名字，可组合 {nameCapacity.toLocaleString('zh-CN')} 个不同姓名。姓名不足时会重复使用。</p>
         <NativeButton onClick={() => updatePopulation({ surnames: [...COMPETITION_SURNAMES], givenNames: [...COMPETITION_GIVEN_NAMES] })}>使用扩展姓名库</NativeButton>
         <ListField label="姓氏词条" values={population.surnames} onChange={(surnames) => updatePopulation({ surnames })} />
         <ListField label="名字词条" values={population.givenNames} onChange={(givenNames) => updatePopulation({ givenNames })} />
         <label className="competition-field"><span>固定种子</span><NativeTextField value={input.seed} maxLength={128} onChange={(event) => onChange({ ...input, seed: event.target.value })} /></label>
-        <p>保留种子并只修改自己的得分，可比较同一批对手；“换一批对手”才更换种子。</p>
+        <p>保持种子不变，仅修改得分即可与同一批对手比较。</p>
       </details>
     </section>
   </fieldset>

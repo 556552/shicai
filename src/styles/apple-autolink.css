@@ -19,7 +19,7 @@
   position: absolute;
   bottom: 100%;
   left: 0;
-  padding: 2px 6px;
+  padding: var(--apple-space-0-5) var(--apple-space-1-5);
   border-radius: var(--apple-radius-small);
   color: var(--apple-text);
   background: var(--apple-surface-solid);

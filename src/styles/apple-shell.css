@@ -4160,6 +4160,17 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 
+/* 横放平板先收紧工具组间距，避免操作区单独占满一行。 */
+@media (pointer: coarse) and (min-width: 1024px) and (max-width: 1240px) {
+  .topbar { gap: var(--apple-space-2); }
+  .topbar-context { flex-basis: 8rem; }
+  .quote-widget { flex-basis: 16rem; }
+  .quote-widget-body { grid-template-columns: minmax(0, 1fr); }
+  .quote-widget-body .quote-widget-icon { display: none; }
+  /* 详情入口保留全文，长语录不撑高常驻工具栏。 */
+  .quote-widget-body strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+}
+
 @media (max-width: 1023px) {
   .system-settings-drawer[data-settings-level='advanced'] > .system-settings-body { grid-template-columns: minmax(0, 1fr); }
   .system-settings-drawer > .system-settings-body { overflow: auto; }

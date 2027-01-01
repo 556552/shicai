@@ -762,7 +762,7 @@ export function BaziWorkspace() {
 
           <div className="bazi-section-heading bazi-place-heading">
             <h2>出生地点</h2>
-            <small>选择地点会自动带出时区与经纬度，也支持手动配置</small>
+            <small>选择城市自动填入经纬度和时区，也可手动填写。</small>
           </div>
           <BirthplaceSearch
             matches={placeMatches}
@@ -990,13 +990,8 @@ export function BaziWorkspace() {
         ) : (
           <section className="bazi-empty-state" aria-labelledby="bazi-empty-title">
             <span className="bazi-empty-glyph" aria-hidden="true"><DesignStateIcon name="calendar" /></span>
-            <h2 id="bazi-empty-title">先确认已知信息</h2>
-            <p>不知道具体时辰也可以开始。系统会按真实边界完整保留所有可能命盘。</p>
-            <div className="bazi-empty-steps" role="group" aria-label="排盘步骤">
-              <span><b>1</b>填写日期与出生地</span>
-              <span><b>2</b>选择时间知道程度</span>
-              <span><b>3</b>查看候选时间轴</span>
-            </div>
+            <h2 id="bazi-empty-title">等待排盘</h2>
+            <p>填写日期和出生地。时辰未知时，可查看所有候选命盘。</p>
           </section>
         )}
       </div>

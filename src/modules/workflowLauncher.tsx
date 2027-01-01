@@ -283,11 +283,10 @@ export function WorkflowLauncherProvider({ children }: { children: ReactNode }) 
             className="workflow-launcher-dialog"
             overlayClassName="workflow-launcher-overlay"
             label="开始工作流"
-            eyebrow="开始"
-            title={installed ? '一切就绪' : selected ? selected.name : '您想做什么？'}
+            title={installed ? '一切就绪' : selected ? selected.name : '选择工作流'}
             description={/* 长名称留在可滚动摘要中，避免固定标题挤掉操作。 */ installed
               ? '素材库已创建，场景设置已应用。'
-              : selected?.promise ?? '选择一个真实场景，只设置眼前需要的内容。高级能力会保留在工作流里，随时可以继续调整。'}
+              : selected?.promise}
             onClose={close}
             aria-busy={installing}
             data-dialog-busy={installing}

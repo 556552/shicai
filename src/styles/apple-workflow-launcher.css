@@ -15,11 +15,11 @@
 }
 
 .workflow-launcher-dialog > .native-dialog-header {
-  padding: var(--apple-gutter-page) var(--apple-gutter-reading) var(--apple-space-5-5);
+  padding: var(--apple-space-4) var(--apple-gutter-reading);
 }
 
 .workflow-launcher-dialog > .native-dialog-header h2 {
-  font-size: var(--apple-type-display);
+  font-size: var(--apple-type-title-2);
   letter-spacing: 0;
 }
 

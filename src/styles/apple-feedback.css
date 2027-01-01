@@ -305,8 +305,7 @@
 .feedback-archive-choice-sheet > .native-sheet-header { min-height: 83px; }
 
 .feedback-archive-notice,
-.feedback-archive-error,
-.feedback-focus-notice {
+.feedback-archive-error {
   margin: 0;
   padding: var(--apple-space-2-5);
   border-radius: var(--apple-radius-control);
@@ -420,7 +419,7 @@
   gap: var(--apple-space-3);
 }
 
-.feedback-training-focus-card > p:not(.feedback-focus-notice) { margin: 0; line-height: var(--apple-leading-form); }
+.feedback-training-focus-card > p { margin: 0; line-height: var(--apple-leading-form); }
 
 :is(.feedback-training-focus-card, .feedback-history-list, .feedback-history-detail, .feedback-review-chart) > header {
   min-width: 0;

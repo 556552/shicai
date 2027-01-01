@@ -617,7 +617,7 @@ export function ExamWorkspace() {
           aria-label="搜索应试知识库"
           value={query}
           onValueChange={setQuery}
-          placeholder="搜索知识、技巧、别名、论文或 DOI"
+          placeholder="搜索知识、论文或 DOI"
         /></label>
         <NativeSegmentedControl label="知识库视图" options={EXAM_VIEW_OPTIONS} value={view} onChange={setView} />
       </div>
@@ -637,11 +637,11 @@ export function ExamWorkspace() {
           </div>
         ) : null}
       </div>
-      {emptyResult ? <div className="exam-empty-actions"><NativeButton variant="secondary" aria-pressed={bookmarkedOnly} onClick={() => { clearFilters(); setBookmarkedOnly(!bookmarkedOnly) }}>收藏 {bookmarks.size}</NativeButton><NativeButton variant="secondary" onClick={clearFilters}>全部</NativeButton></div> : null}
+      {emptyResult ? <div className="exam-empty-actions"><NativeButton variant="secondary" aria-pressed={bookmarkedOnly} onClick={() => { clearFilters(); setBookmarkedOnly(!bookmarkedOnly) }}>收藏 {bookmarks.size}</NativeButton><NativeButton variant="secondary" onClick={clearFilters}>清除筛选</NativeButton></div> : null}
       {view === 'encyclopedia' ? (
         <div className="exam-reader-layout">
           <aside className="exam-index" aria-label="知识目录">
-            <header><span>{visibleStrategies.length} 项知识</span><small>{bookmarkedOnly ? '仅显示收藏' : categoryId === 'all' ? '内置知识与个人扩展' : examCategory(categoryId)?.description}</small></header>
+            <header><span>{visibleStrategies.length} 项知识</span>{bookmarkedOnly || categoryId !== 'all' ? <small>{bookmarkedOnly ? '仅显示收藏' : examCategory(categoryId)?.description}</small> : null}</header>
             <StrategyIndex items={personalEntry ? visibleStrategies.filter(isCustomExamKnowledge) : visibleStrategies} selectedId={selectedStrategy?.id} onSelect={selectStrategy} />
           </aside>
           {personalEntry ? <article className="exam-article exam-personal-article">
@@ -655,7 +655,7 @@ export function ExamWorkspace() {
               <EvidenceRail item={selectedStrategy} />
             </>
           ) : (
-            <NativeEmptyState className="exam-reader-empty" icon={<DesignStateIcon name="file" />} title="没有可显示的知识" description="清除筛选，或添加一条新的应试知识。" action={<NativeButton variant="secondary" onClick={openNewKnowledge}>添加知识</NativeButton>} />
+            <NativeEmptyState className="exam-reader-empty" icon={<DesignStateIcon name="file" />} title="没有可显示的知识" action={<NativeButton variant="secondary" onClick={openNewKnowledge}>添加知识</NativeButton>} />
           )}
         </div>
       ) : null}

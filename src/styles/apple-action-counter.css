@@ -81,7 +81,8 @@
 .action-counter-widget .native-popover {
   width: min(520px, calc(100vw - 16px));
   max-width: min(520px, calc(100vw - 16px));
-  height: 700px;
+  display: flex;
+  flex-direction: column;
   max-height: calc(100dvh - 80px);
   padding: 0;
   overflow: hidden;
@@ -93,14 +94,12 @@
   backdrop-filter: none;
 }
 
-.action-counter-widget .native-popover:has(.is-unavailable) {
-  height: 420px;
-}
+/* 桌面由浮层限制可用空间，短状态随内容收合，长表单只滚动正文。 */
+.action-counter-widget .action-counter-panel { max-height: 700px; }
 
-/* 桌面按 Figma 520px 面板分开固定页头与滚动内容，短视口仍可到达保存操作。 */
 .action-counter-panel {
   min-height: 0;
-  height: 100%;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
 }
@@ -113,8 +112,6 @@
 }
 
 .action-counter-panel-head {
-  /* 82px 页头加 1px 分隔线，内容起点与设计画板一致。 */
-  min-height: 83px;
   flex: 0 0 auto;
   justify-content: space-between;
   padding: var(--apple-space-4);
@@ -155,12 +152,6 @@
 .action-counter-panel-body > .native-button {
   min-width: 64px;
   align-self: flex-start;
-}
-
-.action-counter-status-title {
-  font-size: calc(1rem + var(--apple-type-adjustment));
-  font-weight: var(--apple-weight-medium);
-  line-height: var(--apple-leading-form);
 }
 
 .action-counter-field {
@@ -232,6 +223,7 @@
 }
 
 .action-counter-panel-actions {
+  flex-wrap: wrap;
   justify-content: flex-start;
 }
 
@@ -249,10 +241,6 @@
 
 .action-counter-sheet > .native-sheet-body {
   padding: 0;
-}
-
-.action-counter-sheet .action-counter-panel {
-  height: auto;
 }
 
 @media (pointer: coarse) {

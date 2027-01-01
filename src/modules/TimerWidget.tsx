@@ -387,17 +387,14 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
     </NativeButton>
   )
 
-  const panelTitle = statusOnly ? `计时器 · ${notificationDenied ? '通知未授权' : timerUnavailable ? '服务不可用' : '校准中'}` : tab === 'timer' && !active ? timerModeLabel(startMode) : '计时器'
-  const panelNote = timerUnavailable ? state ? '离线快照，联网后自动校准' : '计时服务暂不可用' : timerConnecting ? '正在校准计时状态' : '记录每一次专注用时'
   const content = (
     <div className={`timer-panel${!statusOnly && (active || tab === 'history') ? ' has-session' : ''}`}>
       {!mobile ? <header className="timer-panel-head">
-        <strong>{panelTitle}</strong>
+        <strong>计时器</strong>
         <NativeIconButton icon={<NativeCloseIcon />} label="关闭计时器" onClick={closePopover} />
       </header> : null}
       <div className="timer-panel-body">
       {statusOnly ? <>
-        <strong className="timer-status-title">计时器</strong>
         <p className={`timer-status-notice${statusKind === 'connecting' ? '' : ' is-warning'}`} role="status">{statusText}</p>
         {timerUnavailable && error ? <p className="timer-panel-note">{error}</p> : null}
         <div className="timer-status-actions">
@@ -405,7 +402,7 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
           <NativeButton variant="secondary" onClick={() => setOpen(false)}>关闭</NativeButton>
         </div>
       </> : <>
-      {active || tab === 'history' || timerUnavailable || timerConnecting ? <p className="timer-panel-note">{panelNote}</p> : null}
+      {timerUnavailable || timerConnecting ? <p className="timer-panel-note">{timerUnavailable ? '离线快照，联网后自动校准' : statusText}</p> : null}
       <NativeSegmentedControl
         label="计时器视图"
         value={tab}
@@ -460,12 +457,12 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
                 { value: 'open_ended', label: '无限计时' },
               ]}
             />
-            <label className="timer-field"><span>计时名称</span><NativeTextField autoFocus data-dialog-autofocus maxLength={80} value={name} onChange={(event) => setName(event.target.value)} placeholder="例如：整理 813 素材库" /></label>
+            <label className="timer-field"><span>计时名称</span><NativeTextField autoFocus data-dialog-autofocus maxLength={80} value={name} onChange={(event) => setName(event.target.value)} placeholder="阅读、练习等" /></label>
             {startMode !== 'open_ended' ? <label className="timer-field"><span>{startMode === 'countdown' ? '倒计时分钟' : '目标分钟'}</span><NativeTextField min={1} max={TIMER_MAX_MINUTES} inputMode="numeric" type="number" value={targetMinutes} onChange={(event) => setTargetMinutes(event.target.value)} placeholder="25" /></label> : null}
             {startMode !== 'open_ended' ? <div className="timer-presets" aria-label="快捷时长">{TIMER_PRESET_MINUTES.map((minutes) => <NativeButton className={`native-button native-button-secondary${targetMinutes === `${minutes}` ? ' is-selected' : ''}`} key={minutes} onClick={() => setTargetMinutes(`${minutes}`)}>{minutes} 分</NativeButton>)}</div> : null}
             {startMode === 'countdown' ? <NativeCheckbox rootClassName="timer-notification-setting" checked={completionPolicy === 'auto_finish'} onChange={(event) => setCompletionPolicy(event.target.checked ? 'auto_finish' : 'manual')} label="归零后自动完成" /> : null}
-            <p className="timer-mode-note">{startMode === 'countdown' ? completionPolicy === 'auto_finish' ? '归零后自动完成，实际用时按目标时长记录。' : '归零后继续记录超时时间，直到手动完成。' : startMode === 'countup' ? '从零开始正向累计，达到目标后提醒并继续计时。' : '从零开始持续累计，不设目标时间。'}</p>
-            <p className="timer-context-note">当前上下文：{contextLabel || '全局工作区'}</p>
+            {startMode !== 'open_ended' ? <p className="timer-mode-note">{startMode === 'countup' ? '达到目标后提醒并继续计时。' : completionPolicy === 'auto_finish' ? '按目标时长记录用时。' : '归零后继续记录超时，直到手动完成。'}</p> : null}
+            {contextLabel ? <p className="timer-context-note">关联 {contextLabel}</p> : null}
             <NativeButton className="timer-start-action native-button native-button-primary" variant="primary" busy={busy} disabled={!enabled || timerControlsDisabled || !name.trim() || invalidTargetMinutes} onClick={() => run(async () => {
               const next = await backend.start({
                 clientSessionId: requestId('timer-session'),
@@ -565,7 +562,7 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
   return (
     <span className={`timer-widget${statusOnly ? ' has-status-notice' : tab === 'history' && editingId !== null ? ' has-history-editor' : tab === 'history' && historyPage?.items.length === 0 ? ' has-empty-history' : ''}${targetReached ? ' has-target-reached' : ''}`} ref={anchorRef}>
       {mobile ? trigger : <NativePopover open={open} placement="bottom-start" alignmentOffset={-22} offset={3} aria-label="计时器" anchor={trigger}>{content}</NativePopover>}
-      {mobile && open ? <DialogPortal><NativeSheet className="timer-sheet" label="计时器" title={panelTitle} onClose={() => setOpen(false)}>{content}</NativeSheet></DialogPortal> : null}
+      {mobile && open ? <DialogPortal><NativeSheet className="timer-sheet" label="计时器" title="计时器" onClose={() => setOpen(false)}>{content}</NativeSheet></DialogPortal> : null}
       {pendingDelete ? <DialogPortal><NativeDialog
         className="timer-delete-dialog"
         label="删除计时记录"

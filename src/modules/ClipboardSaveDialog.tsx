@@ -156,7 +156,9 @@ export function ClipboardSaveDialog(props: ClipboardSaveDialogProps) {
   // 筛选只缩小候选列表；保留当前项，避免原生 select 在目标被过滤后显示其他素材库。
   const keepSelectedGroup = selectedGroup && !matchingGroups.some((group) => group.id === selectedGroup.id)
   const schema = useMemo(() => normalizeMaterialFieldSchema(selectedGroup?.fieldSchema), [selectedGroup?.fieldSchema])
-  const previewConfig = useMemo(() => richTextPreviewMarkdownConfig(selectedGroup?.displayConfig.markdown), [selectedGroup?.displayConfig.markdown])
+  // 精简列表可能不包含显示配置，预览沿用默认设置。
+  const markdown = selectedGroup?.displayConfig?.markdown
+  const previewConfig = useMemo(() => richTextPreviewMarkdownConfig(markdown), [markdown])
   const selectedRecords = useMemo(() => {
     const byId = new Map(records.map((record) => [record.id, record]))
     return session.selectedIds.flatMap((id) => byId.has(id) ? [byId.get(id)!] : [])
@@ -226,10 +228,9 @@ export function ClipboardSaveDialog(props: ClipboardSaveDialogProps) {
     else if (saveSummary) detail = '保存结果'
     else if (loading || reading) detail = '读取中'
     else if (historyOpen) detail = records.length ? '历史多选' : '暂无历史'
-    else if (!records.length) detail = '暂无历史'
     else if (settingsOpen) detail = '选项与偏好'
     else if (!currentRecord && notice && !reading) detail = '读取提示'
-    else if (!selectedCount) detail = records.length ? '暂无选择' : '读取提示'
+    else if (records.length && !selectedCount) detail = '暂无选择'
     else if (libraryFilter && !matchingGroups.length) detail = '素材库无匹配'
     else if (preferences.lockedGroupId !== null) detail = '已锁定素材库'
     else if (missingCount) detail = '补充必填'
@@ -241,12 +242,12 @@ export function ClipboardSaveDialog(props: ClipboardSaveDialogProps) {
 
   return (
     <DialogPortal>
-      <NativeDialog className="clipboard-save-dialog" overlayClassName="clipboard-save-overlay" label="保存剪贴板内容" aria-label="保存剪贴板内容" aria-labelledby={undefined} title={currentDialogTitle()} eyebrow={`已选 ${selectedCount} 条复制内容 · 每块保存为一条素材`} onClose={busy || creatingGroup ? undefined : props.onClose} data-dialog-busy={busy || creatingGroup ? 'true' : undefined} footer={(requestClose) => (
+      <NativeDialog className="clipboard-save-dialog" overlayClassName="clipboard-save-overlay" label="保存剪贴板内容" aria-label="保存剪贴板内容" aria-labelledby={undefined} title={currentDialogTitle()} onClose={busy || creatingGroup ? undefined : props.onClose} data-dialog-busy={busy || creatingGroup ? 'true' : undefined} footer={(requestClose) => (
         <div className="clipboard-save-footer clipboard-button-row">
-          {!conflict && !saveSummary ? <NativeButton className="native-action-button quiet" disabled={blocked || !selectedCount} title="取消这些内容的提醒，保留剪贴板历史和编辑草稿" onClick={props.onIgnoreSelected}><span>忽略本次所选 {selectedCount} 条</span></NativeButton> : null}
+          {!conflict && !saveSummary && selectedCount > 0 ? <NativeButton className="native-action-button quiet" disabled={blocked} title="取消这些内容的提醒，保留剪贴板历史和编辑草稿" onClick={props.onIgnoreSelected}><span>忽略本次所选 {selectedCount} 条</span></NativeButton> : null}
           <div className="clipboard-footer-actions clipboard-button-row">
             <NativeButton className="native-action-button" disabled={busy || creatingGroup} onClick={requestClose}>稍后处理</NativeButton>
-            <NativeButton className="native-action-button primary" busy={busy} disabled={blocked || reading || conflict || !selectedCount || !selectedGroup || Boolean(emptyCount || missingCount)} onClick={props.onSave}><span>{selectedRecords.some((record) => drafts[record.id]?.saveStatus === 'failed') ? '重试保存' : '保存'} {selectedCount} 条素材</span></NativeButton>
+            <NativeButton className="native-action-button primary" busy={busy} disabled={blocked || reading || conflict || !selectedCount || !selectedGroup || Boolean(emptyCount || missingCount)} onClick={props.onSave}><span>{selectedRecords.some((record) => drafts[record.id]?.saveStatus === 'failed') ? '重试保存' : '保存'}{selectedCount ? ` ${selectedCount} 条素材` : '素材'}</span></NativeButton>
           </div>
         </div>
       )}>
@@ -298,33 +299,32 @@ export function ClipboardSaveDialog(props: ClipboardSaveDialogProps) {
 
             {pasteOpen ? <label className="clipboard-paste-entry clipboard-option-field"><span>在此粘贴内容，加入剪贴板记录</span><NativeTextArea className="clipboard-block-editor" rows={1} value="" placeholder="点击这里，然后按 ⌘V / Ctrl+V" aria-label="主动粘贴剪贴板内容" disabled={blocked} onChange={() => undefined} onPaste={(event) => { event.preventDefault(); if (!blocked) void props.onPaste(event.clipboardData) }} /></label> : null}
             <div className="clipboard-block-list" id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${session.activeTab}`} tabIndex={0} aria-label="所选内容块列表，整体滚动">
-              {loading ? <NativeEmptyState className="clipboard-empty" role="status" icon={<NativeAssetIcon asset={fileGlyph} size={24} />} title="正在读取剪贴板记录…" /> : selectedRecords.length ? selectedRecords.map((record, index) => <ClipboardContentBlock key={record.id} record={record} draft={drafts[record.id]} index={index} tab={session.activeTab} previewConfig={previewConfig} schema={schema} busy={blocked} onDraftChange={props.onDraftChange} onRemove={props.onRemove} />) : <NativeEmptyState className="clipboard-empty" icon={<NativeAssetIcon asset={fileGlyph} size={24} />} title={records.length ? '尚未选择内容' : '暂无剪贴板记录'} description={records.length ? '选择历史记录，或读取当前剪贴板。' : '读取剪贴板，或主动粘贴。'} action={<NativeButton className="native-action-button" aria-label="在空结果中读取当前剪贴板" disabled={blocked || reading} onClick={props.onReadCurrent}>读取当前剪贴板</NativeButton>} />}
+              {loading ? <NativeEmptyState className="clipboard-empty" role="status" icon={<NativeAssetIcon asset={fileGlyph} size={24} />} title="正在读取剪贴板记录…" /> : selectedRecords.length ? selectedRecords.map((record, index) => <ClipboardContentBlock key={record.id} record={record} draft={drafts[record.id]} index={index} tab={session.activeTab} previewConfig={previewConfig} schema={schema} busy={blocked} onDraftChange={props.onDraftChange} onRemove={props.onRemove} />) : <NativeEmptyState className="clipboard-empty" icon={<NativeAssetIcon asset={fileGlyph} size={24} />} title={records.length ? '尚未选择内容' : '暂无剪贴板记录'} />}
               {selectedRecords.length && session.activeTab === 'original' ? <p className="clipboard-notice">编辑正文不会改动复制原文。</p> : null}
             </div>
           </div>
           <aside className={`clipboard-save-options${collectorOpen ? ' clipboard-helper-active' : ''}`} aria-label="保存选项">
             <div className="clipboard-library-heading"><strong>保存到素材库</strong><NativeButton className="native-action-button quiet" disabled={blocked} aria-haspopup="dialog" aria-expanded={newGroupOpen} onClick={() => setNewGroupOpen(true)}>新建素材库</NativeButton></div>
-            <label className="clipboard-option-field"><span>筛选素材库</span><NativeSearchField value={libraryQuery} aria-label="筛选素材库" placeholder="输入素材库名称筛选" maxLength={200} disabled={blocked} onValueChange={setLibraryQuery} /></label>
+            <label className="clipboard-option-field"><NativeSearchField value={libraryQuery} aria-label="筛选素材库" placeholder="搜索素材库" maxLength={200} disabled={blocked} onValueChange={setLibraryQuery} /></label>
             {libraryFilter ? <p className="clipboard-help" role="status">{matchingGroups.length ? `匹配 ${matchingGroups.length} 个素材库` : '没有匹配的素材库，请调整或清除筛选。'}{keepSelectedGroup ? ' 当前保存位置保持不变。' : ''}</p> : null}
-            <label className="clipboard-option-field"><span>保存到素材库</span>
-              <NativeMenu value={session.targetGroupId ?? ''} aria-label="保存到素材库" aria-invalid={session.targetGroupId !== null && !selectedGroup} disabled={blocked} onChange={(event) => props.onTargetGroupChange(event.target.value ? Number(event.target.value) : null)}>
+            <label className="clipboard-option-field"><NativeMenu value={session.targetGroupId ?? ''} aria-label="保存到素材库" aria-invalid={session.targetGroupId !== null && !selectedGroup} disabled={blocked} onChange={(event) => props.onTargetGroupChange(event.target.value ? Number(event.target.value) : null)}>
                 <option value="">请选择素材库</option>
                 {session.targetGroupId !== null && !selectedGroup ? <option value={session.targetGroupId}>目标素材库已不可用</option> : null}
                 {keepSelectedGroup ? <option value={selectedGroup.id}>{selectedGroup.name}（当前选择）</option> : null}
                 {matchingGroups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
               </NativeMenu></label>
             <NativeButton className="native-action-button quiet" aria-pressed={preferences.lockedGroupId !== null} aria-label={preferences.lockedGroupId !== null ? '解除素材库锁定' : '锁定此素材库，下次打开继续使用'} disabled={blocked || !selectedGroup} title={preferences.lockedGroupId !== null ? '解除素材库锁定' : '锁定此素材库，下次打开继续使用'} onClick={props.onToggleLock}>{preferences.lockedGroupId !== null ? '解除素材库锁定' : '锁定此素材库'}</NativeButton>
-            <p className="clipboard-help">{preferences.lockedGroupId !== null ? '已锁定，下次打开继续使用。切换素材库会同时更改锁定目标。' : '未锁定时，默认使用最近成功保存过的素材库。'}</p>
+            <p className="clipboard-help">{preferences.lockedGroupId !== null ? '切换素材库时，锁定位置也会更新。' : '默认使用上次保存的素材库。'}</p>
             {!loading && !selectedGroup ? <p className="clipboard-warning">{session.targetGroupId === null ? '请先选择素材库。' : '目标素材库不可用，请重新选择。内容仍保留。'}</p> : null}
 
             <label className="clipboard-common-tags clipboard-option-field"><span>统一添加标签（可选）</span><NativeTextField value={tagsInput} placeholder="多个标签用逗号分隔" aria-label="统一添加标签" disabled={blocked} onFocus={() => { tagsFocused.current = true }} onBlur={() => { tagsFocused.current = false; setTagsInput(session.commonTags.join(', ')) }} onChange={(event) => { setTagsInput(event.target.value); props.onCommonTagsChange(event.target.value) }} /></label>
-            <p className="clipboard-help">所选内容共用素材库和标签。标签最多 {CLIPBOARD_TAG_LIMITS.count} 个，每个保留前 {CLIPBOARD_TAG_LIMITS.length} 字。</p>
+            <p className="clipboard-help">最多 {CLIPBOARD_TAG_LIMITS.count} 个，每个保留前 {CLIPBOARD_TAG_LIMITS.length} 字。</p>
 
             <details className="clipboard-preferences" onToggle={(event) => setSettingsOpen(event.currentTarget.open)}>
               <summary>剪贴板设置</summary>
               <NativeCheckbox label="自动检查新复制内容" checked={preferences.captureEnabled} disabled={blocked} onChange={(event) => props.onPreferencesChange({ captureEnabled: event.target.checked })} />
               {props.autoCaptureStatus ? <p className="clipboard-help" role="status" aria-label="本浏览器自动识别状态">{props.autoCaptureStatus}</p> : null}
-              <p className="clipboard-help">仅浏览器支持且已授权时，在前台检查新复制内容。只提示铃铛，不主动弹窗，也可手动读取或粘贴。</p>
+              <p className="clipboard-help">授权后仅在前台检查，发现新内容时只提示铃铛。仍可手动读取或粘贴。</p>
               <label className="clipboard-option-field"><span>历史保留条数</span><NativeTextField type="number" min={CLIPBOARD_PREFERENCE_LIMITS.maxRecords.min} max={CLIPBOARD_PREFERENCE_LIMITS.maxRecords.max} step={1} value={preferences.maxRecords} disabled={blocked} onChange={(event) => { const value = clipboardPreferenceNumber(event.target.value, CLIPBOARD_PREFERENCE_LIMITS.maxRecords); if (value !== undefined) props.onPreferencesChange({ maxRecords: value }) }} /></label>
               <label className="clipboard-option-field"><span>历史保留天数</span><NativeTextField type="number" min={CLIPBOARD_PREFERENCE_LIMITS.retentionDays.min} max={CLIPBOARD_PREFERENCE_LIMITS.retentionDays.max} step={1} value={preferences.retentionDays} disabled={blocked} onChange={(event) => { const value = clipboardPreferenceNumber(event.target.value, CLIPBOARD_PREFERENCE_LIMITS.retentionDays); if (value !== undefined) props.onPreferencesChange({ retentionDays: value }) }} /></label>
               <label className="clipboard-option-field"><span>历史容量（MB）</span><NativeTextField type="number" min={CLIPBOARD_PREFERENCE_LIMITS.maxBytes.min / MIB_BYTES} max={CLIPBOARD_PREFERENCE_LIMITS.maxBytes.max / MIB_BYTES} step="any" value={preferences.maxBytes / MIB_BYTES} disabled={blocked} onChange={(event) => { const value = clipboardPreferenceNumber(event.target.value, CLIPBOARD_PREFERENCE_LIMITS.maxBytes, MIB_BYTES); if (value !== undefined) props.onPreferencesChange({ maxBytes: value }) }} /></label>

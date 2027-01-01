@@ -2,7 +2,7 @@
 /* 设计使用普通 16px 圆弧，局部保留两种浏览器一致的外形。 */
 .clipboard-save-dialog { overflow-wrap: anywhere; corner-shape: round; line-height: var(--apple-leading-form); width: 1240px; max-width: 100%; height: auto; max-height: min(900px, calc(100dvh - 40px)); }
 .clipboard-save-dialog > .native-dialog-body { display: flex; flex-direction: column; overflow: hidden; padding: var(--apple-space-4); gap: var(--apple-space-3); }
-.clipboard-save-dialog > .native-dialog-header { flex: 0 0 83px; padding: var(--apple-space-4); background: var(--apple-surface); }
+.clipboard-save-dialog > .native-dialog-header { flex: 0 0 auto; padding: var(--apple-space-4); background: var(--apple-surface); }
 .clipboard-save-dialog .native-dialog-title { font: var(--apple-weight-medium) var(--apple-type-title-2)/var(--apple-leading-section) var(--apple-font); }
 .clipboard-save-dialog > .native-dialog-footer { min-height: 68px; padding: var(--apple-space-3) var(--apple-space-4); border: 0; background: var(--apple-surface); }
 .clipboard-save-dialog .native-action-button.quiet { background: transparent; color: var(--apple-link); border-color: transparent; }
@@ -36,13 +36,14 @@
 .clipboard-content-block > .clipboard-warning, .clipboard-content-block > .clipboard-help { margin: var(--apple-space-2) var(--apple-space-3); }
 .clipboard-block-fields > summary { cursor: pointer; font-size: var(--apple-type-caption); color: var(--apple-text-secondary); }
 .clipboard-block-fields fieldset { min-width: 0; border: 0; padding: var(--apple-space-2-5) 0 0; margin: 0; }
-.clipboard-empty { place-items: stretch; text-align: left; }
+.clipboard-block-list:has(> .clipboard-empty) { min-height: 0; }
+.clipboard-block-list .clipboard-empty { min-height: 0; padding: var(--apple-space-3); }
 .clipboard-save-options { overflow-y: auto; }
 .clipboard-helper-active > :not(.clipboard-collector-options) { display: none; }
 .clipboard-helper-active .clipboard-collector-options > summary { min-height: 22px; padding: 0; color: var(--apple-text); font: var(--apple-weight-medium) var(--apple-type-section)/var(--apple-leading-form) var(--apple-font); }
 .clipboard-helper-active .clipboard-collector-options > .clipboard-collector-panel { margin-top: var(--apple-space-1); }
 /* 侧栏滚动时保留标题与新建操作的完整高度，不能被 flex 压到下一字段上。 */
-.clipboard-library-heading { align-items: flex-start; flex-shrink: 0; }
+.clipboard-library-heading { flex-flow: row wrap; align-items: center; justify-content: space-between; flex-shrink: 0; }
 .clipboard-option-field { display: grid; gap: var(--apple-space-1); color: var(--apple-text-secondary); min-width: 0; font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
 .clipboard-warning { color: var(--apple-danger); }
 .clipboard-preferences summary { display: flex; align-items: center; min-height: 36px; padding: 0 var(--apple-space-3); color: var(--apple-link); cursor: pointer; font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
@@ -94,5 +95,3 @@
 .clipboard-block-edit { max-height: none; margin-top: var(--apple-space-3); }
 .clipboard-block-header > label { flex: 1; }
 .clipboard-save-options > .quiet { align-self: flex-start; }
-.clipboard-empty .native-empty-state-icon { justify-self: center; }
-.clipboard-empty p { max-width: none; }

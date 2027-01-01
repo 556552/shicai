@@ -248,7 +248,6 @@
 .bazi-empty-state {
   display: grid;
   justify-items: center;
-  min-height: 360px;
   gap: var(--apple-space-3);
   padding: var(--apple-space-4-5);
   text-align: center;
@@ -275,28 +274,6 @@
   margin: 0;
   font-size: var(--apple-type-body);
   line-height: var(--apple-leading-caption);
-}
-
-.bazi-empty-steps {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--apple-space-2) var(--apple-space-3-5);
-  margin-top: 0;
-  color: var(--apple-text-secondary);
-  font-size: var(--apple-type-caption-2);
-}
-
-.bazi-empty-steps span {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--apple-space-1-5);
-}
-
-.bazi-empty-steps b {
-  color: inherit;
-  font-size: inherit;
-  font-weight: inherit;
 }
 
 .bazi-warning-list {
@@ -868,15 +845,8 @@
     width: 100%;
   }
 
-  .bazi-empty-state {
-    min-height: 300px;
-    padding: var(--apple-space-7) var(--apple-space-5);
-  }
-
-  .bazi-empty-steps {
-    align-items: flex-start;
-    flex-direction: column;
-  }
+  /* 经纬度成对显示，窄屏或放大字号时自动分行。 */
+  .bazi-location-fields { grid-template-columns: repeat(auto-fit, minmax(clamp(45%, 9rem, 100%), 1fr)); }
 
   .bazi-interval-list > div {
     align-items: flex-start;
