@@ -420,6 +420,7 @@ docker image prune -f
 - `89 transactional_reliable_random_sessions`：新增严格抽奖会话与完整历史账本；以会话行锁原子扣减名额、保存随机快照，提供可配置必中及只读重演。备份恢复校验并合并历史，不回退已确认轮次；配置与边界见 [严格抽奖说明](reliable-random.md)。
 - `90 repair_category_sibling_unique`：为旧数据中同目录重名的分类追加序号并补齐同级唯一索引，保持分类 ID 和父子关系。
 - `91 material_group_category_name_scope`：素材库名称按所在分类与父库共同约束，允许不同分类下的顶层库同名，同一父库内仍保持名称唯一。MySQL 使用虚拟生成列兼容分类外键的 `SET NULL`，先建立新唯一索引再移除旧索引；可安全重试，保留现有库、素材及其 ID。
+- `92 transactional_material_catalog_totals`：MySQL 新建 `material_catalog_totals`，按素材库汇总未删除素材的条数、启用数与正文字节数。先安装插入、更新和删除触发器，再分批重算存量；中断后可重试。升级前校验完整备份和触发器权限，升级后核对汇总与明细，不能直接切回仅识别迁移 91 的旧镜像。
 
 剪贴板入口适用于 Windows、macOS 与 iPhone 浏览器，要求 HTTPS（localhost 除外）。点击右上角铃铛读取当前内容，受限浏览器可在窗口内主动粘贴；历史仅包含本软件收录的记录，Web 无法枚举操作系统历史或保证跨应用后台监听。前台自动检查默认关闭，仅在支持 `clipboardchange` 且读取权限已授权时启用。
 
