@@ -15,6 +15,7 @@ import {
   offlineSnapshotScope,
   readOfflineSnapshot,
   resetOfflineSnapshotScope,
+  snapshotTimestamp,
 } from './modules/offlineDatabase'
 import {
   configureOfflineQueueIdentity,
@@ -535,6 +536,7 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
   }
   // 请求发出时固定快照隔离 ID，避免旧会话的迟到响应写进新会话。
   const snapshotScope = isBrowserRuntime() && isOfflineSnapshotCommand(command) ? offlineSnapshotScope() : ''
+  const snapshotAt = snapshotScope ? snapshotTimestamp() : undefined
   assertBackendRequestActive(options.signal)
   if (isTauriRuntime() && NATIVE_TAURI_COMMANDS.has(command)) {
     return validateCommandResponse<T>(command, await invoke<T>(command, validatedPayload))
@@ -575,7 +577,7 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
         headers: authorizedHeaders({
           'content-type': 'application/json',
           'x-request-id': id,
-          ...(snapshotScope ? { 'x-offline-scope': snapshotScope } : {}),
+          ...(snapshotScope && snapshotAt ? { 'x-offline-scope': snapshotScope, 'x-offline-start': snapshotAt } : {}),
           ...(invalidationResponse ? { 'x-response-mode': 'invalidation' } : {}),
         }),
         credentials: 'include',
@@ -657,7 +659,7 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
     if (isBrowserRuntime() && isOfflineSnapshotCommand(command) && !serviceWorkerOwnsOfflineSnapshots()) {
       // 可选落盘不能延迟成功响应；继续使用发请求时固定的隔离 ID。
       window.setTimeout(() => {
-        void cacheOfflineSnapshot(command, validatedPayload, validated, snapshotScope).catch(() => undefined)
+        void cacheOfflineSnapshot(command, validatedPayload, validated, snapshotScope, snapshotAt).catch(() => undefined)
       }, 0)
     }
     return validated

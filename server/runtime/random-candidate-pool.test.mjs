@@ -70,6 +70,7 @@ for (const excludeScope of ['uniqueKey', 'both']) {
     const conn = {
       async query(sql) {
         if (sql.includes('AS dataset_scope')) return [[{ dataset_scope: 'recent-history' }]]
+        if (sql.includes('SELECT i.id, i.group_id, i.revision')) return [[{ id: 3, group_id: 1, content_hash: 'other' }]]
         if (sql.includes('field_schema_json FROM material_groups')) return [[{ id: 1, field_schema_json: '{}' }]]
         if (sql.includes('FROM generation_history h')) return [[{ sequence_json: '[1]', legacy_payload: null }]]
         throw new Error(`Unexpected query: ${sql}`)
@@ -103,7 +104,7 @@ test('smart views keep the source snapshot separate from history groups and rech
     },
     async query(sql, params) {
       if (sql.includes('AS dataset_scope')) return [[{ dataset_scope: 'smart-view-test' }]]
-      if (sql.includes('FROM material_items i')) return [[{ id: 7, group_id: 3, value: '甲', enabled: 1 }]]
+      if (sql.includes('FROM material_items i')) return [[{ id: 7, revision: 1, group_id: 3, value: '甲', enabled: 1 }]]
       if (sql.includes('field_schema_json FROM material_groups')) return [[{ id: 3, field_schema_json: '{}' }]]
       assert.match(sql, /FROM generation_history h/)
       assert.deepEqual(params, [3])
@@ -135,7 +136,8 @@ test('database draws evaluate formula dependencies only for the current filters 
   ] }
   const items = [1, 2, 3].map((value) => ({ id: value, groupId: 1, value: String(value), customFields: { base: value } }))
   let loads = 0, leases = 0
-  const conn = { query: async (sql) => {
+  const conn = { query: async (sql, params) => {
+    if (sql.includes('SELECT i.id, i.group_id, i.revision')) return [params.map((id) => ({ id, group_id: 1 }))]
     if (sql.includes('AS dataset_scope')) return [[{ dataset_scope: 'formula-worker' }]]
     assert.match(sql, /field_schema_json FROM material_groups/)
     return [[{ id: 1, field_schema_json: JSON.stringify(schema) }]]

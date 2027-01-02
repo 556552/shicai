@@ -186,7 +186,7 @@ test('generation projects recent IDs and falls back for legacy histories without
     await repo.generate_random_selection({ groupId: 1, recentHistoryLimit: 6, compact: true })
     assert.ok(bytes > 0 && bytes < 512)
     await repo.generate_random_selection({ compact: true })
-    assert.equal(settingsReads, 1)
+    assert.equal(settingsReads, 2, '默认库在抽样前解析，返回前重新核对')
   } finally { clearRandomCandidateCache(); await conn.end() }
 })
 
@@ -196,6 +196,7 @@ test('random computation runs after its preparation lease is released', async ()
     clearRandomCandidateCache()
     let leases = 0
     const withLease = async (fn) => { leases++; try { return await fn(conn) } finally { leases-- } }
+    await conn.query("INSERT INTO material_items (id, group_id, value) VALUES (1, 1, 'candidate')")
     const candidates = [{ id: 1, groupId: 1, value: 'candidate', weight: 1 }]
     const repository = createRandomRepository(context(conn, { withConfiguredConn: withLease, withConfiguredReadConn: withLease,
       loadItems: async () => candidates, materialRandomCandidates: (items) => items,

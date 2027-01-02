@@ -125,13 +125,27 @@ gunzip -c "${EXTRACTED_DIR}/random_token_studio.sql.gz" | docker exec -i "${DRIL
 
 # 保留旧备份演练能力。已声明迁移 92 的备份必须同时恢复三个触发器与正确的汇总。
 drill_query() {
-  docker exec "${DRILL_CONTAINER}" sh -lc 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -N -uroot "$1" -e "$2"' sh "${RESTORE_DRILL_DB}" "$1"
+  docker exec "${DRILL_CONTAINER}" sh -lc 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --default-character-set=utf8mb4 -N -uroot "$1" -e "$2"' sh "${RESTORE_DRILL_DB}" "$1"
 }
 catalog_version="$(drill_query 'SELECT COUNT(*) FROM schema_migrations WHERE version = 92')"
 if [[ "$catalog_version" == 1 ]]; then
   installed="$(drill_query "SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema = DATABASE() AND event_object_table = 'material_items' AND action_timing = 'AFTER' AND trigger_name = CONCAT('material_catalog_', LOWER(event_manipulation))")"
   drift="$(drill_query 'SELECT COUNT(*) FROM material_groups g LEFT JOIN material_catalog_totals c ON g.id=c.group_id LEFT JOIN (SELECT group_id, COUNT(*) n, SUM(enabled=1) active, SUM(OCTET_LENGTH(value)) bytes FROM material_items WHERE deleted_at IS NULL GROUP BY group_id) a ON g.id=a.group_id WHERE COALESCE(c.item_count,0)<>COALESCE(a.n,0) OR COALESCE(c.enabled_item_count,0)<>COALESCE(a.active,0) OR COALESCE(c.content_bytes,0)<>COALESCE(a.bytes,0)')"
   [[ "$installed" == 3 && "$drift" == 0 ]] || { echo '恢复后素材触发器或统计不一致' >&2; exit 1; }
+  if [[ "$(drill_query 'SELECT COUNT(*) FROM schema_migrations WHERE version = 93')" == 1 ]]; then
+    search_triggers="$(drill_query "SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema = DATABASE()
+      AND event_object_table = 'material_items' AND action_timing = 'AFTER'
+      AND trigger_name = CONCAT('material_page_search_item_', LOWER(event_manipulation))
+      AND event_manipulation IN ('INSERT','UPDATE') AND action_statement LIKE '%material_page_search_projection%'")"
+    search_indexes="$(drill_query "SELECT COUNT(DISTINCT table_name) FROM information_schema.statistics WHERE table_schema = DATABASE()
+      AND index_type = 'FULLTEXT' AND ((table_name = 'material_items' AND index_name = 'ftx_material_global_search_ngram')
+      OR (table_name = 'material_page_search_projection' AND index_name = 'ftx_material_page_search_ngram'))")"
+    search_drift="$(drill_query "SELECT EXISTS(SELECT 1 FROM material_items i LEFT JOIN material_page_search_projection p ON p.material_id = i.id
+      WHERE p.material_id IS NULL OR p.group_id <> i.group_id OR CAST(p.search_text AS BINARY) <> CAST(LOWER(CONCAT_WS(CHAR(10 USING utf8mb4),
+        COALESCE(i.value,''), '␞', COALESCE(i.title,''), '␞', i.item_type, '␞', COALESCE(i.source_meta_json,''),
+        '␞', COALESCE(i.custom_fields_json,''), '␞', COALESCE(i.import_session_id,0))) AS BINARY))")"
+    [[ "$search_triggers" == 2 && "$search_indexes" == 2 && "$search_drift" == 0 ]] || { echo '恢复后搜索投影或全文索引不一致' >&2; exit 1; }
+  fi
 fi
 
 counts="$(docker exec "${DRILL_CONTAINER}" sh -lc \

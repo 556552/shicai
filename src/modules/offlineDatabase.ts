@@ -54,6 +54,13 @@ let volatileOfflineScope = ''
 const pendingAppDataSnapshots = new Map<number | null, { data: object; savedAt: string }>()
 let appDataSnapshotTimer: ReturnType<typeof setTimeout> | null = null
 
+// 请求、延迟任务和 Worker 共用发起顺序。同一毫秒内的写入也必须可比较。
+let lastSnapshotTime = 0
+export function snapshotTimestamp() {
+  lastSnapshotTime = Math.max(Date.now(), lastSnapshotTime + 1)
+  return new Date(lastSnapshotTime).toISOString()
+}
+
 export function isOfflineSnapshotCommand(command: string): command is OfflineSnapshotCommand {
   return (OFFLINE_SNAPSHOT_COMMANDS as readonly string[]).includes(command)
 }
@@ -107,13 +114,18 @@ export async function cacheOfflineSnapshot<T>(
   payload: Record<string, unknown>,
   data: T,
   scope = offlineSnapshotScope(),
+  savedAt = snapshotTimestamp(),
 ) {
   if (!isOfflineSnapshotCommand(command) || !offlineDatabaseSupported() || unavailableAppData(command, data)) return
-  const record = measuredSnapshot({ key: offlineSnapshotKey(command, payload, scope), command, payload, data, savedAt: new Date().toISOString() })
+  if (command === 'load_app_data' && !payload.deferResources && !completeSnapshot(data)) return
+  const record = measuredSnapshot({ key: offlineSnapshotKey(command, payload, scope), command, payload, data, savedAt })
   if (!record) return
   const db = await openOfflineDatabase()
   const transaction = db.transaction(SNAPSHOT_STORE, 'readwrite')
   const store = transaction.objectStore(SNAPSHOT_STORE)
+  // 在同一事务内按索引比较，不读取已有大正文。
+  const newer = await requestResult<IDBValidKey[]>(store.index('savedAt').getAllKeys(IDBKeyRange.lowerBound(savedAt)))
+  if (newer.includes(record.key)) return
   store.put(record)
   await trimOfflineSnapshots(store)
   await transactionDone(transaction)
@@ -142,7 +154,7 @@ export async function readOfflineSnapshot<T>(
       const networkKey = offlineSnapshotKey(command, standard, scope)
       if (record.redirectKey === networkKey) return local
       const online = await get(networkKey)
-      return online?.data && !unavailableAppData(command, online.data) && online.savedAt > local.savedAt ? online : local
+      return online && completeSnapshot(online.data) && online.savedAt > local.savedAt ? online : local
     }
   }
   const candidates = [read(key)]
@@ -160,6 +172,7 @@ export async function readOfflineSnapshot<T>(
   let latest: OfflineSnapshotRecord<T> | undefined
   for (const record of records) {
     if (record?.data == null || record.redirectKey || unavailableAppData(command, record.data)) continue
+    if (command === 'load_app_data' && !payload.deferResources && !completeSnapshot(record.data)) continue
     if (!latest || record.savedAt >= latest.savedAt) latest = record
   }
   return latest?.data ?? null
@@ -176,7 +189,7 @@ function completeSnapshot(data: unknown): data is object {
     && !('deferredResources' in data && Array.isArray(data.deferredResources) && data.deferredResources.length))
 }
 
-export async function cacheOfflineAppDataSnapshot(data: unknown, savedAt = new Date().toISOString(), delayed = false) {
+export async function cacheOfflineAppDataSnapshot(data: unknown, savedAt = snapshotTimestamp(), delayed = false) {
   if (!completeSnapshot(data) || !offlineDatabaseSupported()) return
   const scope = offlineSnapshotScope()
   const canonicalPayload = { groupId: snapshotGroup(data) }
@@ -226,7 +239,7 @@ export function scheduleOfflineAppDataSnapshot(data: unknown) {
   // 每个库独立合并，最后活动的库最后写入默认重定向。
   const id = snapshotGroup(data)
   pendingAppDataSnapshots.delete(id)
-  pendingAppDataSnapshots.set(id, { data, savedAt: new Date().toISOString() })
+  pendingAppDataSnapshots.set(id, { data, savedAt: snapshotTimestamp() })
   if (appDataSnapshotTimer) return
   appDataSnapshotTimer = setTimeout(flushSnapshots, APP_DATA_SNAPSHOT_DEBOUNCE_MS)
   window.addEventListener?.('pagehide', flushSnapshots)

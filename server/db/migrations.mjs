@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
 import { createDatabaseConnection, createDatabasePool, createMysqlConnection } from './connection.mjs'
 import { DEFAULT_SETTINGS, loadSettings, seedMissingSettings } from './settings.mjs'
-import { ensureMaterialCatalog } from '../runtime/material-catalog-totals.mjs'
+import { assertTriggerPrivileges, ensureMaterialCatalog } from '../runtime/material-catalog-totals.mjs'
 import { readDbConfig } from './config.mjs'
 
 const SCHEMA_MIGRATION_LOCK_TIMEOUT_SECONDS = 30
@@ -39,8 +39,8 @@ export async function runSchemaMigrations(conn, migrations = [], { verifyCatalog
   validateSchemaMigrationPlan(migrations)
   await withSchemaMigrationLock(conn, async () => {
     await runSchemaMigrationsUnlocked(conn, migrations)
-    if (conn.driver === 'mysql' && migrations.some((entry) => entry.name === 'transactional_material_catalog_totals')) {
-      await ensureMaterialCatalog(conn, verifyCatalog)
+    if (conn.driver === 'mysql' && migrations.some((entry) => entry.name === 'repair_material_fulltext_writes')) {
+      await ensureMaterialCatalog(conn, verifyCatalog, migrations.find((entry) => entry.name === 'material_page_full_text_search')?.up)
     }
   })
 }
@@ -77,6 +77,11 @@ async function runSchemaMigrationsUnlocked(conn, migrations = []) {
     appliedVersions.add(version)
   }
 
+  // MySQL DDL 隐式提交，权限检查必须早于第一条可能移除旧触发器的语句。
+  if (conn.driver === 'mysql' && migrations.some((entry) => !appliedVersions.has(entry.version)
+    && ['random_stats_group_rounds', 'material_page_full_text_search', 'transactional_material_catalog_totals', 'repair_material_fulltext_writes'].includes(entry.name))) {
+    await assertTriggerPrivileges(conn)
+  }
   for (const migration of migrations) {
     if (appliedVersions.has(migration.version)) continue
     try {

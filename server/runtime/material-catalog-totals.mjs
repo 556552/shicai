@@ -128,23 +128,71 @@ export async function repairMaterialFulltext(conn) {
   }
 }
 
-async function rebuildMaterialCatalog(conn) {
-  await addMaterialCatalogTotals(conn)
-  // 92 的迁移实现已冻结，恢复汇总基线后重新安装新版触发器。
-  await installMaterialWriteTriggers(conn)
+// 开启 binlog 且未信任函数创建者时，库级 ALL 允许 DROP 却不允许 CREATE。
+export async function assertTriggerPrivileges(conn) {
+  const [[config]] = await conn.query('SELECT @@log_bin AS logging, @@log_bin_trust_function_creators AS trusted')
+  if (!Number(config.logging) || Number(config.trusted)) return
+  const [grants] = await conn.query('SHOW GRANTS')
+  if (!grants.some((row) => /^GRANT (?:ALL PRIVILEGES|[^\n]*\bSUPER\b[^\n]*) ON \*\.\* TO /i.test(Object.values(row)[0]))) {
+    throw new Error('迁移需要创建 MySQL 触发器，请先使用有权限的 db-init 初始化，保留现有触发器和 binlog 策略')
+  }
 }
 
-// 常规建池只核对结构。初始化及恢复时额外核对基线，避免每次连接扫描正文。
-export async function ensureMaterialCatalog(conn, verifyTotals) {
+// 仅在初始化或恢复期间核对正文。分段处理，避免在 Node 中加载全文或长期锁住整张表。
+async function reconcileSearch(conn, createInsert) {
+  const body = (alias) => `LOWER(CONCAT_WS('\n',
+    COALESCE(${alias}.value,''), '␞', COALESCE(${alias}.title,''), '␞', ${alias}.item_type, '␞',
+    COALESCE(${alias}.source_meta_json,''), '␞', COALESCE(${alias}.custom_fields_json,''), '␞', COALESCE(${alias}.import_session_id,0)))`
+  if (createInsert) {
+    await conn.query('DROP TRIGGER IF EXISTS material_page_search_item_insert')
+    await conn.query(`CREATE TRIGGER material_page_search_item_insert AFTER INSERT ON material_items FOR EACH ROW
+      INSERT INTO material_page_search_projection (material_id, group_id, search_text)
+      VALUES (NEW.id, NEW.group_id, ${body('NEW')})`)
+  }
+  let cursor = '0'
+  while (true) {
+    const [[batch]] = await conn.query(`SELECT CAST(MAX(id) AS CHAR) AS end_id FROM (
+      SELECT id FROM material_items WHERE id > ? ORDER BY id LIMIT 1000
+    ) ids`, [cursor])
+    if (!batch.end_id) break
+    const bounds = [cursor, batch.end_id]
+    await conn.query(`INSERT INTO material_page_search_projection (material_id, group_id, search_text)
+      SELECT i.id, i.group_id, ${body('i')} FROM material_items i
+      LEFT JOIN material_page_search_projection p ON p.material_id = i.id
+      WHERE i.id > ? AND i.id <= ? AND p.material_id IS NULL`, bounds)
+    await conn.query(`UPDATE material_page_search_projection p JOIN material_items i ON i.id = p.material_id
+      SET p.group_id = i.group_id, p.search_text = ${body('i')}
+      WHERE i.id > ? AND i.id <= ? AND (p.group_id <> i.group_id OR CAST(p.search_text AS BINARY) <> CAST(${body('i')} AS BINARY))`, bounds)
+    cursor = batch.end_id
+  }
+}
+
+// 常规建池只读结构，避免应用账号在部分恢复的库上先删后建。仅 db-init 执行修复。
+export async function ensureMaterialCatalog(conn, verifyTotals, createSearch) {
   const [[state]] = await conn.query(`SELECT
     (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'material_catalog_totals') AS present,
-    (SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema = DATABASE()
-      AND event_object_table = 'material_items' AND action_timing = 'AFTER'
-      AND (trigger_name = CONCAT('material_catalog_', LOWER(event_manipulation))
-        OR (trigger_name = 'material_page_search_item_update' AND event_manipulation = 'UPDATE'))
-      AND action_statement NOT LIKE '%ON DUPLICATE KEY UPDATE%') AS installed`)
-  if (!Number(state.present) || Number(state.installed) !== 4) return rebuildMaterialCatalog(conn)
-  if (!verifyTotals) return
+    (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'material_page_search_projection') AS projection,
+    (SELECT COUNT(DISTINCT table_name) FROM information_schema.statistics WHERE table_schema = DATABASE()
+      AND index_type = 'FULLTEXT' AND ((table_name = 'material_items' AND index_name = 'ftx_material_global_search_ngram')
+      OR (table_name = 'material_page_search_projection' AND index_name = 'ftx_material_page_search_ngram'))) AS indexes_ok,
+    COUNT(CASE WHEN trigger_name = CONCAT('material_catalog_', LOWER(event_manipulation))
+      AND action_statement LIKE '%material_catalog_totals%' AND action_statement LIKE '%item_count%'
+      AND action_statement NOT LIKE '%ON DUPLICATE KEY UPDATE%' THEN 1 END) AS installed,
+    COUNT(CASE WHEN trigger_name = 'material_page_search_item_insert' AND event_manipulation = 'INSERT'
+      AND action_statement LIKE '%material_page_search_projection%' THEN 1 END) AS search_insert,
+    COUNT(CASE WHEN trigger_name = 'material_page_search_item_update' AND event_manipulation = 'UPDATE'
+      AND action_statement LIKE '%material_page_search_projection%' AND action_statement NOT LIKE '%ON DUPLICATE KEY UPDATE%' THEN 1 END) AS search_update
+    FROM information_schema.triggers WHERE trigger_schema = DATABASE()
+      AND event_object_table = 'material_items' AND action_timing = 'AFTER'`)
+  const catalogBroken = !Number(state.present) || Number(state.installed) !== 3
+  const searchBroken = !Number(state.projection) || !Number(state.search_insert) || !Number(state.search_update) || Number(state.indexes_ok) !== 2
+  if (!verifyTotals) {
+    if (catalogBroken || searchBroken) throw new Error('素材统计或搜索结构不完整，请运行 db-init 修复后重试')
+    return
+  }
+  if (catalogBroken || searchBroken) await assertTriggerPrivileges(conn)
+  if (!Number(state.projection)) await createSearch(conn)
+  if (catalogBroken) await addMaterialCatalogTotals(conn)
   const [drift] = await conn.query(`SELECT g.id FROM material_groups g
     LEFT JOIN material_catalog_totals c ON c.group_id = g.id
     LEFT JOIN (
@@ -154,5 +202,10 @@ export async function ensureMaterialCatalog(conn, verifyTotals) {
     WHERE COALESCE(c.item_count, 0) <> COALESCE(a.n, 0)
        OR COALESCE(c.enabled_item_count, 0) <> COALESCE(a.active, 0)
        OR COALESCE(c.content_bytes, 0) <> COALESCE(a.bytes, 0) LIMIT 1`)
-  if (drift.length) await rebuildMaterialCatalog(conn)
+  if (drift.length) {
+    await assertTriggerPrivileges(conn)
+    await addMaterialCatalogTotals(conn)
+  }
+  if (searchBroken || catalogBroken || drift.length) await repairMaterialFulltext(conn)
+  await reconcileSearch(conn, Boolean(Number(state.projection)) && !Number(state.search_insert))
 }

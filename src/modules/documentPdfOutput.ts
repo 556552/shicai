@@ -15,16 +15,21 @@ function storeFiles(db: IDBDatabase, files: File[]) {
   return new Promise<File[]>((resolve, reject) => {
     const transaction = db.transaction('files', 'readwrite')
     const store = transaction.objectStore('files')
-    store.put(files, 1)
+    // 部分浏览器仅支持暂存 Blob。切片保留二进制内容，文件元数据由原对象补回。
+    store.put(files.map((file) => file.slice(0, file.size, file.type)), 1)
     const read = store.get(1)
     store.delete(1)
     transaction.onabort = () => reject(transaction.error ?? new Error('暂存事务已中止'))
     transaction.oncomplete = () => {
       const result: unknown = read.result
       if (!Array.isArray(result) || result.length !== files.length || files.some((file, index) =>
-        !(result[index] instanceof File) || result[index].size !== file.size || result[index].name !== file.name)) {
+        !(result[index] instanceof Blob) || result[index].size !== file.size)) {
         reject(new Error('预览图片暂存校验失败'))
-      } else resolve(result as File[])
+        return
+      }
+      resolve(files.map((file, index) => new File([result[index] as Blob], file.name, {
+        type: file.type, lastModified: file.lastModified,
+      })))
     }
   })
 }
@@ -44,7 +49,7 @@ export function pdfOutputSpool(limit = Math.max(1, Number(import.meta.env.VITE_P
           offset += item.images.length
         }
       } catch (error) {
-        // WebKit 隐私窗口可能禁止持久化 File。保留原文件与按需预览，仍执行部署容量检查。
+        // WebKit 隐私窗口可能禁止持久化 Blob。保留原文件与按需预览，仍执行部署容量检查。
         if (error instanceof DOMException && error.name === 'QuotaExceededError') {
           throw new Error('浏览器存储空间不足，请分批加入图片', { cause: error })
         }

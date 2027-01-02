@@ -1,8 +1,8 @@
 import { createMaterialGroupIndex, materialContentGroupIds } from '../../shared/materialHierarchy.mjs'
 import { isMaterialGenerationPathUsable } from '../../shared/materialGenerationPath.mjs'
-import { loadSmartViewItems, loadSmartViewRow, mapSmartView } from '../runtime/smart-views.mjs'
+import { loadSmartViewItems, loadSmartViewRow, mapSmartView, smartViewWhereClause } from '../runtime/smart-views.mjs'
 import { normalizeMaterialFieldSchema } from '../../shared/customFields.mjs'
-import { cachedRandomCandidateBundle, randomCandidateDataVersion } from '../runtime/random-candidate-cache.mjs'
+import { cachedRandomCandidateBundle, discardRandomCandidateBundle, randomCandidateDataVersion } from '../runtime/random-candidate-cache.mjs'
 import { createMaterialNodeSelection, resolveGenerationCategoryIds } from '../runtime/material-node-random.mjs'
 import { materialLeafGroupSql, usableMaterialGroupSql } from '../runtime/material-hierarchy.mjs'
 import { SQL_BATCH_SIZE, chunk } from '../utils/sql-batch.mjs'
@@ -58,6 +58,13 @@ export function createRandomRepository(ctx) {
   const draw = generateRandomSelectionAsync ?? ((rule, candidates, previous, bundle) =>
     generateRandomSelection(rule, candidates, previous, bundle))
 
+  // 默认库也是生成范围的一部分，首读和提交前使用相同的解析逻辑。
+  async function resolveSource(conn, payload) {
+    const source = await resolveRequestedSource(conn, payload)
+    if (!source.multi && !(source.groupId > 0)) source.groupId = (await loadSettings(conn)).defaultGroupId
+    return source
+  }
+
   const selectNodes = createMaterialNodeSelection({ withReadConn, generate: generateRandomSelectionAsync ?? generateRandomSelection })
   const randomCommands = {
     async generate_material_node_selection(payload) {
@@ -82,7 +89,7 @@ export function createRandomRepository(ctx) {
       }
 
       const prepared = await withReadConn(async (conn) => {
-        const requestedSource = await resolveRequestedSource(conn, payload)
+        const requestedSource = await resolveSource(conn, payload)
         await validateSelectionPath(conn, payload.source?.selectionPath, requestedSource, payload.source)
         const requestedGroupIds = requestedSource.groupIds
         const requestedGroupId = requestedSource.groupId
@@ -100,9 +107,7 @@ export function createRandomRepository(ctx) {
             ? loadItemsForGroups(conn, sourceGroupIds, { randomCandidate: true })
             : []
         } else {
-          const groupId = Number.isFinite(requestedGroupId) && requestedGroupId > 0
-            ? requestedGroupId
-            : (await loadSettings(conn)).defaultGroupId
+          const groupId = requestedGroupId
           resolvedGroupId = groupId
           candidateKey = `group:${groupId}`
           loadCandidateItems = () => loadItems(conn, groupId, { randomCandidate: true })
@@ -129,7 +134,7 @@ export function createRandomRepository(ctx) {
         // 数据库指纹使每个服务实例共享同一失效边界，不依赖本进程 SSE。
         const version = await randomCandidateDataVersion(conn)
         candidateKey = `${version}:${candidateKey}`
-        const bundle = await cachedRandomCandidateBundle(candidateKey, async () => {
+        const { bundle, byId } = await cachedRandomCandidateBundle(candidateKey, async () => {
           const items = await loadCandidateItems()
           const groupIds = [...new Set(items.map((item) => Number(item.groupId)).filter(Boolean))]
           const schemas = new Map()
@@ -147,8 +152,13 @@ export function createRandomRepository(ctx) {
           }
           // 缓存原始候选，筛选用的公式在释放数据库连接后按本轮规则求值。
           const candidates = materialRandomCandidates(items, undefined, { includeItem: false })
-          return { candidates, schemas }
-        }, { estimateBytes: estimateCandidateBundleBytes })
+          // 仅在构建候选池时建立命中索引，不随每次抽样扫描整库或发给 Worker。
+          const byId = new Map()
+          for (const [index, candidate] of candidates.entries()) {
+            byId.set(candidate.id, { candidate, revision: items[index].revision })
+          }
+          return { bundle: { candidates, schemas }, byId }
+        }, { estimateBytes: ({ bundle }) => estimateCandidateBundleBytes(bundle) + bundle.candidates.length * 80 })
         const { candidates } = bundle
         // 历史查询使用命中素材库，来源快照保留原值供生成后复核。
         const previous = normalizeRandomPreviousPayload(payload.previous)
@@ -169,19 +179,25 @@ export function createRandomRepository(ctx) {
         previous.statsByItemId = rule.fairness?.enabled && rule.fairness.mode !== 'off'
           ? await loadRandomItemStats(conn, candidates.map((item) => item.id))
           : {}
-        return { bundle, previous, version, requestedSource }
+        return { bundle, byId, candidateKey, previous, version, requestedSource }
       })
       // Worker 等待期间不持有数据库租约，尤其不能阻塞 SQLite 的唯一写连接。
       const result = await draw(rule, prepared.bundle.candidates, prepared.previous, prepared.bundle, Boolean(payload.compact))
       const { items: selectedItems, assetsByItem } = await withReadConn(async (conn) => {
-        const items = payload.compact ? [] : await loadItemsByIds(conn, result.itemIds)
+        const ids = [...new Set(result.itemIds.map(Number))]
+        const items = payload.compact ? [] : await loadItemsByIds(conn, ids)
         const assetsByItem = payload.includeResultAssets === true
           ? await selectedAssetGroups(conn, items, ctx.mediaAssetFromRow)
           : undefined
         // 读取正文后再校验，释放租约后发生的恢复、切库或编辑不能混入旧候选。
-        const currentSource = await resolveRequestedSource(conn, payload)
+        const currentSource = await resolveSource(conn, payload)
         await validateSelectionPath(conn, payload.source?.selectionPath, currentSource, payload.source)
-        if (await randomCandidateDataVersion(conn) !== prepared.version || JSON.stringify(currentSource) !== JSON.stringify(prepared.requestedSource)) {
+        if (JSON.stringify(currentSource) !== JSON.stringify(prepared.requestedSource)
+          || (!payload.compact && (items.length !== ids.length || items.some((item) =>
+            !item.enabled || item.value !== prepared.byId.get(item.id)?.candidate.value)))
+          || !await validDrawItems(conn, ids, prepared.byId, currentSource.smartViewRule)
+          || await randomCandidateDataVersion(conn) !== prepared.version) {
+          discardRandomCandidateBundle(prepared.candidateKey)
           throw Object.assign(new Error('生成期间素材已变化，请重新生成'), { statusCode: 409, code: 'RANDOM_SOURCE_CHANGED' })
         }
         return { items, assetsByItem }
@@ -193,7 +209,7 @@ export function createRandomRepository(ctx) {
         ...(assetsByItem ? { assetsByItem } : {}),
         selections: result.selections.map((selection) => ({
           ...selection,
-          item: selectedById.get(Number(selection.id)) ?? selection.item,
+          item: selectedById.get(Number(selection.id)),
         })),
       }
     },
@@ -212,6 +228,29 @@ export function createRandomRepository(ctx) {
   return {
     ...randomCommands,
   }
+}
+
+// MAX(updated_at) 无法区分同秒变更。只复核命中 ID，包括紧凑结果和智能集合的动态条件。
+async function validDrawItems(conn, ids, byId, smartRule) {
+  const where = smartRule ? smartViewWhereClause(smartRule) : {
+    sql: `i.enabled = 1 AND i.deleted_at IS NULL AND EXISTS (
+      SELECT 1 FROM material_groups g WHERE g.id = i.group_id AND ${materialLeafGroupSql('g')})`,
+    params: [],
+  }
+  const joins = smartRule ? `LEFT JOIN random_item_stats rs ON rs.item_id = i.id
+    LEFT JOIN random_group_stats rgs ON rgs.group_id = i.group_id` : ''
+  for (const batch of chunk(ids, SQL_BATCH_SIZE)) {
+    const [rows] = await conn.query(`SELECT i.id, i.group_id, i.revision, i.content_hash FROM material_items i ${joins}
+      WHERE i.id IN (${batch.map(() => '?').join(',')}) AND ${where.sql}`, [...batch, ...where.params])
+    if (rows.length !== batch.length) return false
+    for (const row of rows) {
+      const original = byId.get(Number(row.id))
+      if (!original || original.candidate.groupId !== Number(row.group_id)
+        || (original.revision != null && original.revision !== Number(row.revision))
+        || (row.content_hash && row.content_hash !== original.candidate.uniqueKey)) return false
+    }
+  }
+  return true
 }
 
 function estimateCandidateBundleBytes(bundle) {

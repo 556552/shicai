@@ -132,7 +132,7 @@ test('Web 抽取仅为命中素材附带一份有序媒体描述，紧凑响应�
   assert.equal(mediaReads, 3)
 })
 
-for (const [compact, mutation] of [false, true].flatMap((compact) => ['edit', 'delete', 'restore'].map((mutation) => [compact, mutation]))) {
+for (const [compact, mutation] of [false, true].flatMap((compact) => ['edit', 'delete', 'restore', 'disabled', 'default'].map((mutation) => [compact, mutation]))) {
   test(`随机计算期间素材变更时拒绝旧候选（compact=${compact}, ${mutation}）`, async (t) => {
     const { db } = await setup(t)
     clearRandomCandidateCache()
@@ -145,12 +145,17 @@ for (const [compact, mutation] of [false, true].flatMap((compact) => ['edit', 'd
     let release
     const waiting = new Promise((resolve) => { release = resolve })
     const ctx = createServerCommandContext()
+    let defaultGroupId = groupId
     const repo = createRandomRepository({ ...ctx, withConfiguredConn: (fn) => fn(db), withConfiguredReadConn: (fn) => fn(db),
-      generateRandomSelectionAsync: async (...args) => { ready(); await waiting; return ctx.generateRandomSelection(...args) } })
-    const operation = repo.generate_random_selection({ groupId, recentHistoryLimit: 0, compact, previous: {},
+      loadSettings: async () => ({ defaultGroupId }),
+      generateRandomSelectionAsync: async (...args) => { ready(); await waiting; return ctx.generateRandomSelection(...args.slice(0, 4)) } })
+    const operation = repo.generate_random_selection({ groupId: mutation === 'default' ? null : groupId, recentHistoryLimit: 0, compact, previous: {},
       rule: { count: 1, allowRepeat: false, seed: 'regression', weightMode: 'equal' } })
     await started
-    if (mutation === 'restore') {
+    if (mutation === 'default') defaultGroupId++
+    else if (mutation === 'disabled') {
+      await db.execute('UPDATE material_items SET enabled = 0, updated_at = updated_at WHERE id = ?', [item.insertId])
+    } else if (mutation === 'restore') {
       // 恢复后相同 ID/时间/版本号也必须依靠数据集标识隔离。
       await db.execute('UPDATE clipboard_states SET scope_uid = ? WHERE id = 1', ['restored-dataset'])
     } else {

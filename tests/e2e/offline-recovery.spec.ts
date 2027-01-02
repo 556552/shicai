@@ -71,16 +71,32 @@ test('快照按库合并，延迟任务不能覆盖新数据，联网但服务�
         schedule({...body(2, 'incomplete'), deferredResources:['history']})
         await wait()
         const values = [await read(1),await read(2),await read(null)]
+        const now = Date.now
+        Date.now = () => 1800000000000
         schedule(body(1,'stale'))
-        await new Promise(resolve => setTimeout(resolve, 10))
         await cacheOfflineSnapshot('load_app_data', payload(1), body(1,'latest'))
+        await cacheOfflineSnapshot('load_app_data', payload(1), {...body(1,'partial'),deferredResources:['history']})
+        Date.now = now
         await wait()
-        return [...values, await read(1), await read(null)]
+        const first = [await read(1), await read(null)]
+        const fetch = window.fetch
+        let finish, ready
+        const started = new Promise(resolve => { ready = resolve })
+        const response = value => new Response(JSON.stringify(body(2, value)), {headers:{'content-type':'application/json'}})
+        window.fetch = () => finish ? Promise.resolve(response('new')) : new Promise(resolve => { finish = resolve; ready() })
+        const pending = read(2)
+        await started
+        await read(2)
+        finish(response('old'))
+        await pending
+        window.fetch = fetch
+        await wait()
+        return [...values, ...first, await read(2)]
       }
     ` }, bundle: true, write: false, define: { 'import.meta.env': '{}' },
   })
   await page.addScriptTag({ content: bundle.outputFiles[0].text })
-  expect(await page.evaluate(() => (window as unknown as { recover: () => Promise<string[]> }).recover())).toEqual(['A', 'B', 'B', 'latest', 'latest'])
+  expect(await page.evaluate(() => (window as unknown as { recover: () => Promise<string[]> }).recover())).toEqual(['A', 'B', 'B', 'latest', 'latest', 'new'])
 })
 
 for (const repeated of [false, true]) {

@@ -329,13 +329,23 @@ function staleWhileRevalidate(request, cacheName, maxEntries, maxBytes) {
   })
 }
 
+let lastSnapshotTime = 0
+function snapshotStartedAt(request) {
+  const stamp = request.headers.get('x-offline-start')
+  if (stamp && Number.isFinite(Date.parse(stamp))) return new Date(stamp).toISOString()
+  // 兼容仍由旧页面发出的请求。
+  lastSnapshotTime = Math.max(Date.now(), lastSnapshotTime + 1)
+  return new Date(lastSnapshotTime).toISOString()
+}
+
 function networkFirstApiSnapshot(request, command) {
+  const started = snapshotStartedAt(request)
   return backgroundStrategy(async (runInBackground) => {
     try {
       const response = await fetch(request.clone())
       const contentLength = Number(response.headers.get('content-length') ?? 0)
       runInBackground(response.ok && (!contentLength || contentLength <= MAX_OFFLINE_SNAPSHOT_BYTES)
-        ? writeApiSnapshot(request, command, response.clone()).catch(() => undefined)
+        ? writeApiSnapshot(request, command, response.clone(), started).catch(() => undefined)
         : undefined)
       // 中文注释：服务端明确返回错误时必须原样交给客户端，不能用旧快照掩盖数据或迁移故障。
       return response
@@ -355,7 +365,7 @@ function networkFirstApiSnapshot(request, command) {
   })
 }
 
-async function writeApiSnapshot(request, command, response) {
+async function writeApiSnapshot(request, command, response, savedAt = snapshotStartedAt(request)) {
   const [payloadText, responseText] = await Promise.all([
     request.clone().text(),
     boundedResponseText(response, MAX_OFFLINE_SNAPSHOT_BYTES),
@@ -365,13 +375,16 @@ async function writeApiSnapshot(request, command, response) {
   // 数据库异常的空响应仍为 HTTP 200，只向当前请求报告，保留已有数据。
   if (command === 'load_app_data' && data?.status?.ok === false) return
   const payload = JSON.parse(payloadText || '{}')
-  const record = { key: offlineSnapshotKey(request, command, payload), command, payload, data, savedAt: new Date().toISOString() }
+  if (command === 'load_app_data' && !payload.deferResources && data?.deferredResources?.length) return
+  const record = { key: offlineSnapshotKey(request, command, payload), command, payload, data, savedAt }
   const byteSize = new TextEncoder().encode(JSON.stringify(record)).byteLength + 32
   if (byteSize > Math.min(MAX_OFFLINE_SNAPSHOT_BYTES, MAX_OFFLINE_SNAPSHOT_TOTAL_BYTES)) return
   const db = await openOfflineDatabase()
   try {
     const transaction = db.transaction(OFFLINE_SNAPSHOT_STORE, 'readwrite')
     const store = transaction.objectStore(OFFLINE_SNAPSHOT_STORE)
+    const newer = await requestResult(store.index('savedAt').getAllKeys(IDBKeyRange.lowerBound(savedAt)))
+    if (newer.includes(record.key)) return
     store.put({ ...record, byteSize })
     await trimOfflineSnapshots(store)
     await transactionDone(transaction)
@@ -444,7 +457,7 @@ async function readApiSnapshot(request, command) {
         : null
     }
     await transactionDone(transaction)
-    if (command === 'load_app_data' && record?.data?.status?.ok === false) return null
+    if (command === 'load_app_data' && (record?.data?.status?.ok === false || (!payload.deferResources && record?.data?.deferredResources?.length))) return null
     return record?.redirectKey || record?.data === undefined ? null : record
   } finally {
     db.close()

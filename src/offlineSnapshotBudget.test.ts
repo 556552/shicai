@@ -21,7 +21,9 @@ function worker() {
       put(record: Snapshot) { rows.set(record.key, record) },
       count: () => request(rows.size),
       delete(key: string) { rows.delete(key) },
-      index(field: 'savedAt' | 'byteSize') { return { openKeyCursor() {
+      index(field: 'savedAt' | 'byteSize') { return {
+        getAllKeys: (since: string) => request([...rows.values()].filter((row) => row.savedAt >= since).map((row) => row.key)),
+        openKeyCursor() {
         const sorted = [...rows.values()].filter((r) => r[field] !== undefined).sort((a, b) => String(a[field]).localeCompare(String(b[field])))
         let index = 0
         const cursorRequest = { result: null as unknown, onsuccess: null as (() => void) | null }
@@ -33,16 +35,22 @@ function worker() {
     setTimeout(() => transaction.oncomplete?.(), 0)
     return transaction
   } }
-  const context = { self: { location: { href: 'https://example.test/sw.js?snapshotBytes=16384&snapshotTotalBytes=24576' }, registration: { scope: 'https://example.test/' }, addEventListener() {} }, URL, Response, Request, Blob, TextEncoder, TextDecoder, indexedDB: { open: () => request(database) } }
+  const context = { IDBKeyRange: { lowerBound: (value: string) => value }, self: { location: { href: 'https://example.test/sw.js?snapshotBytes=16384&snapshotTotalBytes=24576' }, registration: { scope: 'https://example.test/' }, addEventListener() {} }, URL, Response, Request, Blob, TextEncoder, TextDecoder, indexedDB: { open: () => request(database) } }
   runInNewContext(workerSource, context)
-  const save = async (id: number, data: string) => {
-    Object.assign(context, { incoming: new Request('https://example.test/api/load_history_result', { method: 'POST', headers: { 'x-offline-scope': 'audit' }, body: JSON.stringify({ id }) }), response: new Response(JSON.stringify(data)) })
+  const save = async (id: number, data: string, started?: string) => {
+    Object.assign(context, { incoming: new Request('https://example.test/api/load_history_result', { method: 'POST', headers: { 'x-offline-scope': 'audit', ...(started ? { 'x-offline-start': started } : {}) }, body: JSON.stringify({ id }) }), response: new Response(JSON.stringify(data)) })
     await runInNewContext('writeApiSnapshot(incoming, "load_history_result", response)', context)
   }
   return { rows, stores, save }
 }
 
 describe('离线 API 快照总字节预算', () => {
+  it('同一键迟到的旧请求不会覆盖新的响应', async () => {
+    const test = worker()
+    await test.save(1, '新', '2026-12-01T01:00:00.002Z')
+    await test.save(1, '旧', '2026-12-01T01:00:00.001Z')
+    expect([...test.rows.values()].map((row) => row.data)).toEqual(['新'])
+  })
   it('连续写入只保留总预算内的新快照，不打开业务 queue', async () => {
     const test = worker()
     for (let id = 0; id < 8; id++) await test.save(id, '正文'.repeat(1000))

@@ -74,6 +74,10 @@ export async function cachedRandomCandidateBundle(key, loader, options = {}) {
   return entry.promise
 }
 
+export function discardRandomCandidateBundle(key) {
+  deleteEntry(key, entries.get(key))
+}
+
 function sweepExpiredEntries(now) {
   for (const [key, entry] of entries) {
     if (entry.expiresAt <= now) deleteEntry(key, entry)
