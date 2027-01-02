@@ -396,6 +396,11 @@ async function loadGroups(conn, options = {}) {
       WHERE deleted_at IS NULL
       GROUP BY group_id
     )`
+  // 汇总行缺失时只回查该库，正常请求继续直接读取事务汇总。
+  const total = (column, aggregate) => conn.driver === 'mysql'
+    ? `COALESCE(c.${column}, (SELECT ${aggregate} FROM material_items m
+        WHERE m.group_id = g.id AND m.deleted_at IS NULL), 0)`
+    : `COALESCE(c.${column}, 0)`
   const lastItemUpdate = conn.driver === 'mysql' ? `(
     SELECT m.updated_at FROM material_items m
     WHERE m.group_id = g.id AND m.deleted_at IS NULL
@@ -417,9 +422,9 @@ async function loadGroups(conn, options = {}) {
       DATE_FORMAT(g.archived_at, '%Y-%m-%d %H:%i:%s') AS archived_at,
       DATE_FORMAT(g.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
       DATE_FORMAT(g.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at,
-      COALESCE(c.item_count, 0) AS item_count,
-      COALESCE(c.enabled_item_count, 0) AS enabled_item_count,
-      COALESCE(c.content_bytes, 0) + COALESCE(f.file_bytes, 0) AS size_bytes,
+      ${total('item_count', 'COUNT(*)')} AS item_count,
+      ${total('enabled_item_count', 'SUM(m.enabled = 1)')} AS enabled_item_count,
+      ${total('content_bytes', 'SUM(OCTET_LENGTH(m.value))')} + COALESCE(f.file_bytes, 0) AS size_bytes,
       DATE_FORMAT(${lastItemUpdate}, '%Y-%m-%d %H:%i:%s') AS item_updated_at,
       DATE_FORMAT(f.updated_at, '%Y-%m-%d %H:%i:%s') AS file_updated_at
     FROM material_groups g

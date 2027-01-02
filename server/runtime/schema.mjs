@@ -1,6 +1,6 @@
 import { addMaterialGroupCategoryNameScope, addMaterialGroupHierarchy, repairSqliteMaterialGroupNames } from './material-hierarchy-schema.mjs'
 import { createPersonalKnowledgeSchema } from './personal-knowledge-schema.mjs'
-import { addMaterialCatalogTotals } from './material-catalog-totals.mjs'
+import { addMaterialCatalogTotals, installMaterialWriteTriggers, repairMaterialFulltext } from './material-catalog-totals.mjs'
 import { addHistorySequenceProjection } from './history-sequence.mjs'
 import { ensureDatabase as ensureDbSchema, withMigratedConnection, withMigratedReadConnection } from '../db/migrations.mjs'
 import { parseJsonStringArray } from '../utils/json.mjs'
@@ -2096,6 +2096,7 @@ const SCHEMA_MIGRATION_IMPLEMENTATION_DEPENDENCIES = Object.freeze({
   59: Object.freeze([insertMaterialSourceArtifact]),
   81: Object.freeze([prepareCompetitionTrend, rebuildCompetitionTrends]),
   87: Object.freeze([repairSqliteMaterialGroupNames]),
+  93: Object.freeze([installMaterialWriteTriggers]),
 })
 
 // 中文注释：SQLite 方言翻译此前把建表内联 KEY 全部剥除，桌面默认形态长期缺失这批索引
@@ -4389,6 +4390,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v92-20270101-r1',
     implementationHash: '21918b58a92323771bcbe8f61af7982419573b7fbc07ca8732d9272e4138eec5',
     up: addMaterialCatalogTotals,
+  },
+  {
+    version: 93,
+    name: 'repair_material_fulltext_writes',
+    fingerprint: 'schema-v93-20270102-r1',
+    implementationHash: '78d7125c4200997e2955e5be23b6470dada39f194ddf8c3016801fdc729d2918',
+    up: repairMaterialFulltext,
   },
 ].map((migration) => Object.freeze({
   ...migration,

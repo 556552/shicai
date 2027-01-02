@@ -99,7 +99,7 @@ test('MySQL item totals match the original aggregation after upgrades, edits, mo
     await assert.rejects(migration.up(interrupted), /模拟回填中断/)
     const [[{ count }]] = await conn.query('SELECT COUNT(*) AS count FROM material_catalog_totals')
     assert.equal(Number(count), 0)
-    await runSchemaMigrations(conn, SCHEMA_MIGRATIONS)
+    await runSchemaMigrations(conn, SCHEMA_MIGRATIONS.filter(({ version }) => version <= 92))
     // 使用同一 MySQL 数据集的旧全量 SQL 逐项比对，覆盖同秒等长更新和跨库移动。
     const compare = async () => {
       const options = { includeDisplayFeedback: false }
@@ -109,7 +109,22 @@ test('MySQL item totals match the original aggregation after upgrades, edits, mo
     await compare()
     await migration.up(conn)
     await compare()
-    await conn.execute("INSERT INTO material_items (group_id, value) VALUES (?, '新增')", [left.insertId])
+    // 旧触发器写入同库第二条时可能漏索引。升级后既要找回旧正文，也要能搜到新增和修改。
+    const indexed = async (id, term) => {
+      const [items] = await conn.query(`SELECT id FROM material_items WHERE id = ?
+        AND MATCH(title, value, tags_json, note) AGAINST (? IN BOOLEAN MODE)`, [id, term])
+      const [pages] = await conn.query(`SELECT material_id FROM material_page_search_projection
+        WHERE material_id = ? AND MATCH(search_text) AGAINST (? IN BOOLEAN MODE)`, [id, term])
+      assert.equal(items.length, 1, term)
+      assert.equal(pages.length, 1, term)
+    }
+    const [legacy] = await conn.execute("INSERT INTO material_items (group_id, value) VALUES (?, '旧版光合作用')", [left.insertId])
+    await runSchemaMigrations(conn, SCHEMA_MIGRATIONS)
+    await indexed(legacy.insertId, '光合')
+    const [added] = await conn.execute("INSERT INTO material_items (group_id, value) VALUES (?, '新增生物学')", [left.insertId])
+    await indexed(added.insertId, '生物')
+    await conn.execute("UPDATE material_items SET value = '修改后天文学' WHERE id = ?", [added.insertId])
+    await indexed(added.insertId, '天文')
     await conn.query("UPDATE material_items SET enabled = 1 - enabled, value = CONCAT(value, 'a') WHERE MOD(id, 3) = 0")
     await compare()
     await conn.execute('UPDATE material_items SET group_id = ? WHERE MOD(id, 5) = 0', [right.insertId])

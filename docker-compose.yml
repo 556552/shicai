@@ -41,6 +41,7 @@ services:
       db:
         condition: service_healthy
     environment:
+      DB_QUERY_TIMEOUT_MS: ${DB_INIT_QUERY_TIMEOUT_MS:-600000}
       DB_DRIVER: mysql
       DB_HOST: ${DB_HOST:-db}
       DB_PORT: ${DB_PORT:-3306}

@@ -75,12 +75,12 @@ test('快照按库合并，延迟任务不能覆盖新数据，联网但服务�
         await new Promise(resolve => setTimeout(resolve, 10))
         await cacheOfflineSnapshot('load_app_data', payload(1), body(1,'latest'))
         await wait()
-        return [...values, await read(1)]
+        return [...values, await read(1), await read(null)]
       }
     ` }, bundle: true, write: false, define: { 'import.meta.env': '{}' },
   })
   await page.addScriptTag({ content: bundle.outputFiles[0].text })
-  expect(await page.evaluate(() => (window as unknown as { recover: () => Promise<string[]> }).recover())).toEqual(['A', 'B', 'B', 'latest'])
+  expect(await page.evaluate(() => (window as unknown as { recover: () => Promise<string[]> }).recover())).toEqual(['A', 'B', 'B', 'latest', 'latest'])
 })
 
 for (const repeated of [false, true]) {

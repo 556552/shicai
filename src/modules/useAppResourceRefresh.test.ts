@@ -1,12 +1,32 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { ServerInvalidation } from '../serverEvents'
 import refreshSource from './useAppResourceRefresh.ts?raw'
 import {
+  useAppResourceRefresh,
   createVisibleFallbackCoordinator,
   isAppResourceRefreshCurrent,
   mergeAppResourceRefreshEvent,
   type AppResourceRefreshEntry,
 } from './useAppResourceRefresh'
+
+const harness = vi.hoisted(() => ({
+  emit: vi.fn<(event: ServerInvalidation) => void>(),
+  dispose: () => {},
+}))
+vi.mock('react', () => ({
+  useRef: (current: unknown) => ({ current }),
+  useEffect: (effect: () => void | (() => void)) => {
+    const cleanup = effect()
+    if (cleanup) harness.dispose = cleanup
+  },
+}))
+vi.mock('../serverEvents', () => ({
+  createCheckpointFallback: (refresh: () => void) => refresh,
+  subscribeServerChanges: (_names: string[], callback: (event: ServerInvalidation) => void) => {
+    harness.emit.mockImplementation(callback)
+    return () => {}
+  },
+}))
 
 function invalidation(resources: ServerInvalidation['resources'], reason: ServerInvalidation['reason'] = 'event'): ServerInvalidation {
   return {
@@ -55,6 +75,44 @@ describe('application resource refresh coordination', () => {
     expect(mergeAppResourceRefreshEvent(pending, latestVersions, invalidation([
       { name: '*', version: 9 },
     ]))).toBe(false)
+  })
+
+  it('carries superseded scopes and clicks forward and accepts a restarted instance', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('window', { setTimeout, clearTimeout, clearInterval })
+    vi.stubGlobal('document', new EventTarget())
+    const change = (version: number, id: number) => invalidation([
+      { name: 'materials', version, scope: { groupIds: [id] } },
+      { name: 'quote-usage', version, patch: { quoteClick: { id, clickCount: 1, lastClickedAt: null } } },
+    ])
+    const batches: AppResourceRefreshEntry[][] = []
+    const current: boolean[] = []
+    const full = vi.fn(() => Promise.resolve(true))
+    try {
+      useAppResourceRefresh({
+        enabled: true, debounceMs: 1, fallbackMs: 0, onFullRefresh: full,
+        onResourceRefresh: (resources, isCurrent) => {
+          batches.push(resources)
+          if (batches.length === 1) harness.emit(change(8, 2))
+          if (batches.length === 3) harness.emit(invalidation([], 'restart'))
+          current.push(isCurrent('materials', resources[0].version))
+          return Promise.resolve()
+        },
+      })
+      for (const event of [change(7, 1), change(9, 3), change(1, 4)]) {
+        harness.emit(event)
+        await vi.advanceTimersByTimeAsync(5)
+      }
+      expect(batches[1][0].groupIds).toEqual([1, 2])
+      expect(batches[1][1].patches?.map((patch) => patch.quoteClick?.id)).toEqual([1, 2])
+      expect(batches[3][0].groupIds).toEqual([4])
+      expect(current).toEqual([false, true, false, true])
+      expect(full).toHaveBeenCalledOnce()
+    } finally {
+      harness.dispose()
+      vi.unstubAllGlobals()
+      vi.useRealTimers()
+    }
   })
 
   it('keeps entity patches while batching resource versions', () => {

@@ -1,9 +1,15 @@
 import { createMysqlConnection } from './connection.mjs'
 import { withSchemaMigrationLock } from './migrations.mjs'
+import { SCHEMA_MIGRATIONS } from '../runtime/schema.mjs'
 
-// 只允许回退可重算的附加投影。保留触发器与数据，下次升级由 92 在迁移锁内重建。
+// 只回退可重算的投影登记，保留向后兼容的触发器、索引和数据。
 const target = JSON.parse(process.argv[2])
-if (target.at(-1)?.version !== 91) throw new Error('仅支持汇总投影回退到 91')
+const version = target.at(-1)?.version
+const manifest = (last) => SCHEMA_MIGRATIONS.filter((entry) => entry.version <= last)
+  .map(({ version, name, fingerprint }) => ({ version, name, fingerprint }))
+if (![91, 92].includes(version) || JSON.stringify(target) !== JSON.stringify(manifest(version))) {
+  throw new Error('回滚点迁移清单不匹配，已停止切换')
+}
 const env = process.env
 const db = await createMysqlConnection({
   driver: 'mysql', host: env.DB_HOST, port: Number(env.DB_PORT), database: env.DB_NAME,
@@ -12,15 +18,13 @@ const db = await createMysqlConnection({
 try {
   await withSchemaMigrationLock(db, async () => {
     const [rows] = await db.query('SELECT version, name, fingerprint FROM schema_migrations ORDER BY version')
-    if (rows.at(-1)?.version <= 91) return
-    const extra = rows.pop()
-    if (extra?.version !== 92 || extra.name !== 'transactional_material_catalog_totals'
-      || extra.fingerprint !== 'schema-v92-20270101-r1' || JSON.stringify(rows) !== JSON.stringify(target)) {
-      throw new Error('回滚点迁移清单不匹配，已停止切换')
+    const current = rows.at(-1)?.version
+    if (![91, 92, 93].includes(current) || JSON.stringify(rows) !== JSON.stringify(manifest(current))) {
+      throw new Error('数据库迁移清单不匹配，已停止切换')
     }
-    const [result] = await db.execute('DELETE FROM schema_migrations WHERE version = ? AND name = ? AND fingerprint = ?',
-      [extra.version, extra.name, extra.fingerprint])
-    if (result.affectedRows !== 1) throw new Error('迁移版本已变化，停止回滚')
+    if (current <= version) return
+    const [result] = await db.execute('DELETE FROM schema_migrations WHERE version > ? AND version <= ?', [version, current])
+    if (result.affectedRows !== current - version) throw new Error('迁移版本已变化，停止回滚')
   })
 } finally {
   await db.end()

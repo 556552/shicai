@@ -96,7 +96,7 @@ prepare_catalog_rollback() (
     import { SCHEMA_MIGRATIONS as migrations } from "./server/runtime/schema.mjs"
     const version = migrations.at(-1).version
     if (version < 91) throw Error("目标版本过旧，需要人工恢复预检")
-    if (version === 91) console.log(JSON.stringify(migrations.map(({version,name,fingerprint})=>({version,name,fingerprint}))))
+    if (version === 91 || version === 92) console.log(JSON.stringify(migrations.map(({version,name,fingerprint})=>({version,name,fingerprint}))))
   ')"
   if [[ -n "$plan" ]]; then
     cd "$current"

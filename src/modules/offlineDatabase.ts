@@ -191,17 +191,20 @@ export async function cacheOfflineAppDataSnapshot(data: unknown, savedAt = new D
   const store = transaction.objectStore(SNAPSHOT_STORE)
   // 中文注释：完整 AppData 只结构化克隆一次；空 groupId 通过小型重定向记录指向当前素材库快照。
   // 用调度时间判断先后。原子比较两种键，防止延迟任务覆盖随后成功的在线刷新。
+  let redirectKey = canonicalKey
   let updateDefault = true
   if (delayed) {
     const standard = validateCommandPayload('load_app_data', { ...canonicalPayload, memorySummary: true })
     const networkKey = offlineSnapshotKey('load_app_data', standard, scope)
     const newerKeys = await requestResult<IDBValidKey[]>(store.index('savedAt').getAllKeys(IDBKeyRange.lowerBound(savedAt, true)))
-    if (newerKeys.includes(canonicalKey) || newerKeys.includes(networkKey)) return
+    if (newerKeys.includes(canonicalKey)) return
+    // 切库后网络副本先落盘时，仍需更新默认入口，不能让旧快照覆盖新正文。
+    if (newerKeys.includes(networkKey)) redirectKey = networkKey
     updateDefault = !newerKeys.includes(offlineSnapshotKey('load_app_data', { groupId: null }, scope))
   }
-  store.put(canonical)
+  if (redirectKey === canonicalKey) store.put(canonical)
   if (updateDefault && canonicalPayload.groupId !== null) {
-    const redirect = measuredSnapshot({ key: offlineSnapshotKey('load_app_data', { groupId: null }, scope), command: 'load_app_data', payload: { groupId: null }, redirectKey: canonicalKey, savedAt })
+    const redirect = measuredSnapshot({ key: offlineSnapshotKey('load_app_data', { groupId: null }, scope), command: 'load_app_data', payload: { groupId: null }, redirectKey, savedAt })
     if (redirect) store.put(redirect)
   }
   await trimOfflineSnapshots(store)

@@ -4,6 +4,7 @@ import test from 'node:test'
 import { createMysqlConnection } from '../db/connection.mjs'
 import { runSchemaMigrations } from '../db/migrations.mjs'
 import { SqliteConnection } from '../db/sqlite.mjs'
+import { loadGroups } from './app-data.mjs'
 import { loadMaterialPage } from './material-helpers.mjs'
 import { materialPageWithSequenceNumbers } from './material-page-sequence.mjs'
 import { SCHEMA_MIGRATIONS } from './schema.mjs'
@@ -82,6 +83,22 @@ test('mysql material sequence CTE preserves ranks in one query snapshot', { skip
     await admin.query(`CREATE DATABASE \`${config.database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`)
     conn = await createMysqlConnection(config)
     await verifySequencePages(conn)
+    // 模拟恢复后单库汇总缺行，核对目录、首屏、翻页和组内序号。
+    const catalog = () => loadGroups(conn, { includeDisplayFeedback: false })
+    const groups = await catalog()
+    const groupId = groups.find((group) => group.name === '序号甲').id
+    const query = { groupId, limit: 7 }
+    const first = await loadMaterialPage(conn, query)
+    const next = { ...query, cursor: first.nextCursor }
+    const second = await loadMaterialPage(conn, next)
+    const [removed] = await conn.execute('DELETE FROM material_catalog_totals WHERE group_id = ?', [groupId])
+    assert.equal(removed.affectedRows, 1)
+    assert.deepEqual(await catalog(), groups)
+    assert.deepEqual(await loadMaterialPage(conn, query), first)
+    assert.deepEqual(await loadMaterialPage(conn, next), second)
+    await conn.execute("INSERT INTO material_items (group_id, value) VALUES (?, '补入')", [groupId])
+    const expected = await loadGroups({ query: conn.query.bind(conn) }, { includeDisplayFeedback: false })
+    assert.deepEqual(await catalog(), expected)
   } finally {
     await conn?.end()
     await admin.query(`DROP DATABASE IF EXISTS \`${config.database}\``)

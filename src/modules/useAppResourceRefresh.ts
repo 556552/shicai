@@ -31,7 +31,13 @@ export function mergeAppResourceRefreshEvent(
   latestVersions: Map<string, number>,
   event: ServerInvalidation,
 ) {
-  if (event.reason === 'restart' || event.resources.some((resource) => resource.name === '*')) return false
+  // 服务实例重启后版本从头计数，旧请求由完整刷新标记拦截。
+  if (event.reason === 'restart') {
+    latestVersions.clear()
+    pending.clear()
+    return false
+  }
+  if (event.resources.some((resource) => resource.name === '*')) return false
   for (const resource of event.resources) {
     const current = pending.get(resource.name)
     const groupIds = resource.scope?.groupIds?.length ? resource.scope.groupIds : null
@@ -124,14 +130,17 @@ export function useAppResourceRefresh({
             retryDelay = initialDelay
             continue
           }
+          // 请求期间仍合并同名资源的库范围和补丁。只有未被新事件替换的条目才能出队。
           const resources = [...pending.values()]
-          pending.clear()
           try {
             await resourceRefreshRef.current(
               resources,
               (name, version) => !disposed
                 && isAppResourceRefreshCurrent(latestVersions, fullPending, name, version),
             )
+            for (const entry of resources) {
+              if (pending.get(entry.name) === entry) pending.delete(entry.name)
+            }
           } catch {
             // 局部协议不可用、旧服务或临时错误时回到完整快照，优先保证最终一致性。
             fullPending = true
