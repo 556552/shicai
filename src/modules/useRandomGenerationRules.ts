@@ -170,7 +170,7 @@ export function useRandomGenerationRules({
     : ''
   // 两个数量提示共用一次检查。数量、重复模式和无关资源的变化不会改变可用候选数。
   const formulaGroups = randomBaseFilters.customFields?.length ? data?.groups : undefined
-  const inspectionCandidates = useMemo(() => materialRandomCandidates(enabledItems, formulaGroups), [enabledItems, formulaGroups])
+  const inspectionCandidates = useMemo(() => materialRandomCandidates(enabledItems, formulaGroups, randomBaseFilters.customFields), [enabledItems, formulaGroups, randomBaseFilters.customFields])
   const inspectionRatios = generationSourceScope?.kind === 'custom' ? groupRatios : undefined
   const inspected = useMemo(() => {
     try {

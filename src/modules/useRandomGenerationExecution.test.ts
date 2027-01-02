@@ -43,6 +43,17 @@ function generationOptions() {
 }
 
 describe('random generation fallback pool', () => {
+  it('does not reuse a complete but outdated local pool after a version conflict', async () => {
+    const { options, setResultRows } = generationOptions()
+    options.state.data!.groups[0].enabledCount = 1
+    options.backend.generateServerRandomSelection = vi.fn(() => Promise.reject(
+      Object.assign(new Error('生成期间素材已变化'), { status: 409, code: 'RANDOM_SOURCE_CHANGED' }),
+    ))
+    expect(await useRandomGenerationExecution(options).generateWithOutcome()).toBe(false)
+    expect(setResultRows).not.toHaveBeenCalled()
+    expect(options.backend.saveGenerationHistory).not.toHaveBeenCalled()
+  })
+
   it.each([true, false])('rejects a completed search page that omits candidates (online=%s)', async (online) => {
     const { options, setResultRows, setGenerationError } = generationOptions()
     options.state.data!.status.ok = online

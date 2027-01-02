@@ -135,6 +135,14 @@ test('MySQL item totals match the original aggregation after upgrades, edits, mo
     await compare()
     await restoreBackupData(conn, backup)
     await compare()
+    // 版本已登记但备份不完整时，也必须重建触发器和汇总基线。
+    await conn.query('DROP TRIGGER material_catalog_insert')
+    await conn.query("INSERT INTO material_items(group_id, value) SELECT id, '补录' FROM material_groups LIMIT 1")
+    await runSchemaMigrations(conn, SCHEMA_MIGRATIONS)
+    await compare()
+    await conn.query('UPDATE material_catalog_totals SET item_count = item_count + 1')
+    await runSchemaMigrations(conn, SCHEMA_MIGRATIONS, { verifyCatalog: true })
+    await compare()
   } finally {
     await conn?.end()
     await admin.query(`DROP DATABASE IF EXISTS \`${config.database}\``)

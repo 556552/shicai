@@ -87,3 +87,23 @@ acquire_ops_lock() {
   OPS_LOCK_HELD=1
   export OPS_LOCK_HELD
 }
+
+# 在切换应用镜像前检查目标镜像自身的迁移清单。子 shell 隔离两版环境变量。
+prepare_catalog_rollback() (
+  local current="$1" target="$2" project="$3" image plan
+  image="$(cd "$target" && . ./.release.env && printf '%s' "${APP_IMAGE:?}")"
+  plan="$(docker run --rm --network none "$image" node --input-type=module -e '
+    import { SCHEMA_MIGRATIONS as migrations } from "./server/runtime/schema.mjs"
+    const version = migrations.at(-1).version
+    if (version < 91) throw Error("目标版本过旧，需要人工恢复预检")
+    if (version === 91) console.log(JSON.stringify(migrations.map(({version,name,fingerprint})=>({version,name,fingerprint}))))
+  ')"
+  if [[ -n "$plan" ]]; then
+    cd "$current"
+    set -a
+    . ./.release.env
+    . ./.env
+    set +a
+    compose -p "$project" run --rm --no-deps -T db-init node server/db/prepare-catalog-rollback.mjs "$plan"
+  fi
+)

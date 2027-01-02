@@ -422,7 +422,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
         runtime.current.revision = response.revision; runtime.current.scope = response.scope; baseline.current = response.state
         publish(next, next !== response.state)
       }
-    } catch { /* 断线不清空已收录记录，下一次可见或定时轮询会再试。 */ }
+    } catch { return false }
     finally {
       r.refreshing = false
       if (r.refreshAgain && runtime.current === r) { r.refreshAgain = false; void refresh() }
@@ -441,7 +441,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
       if (cached?.dirty && runtime.current.epoch === initialEpoch) void ensureLoaded().catch(() => undefined)
     }).catch(() => undefined)
     const timer = window.setInterval(() => { if (!document.hidden) void synchronize() }, CLIPBOARD_SYNC_THROTTLE_MS)
-    const pollVisible = createCheckpointFallback(() => { void refresh() }, CHANGE_EVENTS_FALLBACK_POLL_MS)
+    const pollVisible = createCheckpointFallback(refresh, CHANGE_EVENTS_FALLBACK_POLL_MS)
     const poll = window.setInterval(() => { if (!document.hidden) pollVisible() }, CLIPBOARD_REFRESH_MS)
     const unsubscribe = subscribeServerChanges(['clipboard'], () => { void refresh() })
     const onVisible = () => { if (document.visibilityState === 'visible') void refresh(); else void cacheLocal() }

@@ -63,3 +63,24 @@ export async function addMaterialCatalogTotals(conn) {
     throw error
   }
 }
+
+// 常规建池只核对结构。初始化及恢复时额外核对基线，避免每次连接扫描正文。
+export async function ensureMaterialCatalog(conn, verifyTotals) {
+  const [[state]] = await conn.query(`SELECT
+    (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'material_catalog_totals') AS present,
+    (SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema = DATABASE()
+      AND event_object_table = 'material_items' AND action_timing = 'AFTER'
+      AND trigger_name = CONCAT('material_catalog_', LOWER(event_manipulation))) AS installed`)
+  if (!Number(state.present) || Number(state.installed) !== 3) return addMaterialCatalogTotals(conn)
+  if (!verifyTotals) return
+  const [drift] = await conn.query(`SELECT g.id FROM material_groups g
+    LEFT JOIN material_catalog_totals c ON c.group_id = g.id
+    LEFT JOIN (
+      SELECT group_id, COUNT(*) AS n, SUM(enabled = 1) AS active, SUM(OCTET_LENGTH(value)) AS bytes
+      FROM material_items WHERE deleted_at IS NULL GROUP BY group_id
+    ) a ON a.group_id = g.id
+    WHERE COALESCE(c.item_count, 0) <> COALESCE(a.n, 0)
+       OR COALESCE(c.enabled_item_count, 0) <> COALESCE(a.active, 0)
+       OR COALESCE(c.content_bytes, 0) <> COALESCE(a.bytes, 0) LIMIT 1`)
+  if (drift.length) await addMaterialCatalogTotals(conn)
+}

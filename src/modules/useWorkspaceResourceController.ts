@@ -1,6 +1,6 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import { isBackendAbortError } from '../backend'
-import { defaultMaterialQueryKey, historyQueryKey, materialQueryKey } from './appStateHelpers'
+import { defaultHistoryForSnapshot, defaultMaterialQueryKey, historyQueryKey, materialQueryKey } from './appStateHelpers'
 import {
   applyDeferredAppResourcePatches,
   errorMessage,
@@ -232,7 +232,10 @@ export function useWorkspaceResourceController(options: WorkspaceResourceControl
         const { history, memory, quotes, tags } = response.resources
         setData((current) => {
           // 中文注释：语录/历史不跟素材库切换走。切库会抬 dataLoadRequest，不能因此把已到达的延迟资源丢掉。
-          const next = applyDeferredAppResourcePatches(current, { history, memory, quotes, tags })
+          const next = applyDeferredAppResourcePatches(current, {
+            history: current && history ? { ...history, defaultHistory: defaultHistoryForSnapshot(current, historyQueryPayload) } : history,
+            memory, quotes, tags,
+          })
           if (!next || next === current) return current
           if (browserMode && loadedMaterialQueryKeyRef.current === defaultMaterialQueryKey(next.activeGroupId)) scheduleOfflineAppDataSnapshot(next)
           return next
@@ -357,6 +360,7 @@ export function useWorkspaceResourceController(options: WorkspaceResourceControl
           setMutableValue(loadedHistoryQueryKeyRef, queryKey)
           setData((current) => current ? {
             ...current,
+            defaultHistory: defaultHistoryForSnapshot(current, historyQueryPayload),
             history: history.items,
             historyPage: {
               total: history.total,

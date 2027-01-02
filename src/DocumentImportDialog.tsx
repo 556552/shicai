@@ -1,3 +1,4 @@
+import { DocumentPreviewImage } from './DocumentPreviewImage'
 import { writableMaterialLibraryTargets } from './modules/materialLibraryModes'
 import { PreviewTargetGroupMenu } from './DocumentPreviewTargetGroupMenu'
 import { DocumentImportEmptyState } from './DocumentImportEmptyState'
@@ -89,6 +90,7 @@ import {
   useDismissTransition
 } from './ui/native'
 import { BufferedSearchField } from './ui/BufferedSearchField'
+import { pdfOutputSpool } from './modules/documentPdfOutput'
 import { currentPdfPage, pdfPageCache, pdfPageMetadata, type PdfPageEntry } from './modules/documentPdfPageCache'
 import { DocumentImportPdfSourcePane } from './DocumentImportPdfSourcePane'
 import { liveRegionRole } from './modules/a11yStatus'
@@ -128,7 +130,6 @@ import {
   isSmallScreen,
   isSupportedImageImport,
   itemImageSources,
-  itemPreviewUrls,
   matchesPreviewFilter,
   nextOrderPreviewNumber,
   normalizedImageMimeType,
@@ -287,6 +288,7 @@ export function DocumentImportDialog({
   const pageUrlsRef = useRef<string[]>([])
   const itemUrlsRef = useRef<string[]>([])
   const documentJobRef = useRef(0)
+  const pageSelectionRef = useRef(0)
   const documentAbortRef = useRef<AbortController | null>(null)
   const orderCounterRef = useRef(0)
   const analyticsFlowIdRef = useRef(randomId())
@@ -419,6 +421,11 @@ export function DocumentImportDialog({
     itemUrlsRef.current = []
   }
 
+  function closeImageViewer() {
+    resetItemUrls()
+    setImageViewer(null)
+  }
+
   function resetTrackedUrls() {
     resetPageUrls()
     resetItemUrls()
@@ -503,6 +510,7 @@ export function DocumentImportDialog({
   async function selectPdfPageForSource(sourceId: string, pageNumber: number) {
     const source = pdfSources.find((entry) => entry.id === sourceId)
     if (!source) return
+    const selection = ++pageSelectionRef.current
     const renderedPage = source.pages.find((page) => page.pageNumber === pageNumber)
     setActivePdfSourceId(sourceId)
     setCropRectForSource(sourceId, null)
@@ -521,13 +529,16 @@ export function DocumentImportDialog({
       const pages = await renderPdfPageNumbers(pdf, sourceId, source.fileName, [pageNumber],
         () => isCurrentDocumentJob(jobId), undefined, renderedPage?.requestedScale, documentAbortRef.current?.signal)
       const page = pages[0]
-      if (!isCurrentDocumentJob(jobId) || !page) {
+      if (!isCurrentDocumentJob(jobId) || selection !== pageSelectionRef.current || !page) {
+        if (isCurrentDocumentJob(jobId)) setStatusText('已切换到选中页')
         revokePdfPages(pages)
         return
       }
       const retain = pdfPageCache(pdfRenderLimit, revokePdfPages, page)
       const nextPages = [...source.pages.filter((candidate) => candidate.pageNumber !== pageNumber), page]
-        .sort((left, right) => left.pageNumber - right.pageNumber).map(retain)
+        // 优先保留相邻页，往返查看时无需反复解码。
+        .sort((a, b) => Math.abs(a.pageNumber - pageNumber) - Math.abs(b.pageNumber - pageNumber))
+        .map(retain).sort((a, b) => a.pageNumber - b.pageNumber)
       updatePdfSource(sourceId, (entry) => ({ ...entry, pages: nextPages, activePageId: page.id, cropRect: null }))
       setStatusText(`${source.fileName} 第 ${pageNumber} 页已加载，可框选节选`)
     } catch (error) {
@@ -1243,21 +1254,8 @@ export function DocumentImportDialog({
     setLoading(true)
     try {
       const item = await cropPageToPreviewItem(activePage, cropRect, `追加 ${targetItem.images.length + 1}`)
-      if (targetItem.images.length + item.images.length > MAX_IMAGES_PER_MATERIAL) {
-        revokePreviewItems([item])
-        setStatusText(`单条素材最多 ${MAX_IMAGES_PER_MATERIAL} 张图片，请先保存当前素材或新建下一条`)
-        return
-      }
-      appendImagesToItem(
-        targetItem.id,
-        item.images,
-        itemImageSources(item),
-        item.sourceLabel,
-        itemPreviewUrls(item),
-      )
-      setActivePdfGalleryItemId(targetItem.id)
-      setCropRect(null)
-      setStatusText(`已把当前裁剪追加到「${targetItem.title}」，该素材现在有 ${targetItem.images.length + 1} 张图片`)
+      const message = `已把当前裁剪追加到「${targetItem.title}」，该素材现在有 ${targetItem.images.length + 1} 张图片`
+      if (addPreviewItemsToCurrentGallery([item], message, targetItem)) setCropRect(null)
     } catch (error) {
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
@@ -1323,9 +1321,9 @@ export function DocumentImportDialog({
     const jobId = startDocumentJob()
     const signal = documentAbortRef.current?.signal
     const next: DocumentPreviewItem[] = []
+    const spool = pdfOutputSpool()
     const added = new Map<string, PdfPageEntry[]>()
     let bytes = previewMetrics.totalImageBytes
-    let committed = false
     setLoading(true)
     try {
       for (const [index, target] of targets.entries()) {
@@ -1348,6 +1346,7 @@ export function DocumentImportDialog({
           if (!gallery && importPolicy.maxPreviewItems && items.length + next.length > importPolicy.maxPreviewItems) {
             return setStatusText(`预览最多保留 ${importPolicy.maxPreviewItems} 块，请先保存或调整运行时导入策略`)
           }
+          await spool.stage(outputs, bytes)
           if (!('id' in target)) {
             const pages = added.get(sourceId) ?? []
             pages.push(pdfPageMetadata(page))
@@ -1359,48 +1358,43 @@ export function DocumentImportDialog({
         if ((index + 1) % pdfRenderLimit === 0) await yieldToBrowser()
       }
       if (!isCurrentDocumentJob(jobId)) return
-      committed = (gallery ? addPreviewItemsToCurrentGallery : appendPreviewItems)(next, message(next.length))
+      const committed = (gallery ? addPreviewItemsToCurrentGallery : appendPreviewItems)(next, message(next.length))
       if (committed) for (const [sourceId, pages] of added) mergePdfPages(pages, sourceId)
     } catch (error) {
       if (!isCurrentDocumentJob(jobId)) return
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
     } finally {
-      if (!committed) revokePreviewItems(next)
+      spool.close()
       if (isCurrentDocumentJob(jobId)) setLoading(false)
     }
   }
 
-  function addPreviewItemsToCurrentGallery(sourceItems: DocumentPreviewItem[], message: string) {
+  function addPreviewItemsToCurrentGallery(sourceItems: DocumentPreviewItem[], message: string, target = pdfGalleryTarget) {
     if (!sourceItems.length) {
       setStatusText('没有可加入的裁剪图')
       return false
     }
     const incomingImages = sourceItems.flatMap((item) => item.images)
     if (!incomingImages.length) {
-      revokePreviewItems(sourceItems)
       setStatusText('没有可加入的图片')
       return false
     }
-    const target = pdfGalleryTarget
     if ((target?.images.length ?? 0) + incomingImages.length > MAX_IMAGES_PER_MATERIAL) {
-      revokePreviewItems(sourceItems)
       setStatusText(`单条素材最多 ${MAX_IMAGES_PER_MATERIAL} 张图片，请先保存当前素材或新建下一条`)
       return false
     }
     const incomingBytes = incomingImages.reduce((sum, file) => sum + file.size, 0)
     if (importPolicy.maxPreviewImageBytes && previewMetrics.totalImageBytes + incomingBytes > importPolicy.maxPreviewImageBytes) {
-      revokePreviewItems(sourceItems)
       setStatusText(`预览图片预计超过 ${formatFileSize(importPolicy.maxPreviewImageBytes)}，请先分批保存后继续切片`)
       return false
     }
 
     const incomingSources = sourceItems.flatMap((item) => itemImageSources(item))
-    const incomingPreviewUrls = sourceItems.flatMap((item) => itemPreviewUrls(item))
     const incomingSourceLabel = uniqueSourceLabels(sourceItems.map((item) => item.sourceLabel)).join(' / ')
 
     if (target) {
-      appendImagesToItem(target.id, incomingImages, incomingSources, incomingSourceLabel, incomingPreviewUrls)
+      appendImagesToItem(target.id, incomingImages, incomingSources, incomingSourceLabel)
       setActivePdfGalleryItemId(target.id)
       setStatusText(message)
       return true
@@ -1408,7 +1402,6 @@ export function DocumentImportDialog({
 
     const galleryItem = previewItemsToGalleryItem(sourceItems)
     if (!galleryItem) {
-      revokePreviewItems(sourceItems)
       setStatusText('没有可加入的图片')
       return false
     }
@@ -1426,7 +1419,6 @@ export function DocumentImportDialog({
     const firstImage = images[0]
     if (!firstImage) return null
     const sources = sourceItems.flatMap((item) => itemImageSources(item))
-    const previewUrls = sourceItems.flatMap((item) => itemPreviewUrls(item))
     const sourceLabel = uniqueSourceLabels(sourceItems.map((item) => item.sourceLabel)).join(' / ') || first.sourceLabel
     return {
       id: randomId(),
@@ -1439,8 +1431,6 @@ export function DocumentImportDialog({
       sourceLabel,
       pageNumber: first.pageNumber,
       targetGroupId: itemTargetGroupId(first),
-      previewUrl: previewUrls[0] ?? previewUrlForFile(firstImage),
-      previewUrls,
       sourceMeta: gallerySourceMeta(sources, sourceLabel),
     }
   }
@@ -1505,9 +1495,6 @@ export function DocumentImportDialog({
     const firstImage = mergedImages[0]
     if (!first || !firstImage) return
     const sources = selectedImageItems.flatMap((item) => itemImageSources(item))
-    const existingPreviewUrls = selectedImageItems.flatMap((item) => itemPreviewUrls(item))
-    const mergedPreviewUrls = mergedImages.map((image, index) => existingPreviewUrls[index] ?? previewUrlForFile(image))
-    const previewUrl = mergedPreviewUrls[0] ?? previewUrlForFile(firstImage)
     const mergedItem: DocumentPreviewItem = {
       id: randomId(),
       order: nextOrder(),
@@ -1519,8 +1506,6 @@ export function DocumentImportDialog({
       sourceLabel: selectedImageItems.map((item) => item.sourceLabel).join(' / '),
       pageNumber: first.pageNumber,
       targetGroupId: itemTargetGroupId(first),
-      previewUrl,
-      previewUrls: mergedPreviewUrls,
       sourceMeta: gallerySourceMeta(sources, selectedImageItems.map((item) => item.sourceLabel).join(' / ')),
     }
     const selectedIds = new Set(selectedImageItems.map((item) => item.id))
@@ -1534,18 +1519,12 @@ export function DocumentImportDialog({
     images: File[],
     sources: Record<string, unknown>[],
     sourceLabel: string,
-    previewUrls: string[] = [],
   ) {
     if (!images.length) return
     setItems((current) => current.map((item) => {
       if (item.id !== itemId) return item
       const nextImages = [...item.images, ...images]
       const nextSources = [...itemImageSources(item), ...sources]
-      const existingPreviewUrls = itemPreviewUrls(item)
-      const nextPreviewUrls = [
-        ...existingPreviewUrls,
-        ...images.map((image, index) => previewUrls[index] ?? previewUrlForFile(image)),
-      ]
       const nextSourceLabel = uniqueSourceLabels([item.sourceLabel, sourceLabel]).join(' / ') || item.sourceLabel
       return {
         ...item,
@@ -1553,8 +1532,6 @@ export function DocumentImportDialog({
         images: nextImages,
         selected: true,
         sourceLabel: nextSourceLabel,
-        previewUrl: nextPreviewUrls[0] ?? item.previewUrl,
-        previewUrls: nextPreviewUrls,
         sourceMeta: gallerySourceMeta(nextSources, nextSourceLabel),
       }
     }))
@@ -1566,7 +1543,7 @@ export function DocumentImportDialog({
   }
 
   function moveItemImageTo(itemId: string, imageIndex: number, targetIndex: number) {
-    setImageViewer(null)
+    closeImageViewer()
     setItems((current) => current.map((item) => {
       if (item.id !== itemId) return item
       if (imageIndex === targetIndex || targetIndex < 0 || targetIndex >= item.images.length) return item
@@ -1577,17 +1554,12 @@ export function DocumentImportDialog({
       const nextSources = itemImageSources(item)
       const [source] = nextSources.splice(imageIndex, 1)
       if (source) nextSources.splice(targetIndex, 0, source)
-      const nextPreviewUrls = itemPreviewUrls(item)
-      const [previewUrl] = nextPreviewUrls.splice(imageIndex, 1)
-      if (previewUrl) nextPreviewUrls.splice(targetIndex, 0, previewUrl)
       const nextSourceLabel = uniqueSourceLabels(nextSources.map((source) =>
         sourceMetadataText(source['fileName']) || sourceMetadataText(source['sourceLabel']),
       )).join(' / ') || item.sourceLabel
       return {
         ...item,
         images: nextImages,
-        previewUrl: nextPreviewUrls[0] ?? item.previewUrl,
-        previewUrls: nextPreviewUrls,
         sourceLabel: nextSourceLabel,
         sourceMeta: gallerySourceMeta(nextSources, nextSourceLabel),
       }
@@ -1611,20 +1583,13 @@ export function DocumentImportDialog({
   function removeItemImage(itemId: string, imageIndex: number) {
     const target = items.find((item) => item.id === itemId)
     if (target && target.id === activePdfGalleryItemId && target.images.length <= 1) setActivePdfGalleryItemId('')
-    setImageViewer(null)
+    closeImageViewer()
     setItems((current) => current.flatMap((item) => {
       if (item.id !== itemId) return [item]
       if (imageIndex < 0 || imageIndex >= item.images.length) return [item]
       const nextImages = item.images.filter((_, index) => index !== imageIndex)
       const nextSources = itemImageSources(item).filter((_, index) => index !== imageIndex)
-      const removedPreviewUrl = itemPreviewUrls(item)[imageIndex]
-      if (removedPreviewUrl) {
-        URL.revokeObjectURL(removedPreviewUrl)
-        itemUrlsRef.current = itemUrlsRef.current.filter((url) => url !== removedPreviewUrl)
-      }
-      const nextPreviewUrls = itemPreviewUrls(item).filter((_, index) => index !== imageIndex)
       if (!nextImages.length) {
-        revokePreviewItems([item])
         return []
       }
       const nextSourceLabel = uniqueSourceLabels(nextSources.map((source) =>
@@ -1634,8 +1599,6 @@ export function DocumentImportDialog({
         ...item,
         kind: nextImages.length > 1 ? 'gallery' : 'image',
         images: nextImages,
-        previewUrl: nextPreviewUrls[0] ?? item.previewUrl,
-        previewUrls: nextPreviewUrls,
         sourceLabel: nextSourceLabel,
         sourceMeta: gallerySourceMeta(nextSources, nextSourceLabel),
       }]
@@ -1678,17 +1641,14 @@ export function DocumentImportDialog({
 
   function removeSelectedItems() {
     const selectedIds = new Set(selectedItems.map((item) => item.id))
-    setImageViewer(null)
-    revokePreviewItems(selectedItems)
+    closeImageViewer()
     setItems((current) => current.filter((item) => !selectedIds.has(item.id)))
     if (activePdfGalleryItemId && selectedIds.has(activePdfGalleryItemId)) setActivePdfGalleryItemId('')
     setStatusText(`已删除 ${selectedIds.size} 个预览块`)
   }
 
   function removeItem(itemId: string) {
-    const removed = items.find((item) => item.id === itemId)
-    setImageViewer(null)
-    if (removed) revokePreviewItems([removed])
+    closeImageViewer()
     setItems((current) => current.filter((item) => item.id !== itemId))
     if (activePdfGalleryItemId === itemId) setActivePdfGalleryItemId('')
   }
@@ -1715,6 +1675,10 @@ export function DocumentImportDialog({
   }
 
   function selectedDrafts() {
+    if (selectedItems.some((item) => item.targetGroupId != null && !targetGroupNames.has(item.targetGroupId))) {
+      setStatusText('原目标素材库已不可用，请重新选择后保存')
+      return null
+    }
     return selectedItems.map((item) => ({
       title: withSourceTags(item.title, sourceTags(item)),
       text: item.text,
@@ -1764,16 +1728,17 @@ export function DocumentImportDialog({
 
     const imageItems = filteredItems.map((entry) => entry.item).filter((entry) => entry.images.length)
     const sourceItems = imageItems.some((entry) => entry.id === item.id) ? imageItems : [item]
+    resetItemUrls()
     const images: PreviewImage[] = []
     let targetIndex = 0
 
     sourceItems.forEach((sourceItem, itemIndex) => {
       sourceItem.images.forEach((file, fileIndex) => {
-        const src = itemPreviewUrls(sourceItem)[fileIndex] ?? (fileIndex === 0 && sourceItem.previewUrl ? sourceItem.previewUrl : previewUrlForFile(file))
+        const src = previewUrlForFile(file)
         if (sourceItem.id === item.id && fileIndex === imageIndex) targetIndex = images.length
         images.push({
           src,
-          thumbnailSrc: sourceItem.previewUrl ?? src,
+          thumbnailSrc: src,
           fileName: file.name || sourceItem.title,
           fileSize: file.size,
           caption: sourceItem.title,
@@ -1845,6 +1810,7 @@ export function DocumentImportDialog({
 
   function addSelectedToDrafts() {
     const drafts = selectedDrafts()
+    if (!drafts) return
     if (!drafts.length) {
       setStatusText('请先选择要加入的块')
       return
@@ -1862,6 +1828,7 @@ export function DocumentImportDialog({
   async function saveSelectedDirectly() {
     if (savingRef.current || loading) return
     const drafts = selectedDrafts()
+    if (!drafts) return
     if (!drafts.length) {
       setStatusText('请先选择要保存的块')
       return
@@ -1906,7 +1873,6 @@ export function DocumentImportDialog({
     if (acceptedCount > 0) {
       const savedItems = selectedItems.slice(0, acceptedCount)
       const savedIds = new Set(savedItems.map((item) => item.id))
-      revokePreviewItems(savedItems)
       setItems((current) => current.filter((item) => !savedIds.has(item.id)))
       if (activePdfGalleryItemId && savedIds.has(activePdfGalleryItemId)) setActivePdfGalleryItemId('')
     }
@@ -2039,11 +2005,9 @@ export function DocumentImportDialog({
 
   function replaceItems(nextItems: DocumentPreviewItem[]) {
     if (importPolicy.maxPreviewItems && nextItems.length > importPolicy.maxPreviewItems) {
-      revokePreviewItems(nextItems)
       setStatusText(`预览最多保留 ${importPolicy.maxPreviewItems} 块，可通过运行时导入策略调整`)
       return false
     }
-    retainPreviewItemUrls(nextItems)
     setItems(nextItems)
     setExpandedIds(new Set())
     setActivePdfGalleryItemId('')
@@ -2056,14 +2020,12 @@ export function DocumentImportDialog({
       return false
     }
     if (importPolicy.maxPreviewItems && items.length + nextItems.length > importPolicy.maxPreviewItems) {
-      revokePreviewItems(nextItems)
       setStatusText(`预览最多保留 ${importPolicy.maxPreviewItems} 块，请先保存或调整运行时导入策略`)
       return false
     }
     const nextBytes = nextItems.reduce((sum, item) => sum + item.images.reduce((total, file) => total + file.size, 0), 0)
     const currentBytes = previewMetrics.totalImageBytes
     if (importPolicy.maxPreviewImageBytes && currentBytes + nextBytes > importPolicy.maxPreviewImageBytes) {
-      revokePreviewItems(nextItems)
       setStatusText(`预览图片预计超过 ${formatFileSize(importPolicy.maxPreviewImageBytes)}，请先分批保存后继续切片`)
       return false
     }
@@ -2131,7 +2093,6 @@ export function DocumentImportDialog({
 
   function pageToPreviewItem(page: PdfPageImage): DocumentPreviewItem {
     const pageSource = pdfPageSourceMeta(page, 'page')
-    const previewUrl = previewUrlForFile(page.file)
     return {
       id: randomId(),
       order: nextOrder(),
@@ -2143,8 +2104,6 @@ export function DocumentImportDialog({
       sourceLabel: `${page.sourceFileName} · 第 ${page.pageNumber} 页`,
       pageNumber: page.pageNumber,
       targetGroupId: resolvedDefaultTargetGroupId ?? undefined,
-      previewUrl,
-      previewUrls: [previewUrl],
       sourceMeta: {
         ...pageSource,
         sources: [pageSource],
@@ -2153,7 +2112,6 @@ export function DocumentImportDialog({
   }
 
   function imageFileToPreviewItem(file: File, name: string): DocumentPreviewItem {
-    const previewUrl = previewUrlForFile(file)
     return {
       id: randomId(),
       order: nextOrder(),
@@ -2164,8 +2122,6 @@ export function DocumentImportDialog({
       selected: true,
       sourceLabel: `${name} · 图片`,
       targetGroupId: resolvedDefaultTargetGroupId ?? undefined,
-      previewUrl,
-      previewUrls: [previewUrl],
       sourceMeta: {
         sourceType: 'image',
         fileName: name,
@@ -2200,7 +2156,6 @@ export function DocumentImportDialog({
     sourceMeta: Record<string, unknown> = {},
     orderOffset = 0,
   ) {
-    const previewUrl = previewUrlForFile(file)
     const itemSourceMeta = {
       sourceType: 'pdf',
       sourceId: page.sourceId,
@@ -2221,8 +2176,6 @@ export function DocumentImportDialog({
       sourceLabel: `${page.sourceFileName} · 第 ${page.pageNumber} 页`,
       pageNumber: page.pageNumber,
       targetGroupId: resolvedDefaultTargetGroupId ?? undefined,
-      previewUrl,
-      previewUrls: [previewUrl],
       sourceMeta: {
         ...itemSourceMeta,
         sources: [itemSourceMeta],
@@ -2378,25 +2331,6 @@ export function DocumentImportDialog({
     const urls = new Set(pages.flatMap((page) => page.previewUrl ? [page.previewUrl] : []))
     urls.forEach((url) => URL.revokeObjectURL(url))
     pageUrlsRef.current = pageUrlsRef.current.filter((url) => !urls.has(url))
-  }
-
-  function retainPreviewItemUrls(nextItems: DocumentPreviewItem[]) {
-    const nextUrls = new Set(nextItems.flatMap((item) => itemPreviewUrls(item)).filter(Boolean))
-    itemUrlsRef.current.forEach((url) => {
-      if (!nextUrls.has(url)) URL.revokeObjectURL(url)
-    })
-    const retainedUrls = itemUrlsRef.current.filter((url) => nextUrls.has(url))
-    const retainedUrlSet = new Set(retainedUrls)
-    itemUrlsRef.current = [
-      ...retainedUrls,
-      ...[...nextUrls].filter((url) => !retainedUrlSet.has(url)),
-    ]
-  }
-
-  function revokePreviewItems(targetItems: DocumentPreviewItem[]) {
-    const urls = new Set(targetItems.flatMap((item) => itemPreviewUrls(item)).filter(Boolean))
-    urls.forEach((url) => URL.revokeObjectURL(url))
-    itemUrlsRef.current = itemUrlsRef.current.filter((url) => !urls.has(url))
   }
 
   function renderPdfSourcePane(source: PdfSource) {
@@ -2706,19 +2640,14 @@ export function DocumentImportDialog({
                       onChange={() => toggleItem(item.id)}
                       label={index + 1}
                     />
-	                    {item.previewUrl ? (
+	                    {item.images.length ? (
                       <NativeButton
                         className="document-preview-thumb-button"
                         onClick={
                           () => openPreviewItem(item)}
                         title="预览图片"
                       >
-                        <img
-                          className="document-preview-thumb-image"
-                          src={item.previewUrl}
-                          alt={item.title}
-                          loading="lazy"
-                        />
+                        <DocumentPreviewImage className="document-preview-thumb-image" file={item.images[0]} alt={item.title} />
                       </NativeButton>
                     ) : (
                       <FileText size={18} />
@@ -2752,7 +2681,7 @@ export function DocumentImportDialog({
                       {item.images.length ? (
                         <NativeButton
                           className={item.id === pdfGalleryTarget?.id ? 'native-icon-action compact primary' : 'native-icon-action compact'}
-                          title="继续裁切到这条多图素材"
+                          title="继续裁切到这条多图素材" disabled={loading}
                           onClick={
                             () => setPdfGalleryTarget(item)}
                         >
@@ -2767,7 +2696,7 @@ export function DocumentImportDialog({
                         () => moveItem(item.id, 1)} disabled={index === items.length - 1}>
                         <ArrowDown size={14} />
                       </NativeButton>
-                      <NativeButton className="native-icon-action compact danger" title="删除" onClick={
+                      <NativeButton className="native-icon-action compact danger" title="删除" disabled={loading} onClick={
                         () => removeItem(item.id)}>
                         <Trash2 size={14} />
                       </NativeButton>
@@ -2795,7 +2724,7 @@ export function DocumentImportDialog({
                                 () => openPreviewItem(item, imageIndex)}
                               title={`预览第 ${imageIndex + 1} 张图`}
                             >
-                              <img src={itemPreviewUrls(item)[imageIndex] ?? item.previewUrl ?? ''} alt={`${item.title} 第 ${imageIndex + 1} 张`} loading="lazy" />
+                              <DocumentPreviewImage file={image} alt={`${item.title} 第 ${imageIndex + 1} 张`} />
                             </NativeButton>
                             <span>{imageIndex + 1}</span>
                             <div className="button-row">
@@ -2807,7 +2736,7 @@ export function DocumentImportDialog({
                                 () => moveItemImage(item.id, imageIndex, 1)}>
                                 <ArrowDown size={13} />
                               </NativeButton>
-                              <NativeButton className="native-icon-action compact danger" title="删除这张图" onClick={
+                              <NativeButton className="native-icon-action compact danger" title="删除这张图" disabled={loading} onClick={
                                 () => removeItemImage(item.id, imageIndex)}>
                                 <Trash2 size={13} />
                               </NativeButton>
@@ -2985,12 +2914,12 @@ export function DocumentImportDialog({
                             onClick={
                               () => openPreviewItem(pdfGalleryTarget, imageIndex)}
                           >
-                            <img src={itemPreviewUrls(pdfGalleryTarget)[imageIndex] ?? pdfGalleryTarget.previewUrl ?? ''} alt={`${pdfGalleryTarget.title} 第 ${imageIndex + 1} 张`} loading="lazy" />
+                            <DocumentPreviewImage file={image} alt={`${pdfGalleryTarget.title} 第 ${imageIndex + 1} 张`} />
                             <span>{imageIndex + 1}</span>
                           </NativeButton>
                           <NativeButton
                             aria-label={`删除第 ${imageIndex + 1} 张图`}
-                            className="pdf-gallery-session-thumb-remove native-icon-action compact danger"
+                            className="pdf-gallery-session-thumb-remove native-icon-action compact danger" disabled={loading}
                             onClick={
                               (event) => {
                               event.stopPropagation()
@@ -3015,7 +2944,7 @@ export function DocumentImportDialog({
                     <NativeButton className="native-action-button" disabled={loading || !activePdfSource} leadingIcon={<ImagePlus size={16} />} onClick={addCurrentPdfRangePagesToCurrentGallery}>
                       页码入当前
                     </NativeButton>
-                    <NativeButton className="native-action-button" disabled={!pdfGalleryTarget} onClick={startNextPdfGalleryItem}>
+                    <NativeButton className="native-action-button" disabled={loading || !pdfGalleryTarget} onClick={startNextPdfGalleryItem}>
                       新建下一条素材
                     </NativeButton>
                   </div>
@@ -3496,8 +3425,7 @@ export function DocumentImportDialog({
       {imageViewer ? (
         <ImagePreviewViewer
           viewer={imageViewer}
-          onClose={
-            () => setImageViewer(null)}
+          onClose={closeImageViewer}
           onMove={moveImageViewer}
         />
       ) : null}

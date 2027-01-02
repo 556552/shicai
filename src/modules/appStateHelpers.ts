@@ -11,6 +11,7 @@ import {
   dateStamp,
   formatFileSize,
   readSmartSeparatorSettings,
+  type AppData,
   type ComplexMaterialDraft,
   type GenerationRuleSnapshot,
   type HistoryQueryPayload,
@@ -766,6 +767,13 @@ export function historyQueryKey(query: HistoryQueryPayload) {
     query.limit,
     query.offset,
   ].join('|')
+}
+
+// 历史筛选与素材分页独立。保留原默认页引用，避免把搜索结果当作完整离线历史。
+export function defaultHistoryForSnapshot(data: AppData, query: HistoryQueryPayload) {
+  if (historyQueryKey(query) === defaultHistoryQueryKey(query.selectedGroupId ?? null)) return undefined
+  if (data.defaultHistory !== undefined) return data.defaultHistory
+  return data.deferredResources?.includes('history') ? null : { history: data.history, historyPage: data.historyPage }
 }
 
 export function defaultHistoryQueryKey(groupId: number | null) {

@@ -331,7 +331,8 @@ rollback() {
     fi
     echo "部署失败，开始回滚：${ROLLBACK_DIR}" >&2
     set +e
-    remote "set -e; ${REMOTE_COMPOSE} if [ ! -f '${ROLLBACK_DIR}/docker-compose.yml' ]; then echo '没有可用回滚点，跳过代码回滚' >&2; exit 0; fi; rsync -a --delete --exclude '.ops.lock' --exclude '.ops.lock.holding/' --exclude '.env' --exclude 'server-data/' '${ROLLBACK_DIR}/' '${APP_DIR}/'; cd '${APP_DIR}'; if [ ! -f docker-compose.memory.yml ] && [ -f .env ]; then tmp=\$(mktemp); grep -v '^COMPOSE_FILE=' .env > \"\${tmp}\" || true; printf 'COMPOSE_FILE=docker-compose.yml\\n' >> \"\${tmp}\"; cat \"\${tmp}\" > .env; rm -f \"\${tmp}\"; fi; set -a; if [ -f .release.env ]; then . ./.release.env; fi; if [ -f .env ]; then . ./.env; fi; set +a; compose -p '${COMPOSE_PROJECT}' rm -sf app caddy; compose -p '${COMPOSE_PROJECT}' up -d --no-build app caddy"
+    remote "set -e; ${REMOTE_COMPOSE} if [ ! -f '${ROLLBACK_DIR}/docker-compose.yml' ]; then echo '没有可用回滚点，跳过代码回滚' >&2; exit 0; fi; ${REMOTE_OPS_LOCK_SUPPORT:-}
+prepare_catalog_rollback '${APP_DIR}' '${ROLLBACK_DIR}' '${COMPOSE_PROJECT}'; rsync -a --delete --exclude '.ops.lock' --exclude '.ops.lock.holding/' --exclude '.env' --exclude 'server-data/' '${ROLLBACK_DIR}/' '${APP_DIR}/'; cd '${APP_DIR}'; if [ ! -f docker-compose.memory.yml ] && [ -f .env ]; then tmp=\$(mktemp); grep -v '^COMPOSE_FILE=' .env > \"\${tmp}\" || true; printf 'COMPOSE_FILE=docker-compose.yml\\n' >> \"\${tmp}\"; cat \"\${tmp}\" > .env; rm -f \"\${tmp}\"; fi; set -a; if [ -f .release.env ]; then . ./.release.env; fi; if [ -f .env ]; then . ./.env; fi; set +a; compose -p '${COMPOSE_PROJECT}' rm -sf app caddy; compose -p '${COMPOSE_PROJECT}' up -d --no-build app caddy"
   fi
   exit "${status}"
 }

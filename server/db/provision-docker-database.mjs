@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import mysql from 'mysql2/promise'
+import { createMysqlConnection } from './connection.mjs'
+import { runSchemaMigrations } from './migrations.mjs'
+import { SCHEMA_MIGRATIONS } from '../runtime/schema.mjs'
 import { ensurePrivateFileMode, writePrivateTextFile } from '../utils/private-files.mjs'
 
 const host = process.env.DB_HOST?.trim() || 'db'
@@ -34,9 +36,12 @@ async function applicationPassword() {
 }
 
 const password = await applicationPassword()
-const conn = await mysql.createConnection({ host, port, user: 'root', password: rootPassword, charset: 'utf8mb4' })
+const conn = await createMysqlConnection({ driver: 'mysql', host, port, user: 'root', password: rootPassword, database }, false)
 try {
   await conn.query(`CREATE DATABASE IF NOT EXISTS \`${database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`)
+  // 仅在短生命周期初始化容器中执行 DDL，业务账号无需全局权限，也不修改 binlog 策略。
+  await conn.query(`USE \`${database}\``)
+  await runSchemaMigrations(conn, SCHEMA_MIGRATIONS, { verifyCatalog: true })
   if (user.toLowerCase() !== 'root') {
     const account = [user, '%']
     // 中文注释：此脚本只在短生命周期初始化容器中运行，业务容器不会获得 root 凭据。

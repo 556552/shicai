@@ -274,7 +274,7 @@ ssh -i "$CLOUD_SSH_KEY" "$CLOUD_USER@$CLOUD_HOST" \
 ROLLBACK_RELEASE=app.prev-<release-id> npm run rollback:cloud
 ```
 
-代码回滚不会恢复 MySQL 数据。若新版本执行了不向后兼容的迁移，先停止写入并按照 `docs/manual-deployment.md` 完成备份恢复预检，不能直接反复切换代码。
+代码回滚不会恢复 MySQL 业务数据。回退第 92 号汇总迁移至 91 时，新脚本先核对目标镜像和数据库清单，仅撤销已知的 92 号迁移登记，保留汇总表和触发器。再次升级由初始化容器重算汇总。若新版本执行了不向后兼容的迁移，先停止写入并按照 `docs/manual-deployment.md` 完成备份恢复预检，不能直接反复切换代码。
 
 ## 9. 备份策略
 

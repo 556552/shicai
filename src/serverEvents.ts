@@ -81,7 +81,7 @@ let checkpointId = -1
 let checkpointAt = 0
 
 /** 首次、版本变化、断线和旧服务都照常刷新。即使版本稳定也定期校准，覆盖未发事件的外部写入。 */
-export function createCheckpointFallback(refresh: () => void, maxIntervalMs: number) {
+export function createCheckpointFallback(refresh: () => void | Promise<unknown>, maxIntervalMs: number) {
   let previous = ''
   let refreshedAt = 0
   return () => {
@@ -91,7 +91,9 @@ export function createCheckpointFallback(refresh: () => void, maxIntervalMs: num
     if (confirmed && confirmed === previous && now >= refreshedAt && now - refreshedAt < maxIntervalMs) return
     previous = confirmed
     refreshedAt = now
-    refresh()
+    const result = refresh()
+    const invalidate = () => { if (refreshedAt === now && previous === confirmed) previous = '' }
+    if (result) void result.then((ok) => { if (ok === false) invalidate() }, invalidate)
   }
 }
 

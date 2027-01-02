@@ -41,6 +41,8 @@ export function PreviewTargetGroupMenu({
       disabled={disabled}
       onPointerDown={expand}
     >
+      {value !== '' && !visibleGroups.some((entry) => entry.id === value)
+        ? <option value={value} disabled>原素材库不可用，请重新选择</option> : null}
       {defaultLabel !== undefined ? <option value="">默认：{defaultLabel}</option> : null}
       {visibleGroups.map((group) => (
         <option key={group.id} value={group.id}>{group.path ?? group.name}</option>

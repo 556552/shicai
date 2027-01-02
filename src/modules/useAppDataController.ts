@@ -195,7 +195,7 @@ export function useAppDataController({
     }
   })
   const loadInitialData = useCallback(
-    (signal: AbortSignal) => backend.loadAppData(null, typeof navigator === 'undefined' || navigator.onLine !== false, { signal }),
+    (signal: AbortSignal) => backend.loadAppData(null, typeof navigator === 'undefined' || navigator.onLine !== false, { signal, preferCompleteSnapshot: true }),
     [backend],
   )
   const connectivity = useBrowserConnectivity({

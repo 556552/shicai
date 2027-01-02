@@ -859,6 +859,7 @@ export type AppData = {
   materialPage?: PageMeta
   history: GenerationHistory[]
   historyPage?: PageMeta
+  defaultHistory?: Pick<AppData, 'history' | 'historyPage'> | null
   historyCatalogTotal?: number
   presets: GenerationPreset[]
   quoteGroups: QuoteGroup[]
@@ -1785,13 +1786,14 @@ function safeText(value: unknown) {
   return ''
 }
 
-export function materialRandomCandidates(items: MaterialItem[], groups?: Array<Pick<MaterialGroup, 'id' | 'fieldSchema'>>): RandomCandidate<MaterialItem>[] {
+export function materialRandomCandidates(items: MaterialItem[], groups?: Array<Pick<MaterialGroup, 'id' | 'fieldSchema'>>, filters?: { fieldId: string }[]): RandomCandidate<MaterialItem>[] {
   const sourceItems = Array.isArray(items) ? items.filter((item): item is MaterialItem => Boolean(item && typeof item === 'object')) : []
   // 大目录只规范化本批素材涉及的字段定义。
   const ids = new Set(sourceItems.map((item) => item.groupId))
+  const required = filters && new Set(filters.map((filter) => filter.fieldId))
   const schemas = new Map((groups ?? []).filter((group) => ids.has(group.id)).map((group) => {
     const schema = normalizeMaterialFieldSchema(group.fieldSchema)
-    return [group.id, { schema, formulas: schema.fields.filter((field) => field.type === 'formula') }] as const
+    return [group.id, { schema, formulas: schema.fields.filter((field) => field.type === 'formula' && (!required || required.has(field.id))) }] as const
   }))
   return sourceItems.map((item) => {
     const plan = schemas.get(item.groupId)

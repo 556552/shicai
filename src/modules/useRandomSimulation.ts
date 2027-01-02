@@ -199,7 +199,7 @@ export function useRandomSimulation({
         const selectedIds = new Set(selection.itemIds)
         filters.itemIds = filters.itemIds == null ? selection.itemIds : filters.itemIds.filter((id) => selectedIds.has(id))
       }
-      const candidates = materialRandomCandidates(sourceItems, filters.customFields?.length ? data?.groups : undefined)
+      const candidates = materialRandomCandidates(sourceItems, filters.customFields?.length ? data?.groups : undefined, filters.customFields)
       const seed = randomSeed.trim()
       const runSeed = seed || `simulation:${Date.now()}`
       const rule: RandomSelectionRule = {

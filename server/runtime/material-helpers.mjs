@@ -426,7 +426,7 @@ async function loadMaterialPage(conn, filters = {}, options = {}) {
       materialPageWithSequenceNumbers(`SELECT ${MATERIAL_ITEM_SELECT_SQL}
        FROM material_items
        WHERE id IN (${placeholders}) AND deleted_at IS NULL
-         AND ${ACTIVE_MATERIAL_GROUP_EXISTS_SQL}`),
+         AND ${ACTIVE_MATERIAL_GROUP_EXISTS_SQL}`, '', conn.driver),
       orderedIds,
     )
     const rowsById = new Map(pageRows.map((row) => [Number(row.id), mapMaterialItem(row)]))
@@ -480,7 +480,7 @@ async function loadMaterialPage(conn, filters = {}, options = {}) {
     ${where.sql} ${seek.sql}
     ORDER BY ${materialOrderBy(where.sortMode)}
     LIMIT ${limit + 1}${cursor ? '' : ` OFFSET ${offset}`}
-    `, materialOrderBy(where.sortMode)),
+    `, materialOrderBy(where.sortMode), conn.driver),
     [...where.params, ...seek.params],
   )
   const total = await pageTotal(cursor, rows)

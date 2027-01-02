@@ -1,6 +1,6 @@
 import { hasCompleteLoadedRandomPool } from './generationCandidatePool'
 import type { Dispatch, SetStateAction } from 'react'
-import { assertBackendRequestActive } from '../backend'
+import { assertBackendRequestActive, BackendResponseError } from '../backend'
 import type { ExtendedOutputFormat } from '../random'
 import {
   generateRandomSelection,
@@ -319,7 +319,9 @@ export function useRandomGenerationExecution({
         rule: { ...randomRule, engine: 'server' },
         previous,
         recentHistoryLimit: recentHistoryExcludeCount > 0 ? recentHistoryExcludeCount : undefined,
-      }, { signal }).catch((error) => {
+      }, { signal }).catch((error: unknown) => {
+        // 明确的服务端拒绝必须传递给用户，尤其不能用变更前的候选覆盖 409。
+        if (error instanceof BackendResponseError || (error as { code?: string } | null)?.code === 'RANDOM_SOURCE_CHANGED') throw error
         randomError = error
         return null
       })
@@ -346,10 +348,10 @@ export function useRandomGenerationExecution({
     if (!canUseLoadedClientCandidates) {
       throw randomError instanceof Error ? randomError : new Error(typeof randomError === 'string' && randomError ? randomError : '无法确认完整候选池及抽取约束，请恢复服务后重新生成')
     }
+    const fields = [...(filters.customFields ?? []), ...quotas.flatMap((quota) => quota.filters?.customFields ?? [])]
     return generateRandomSelection(
       { ...randomRule, engine: 'client' },
-      materialRandomCandidates(enabledItems, filters.customFields?.length || quotas.some((quota) => quota.filters?.customFields?.length)
-        ? data?.groups : undefined),
+      materialRandomCandidates(enabledItems, fields.length ? data?.groups : undefined, fields),
       previous,
     )
   }

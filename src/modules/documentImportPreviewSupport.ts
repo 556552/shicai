@@ -25,8 +25,6 @@ export type DocumentPreviewItem = {
   sourceLabel: string
   pageNumber?: number
   targetGroupId?: number
-  previewUrl?: string
-  previewUrls?: string[]
   sourceMeta?: Record<string, unknown>
 }
 
@@ -445,11 +443,6 @@ export function itemImageSources(item: DocumentPreviewItem): Record<string, unkn
     pageNumber: item.pageNumber ?? null,
     imageIndex: index,
   }))
-}
-
-export function itemPreviewUrls(item: DocumentPreviewItem) {
-  if (item.previewUrls?.length) return item.previewUrls
-  return item.previewUrl ? [item.previewUrl] : []
 }
 
 export function gallerySourceMeta(sources: Record<string, unknown>[], sourceLabel: string) {

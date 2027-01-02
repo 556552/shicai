@@ -49,6 +49,40 @@ test('断网时默认请求选择最近的完整快照，服务探测和筛选�
   expect(await check(false)).toEqual(['新', '新', null, null, null, null, null])
 })
 
+test('快照按库合并，延迟任务不能覆盖新数据，联网但服务器不可达时优先恢复完整副本', async ({ page }) => {
+  await page.route('**/snapshot-test', (route) => route.fulfill({ contentType: 'text/html', body: '<main></main>' }))
+  await page.route('**/api/load_app_data', (route) => route.abort())
+  await page.goto('/snapshot-test')
+  const bundle = await build({
+    stdin: { resolveDir: process.cwd(), contents: `
+      import { callBackend } from './src/backend'
+      import { validateCommandPayload } from './shared/commandSchemas.mjs'
+      import { cacheOfflineSnapshot, scheduleOfflineAppDataSnapshot as schedule } from './src/modules/offlineDatabase'
+      window.recover = async () => {
+        const body = (id, value) => ({ dbConfig: { driver: 'mysql' }, status: { ok: true, message: '' }, settings: {},
+          groups: [{ id: 1, name: 'A' }, { id: 2, name: 'B' }], activeGroupId: id, items: [{ id: 10, groupId: id, value }],
+          history: [], presets: [], quoteGroups: [], quoteItems: [], memory: { summary: null, dueReviews: [], upcomingReviews: [] } })
+        const payload = (groupId, deferResources = false) => validateCommandPayload('load_app_data', { groupId, memorySummary: true, deferResources })
+        const read = async (id) => (await callBackend('load_app_data', payload(id, !id), { maxAttempts: 1, preferCompleteSnapshot: !id })).items[0].value
+        const wait = () => new Promise(resolve => setTimeout(resolve, 450))
+        await cacheOfflineSnapshot('load_app_data', payload(null,true), {...body(1,'partial'),deferredResources:['history']})
+        schedule(body(1, 'A'))
+        schedule(body(2, 'B'))
+        schedule({...body(2, 'incomplete'), deferredResources:['history']})
+        await wait()
+        const values = [await read(1),await read(2),await read(null)]
+        schedule(body(1,'stale'))
+        await new Promise(resolve => setTimeout(resolve, 10))
+        await cacheOfflineSnapshot('load_app_data', payload(1), body(1,'latest'))
+        await wait()
+        return [...values, await read(1)]
+      }
+    ` }, bundle: true, write: false, define: { 'import.meta.env': '{}' },
+  })
+  await page.addScriptTag({ content: bundle.outputFiles[0].text })
+  expect(await page.evaluate(() => (window as unknown as { recover: () => Promise<string[]> }).recover())).toEqual(['A', 'B', 'B', 'latest'])
+})
+
 for (const repeated of [false, true]) {
   test(`命令面板分包失败后${repeated ? '再次失败仍可取消' : '重试成功并可重新打开'}`, async ({ context, page }) => {
     await page.setViewportSize({ width: 1440, height: 1000 })

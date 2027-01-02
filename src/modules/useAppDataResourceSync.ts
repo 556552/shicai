@@ -1,7 +1,7 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import { scheduleOfflineAppDataSnapshot } from './offlineDatabase'
 import { normalizeGenerationSourceScope, type GenerationSourceScope } from './generationSource'
-import { defaultMaterialQueryKey, historyQueryKey, materialQueryKey } from './appStateHelpers'
+import { defaultHistoryForSnapshot, defaultMaterialQueryKey, historyQueryKey, materialQueryKey } from './appStateHelpers'
 import { LIBRARY_NOT_READY_NOTICE } from './readinessCopy'
 import {
   csvCell,
@@ -210,7 +210,7 @@ export function useAppDataResourceSync(options: ResourceSyncOptions) {
             materialPage: materialsPatch.materialPage ?? next.materialPage,
           }
         }
-        if (historyPatch) next = { ...next, ...historyPatch }
+        if (historyPatch) next = { ...next, ...historyPatch, defaultHistory: defaultHistoryForSnapshot(next, historyQueryPayload) }
         if (quotesPatch) next = { ...next, ...quotesPatch }
         if (tagsPatch) next = { ...next, ...tagsPatch }
         if (memoryPatch) next = { ...next, ...memoryPatch }
@@ -310,7 +310,7 @@ export function useAppDataResourceSync(options: ResourceSyncOptions) {
     ])
     if (smartViews) setters.setSmartViews(smartViews)
     if (randomStats) applyRandomStats(randomStats)
-    return result
+    return smartViews && (!randomStatsLoadedRef.current || randomStats) ? result : false
   }
 
   useAppResourceRefresh({

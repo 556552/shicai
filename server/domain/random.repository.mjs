@@ -54,6 +54,9 @@ export function createRandomRepository(ctx) {
   } = ctx
 
   const withReadConn = withConfiguredReadConn ?? withConfiguredConn
+  // 同步引擎的第五个参数是抽样池缓存，只有 Worker 入口接受传输选项。
+  const draw = generateRandomSelectionAsync ?? ((rule, candidates, previous, bundle) =>
+    generateRandomSelection(rule, candidates, previous, bundle))
 
   const selectNodes = createMaterialNodeSelection({ withReadConn, generate: generateRandomSelectionAsync ?? generateRandomSelection })
   const randomCommands = {
@@ -70,10 +73,10 @@ export function createRandomRepository(ctx) {
         rule.filters = { ...rule.filters, itemIds: existing == null ? selected : selected.filter((id) => existing.includes(id)) }
       }
       if (Array.isArray(payload.candidates) && payload.candidates.length) {
-        const result = await (generateRandomSelectionAsync ?? generateRandomSelection)(
+        const result = await draw(
           rule,
           payload.candidates,
-          normalizeRandomPreviousPayload(payload.previous),
+          normalizeRandomPreviousPayload(payload.previous), undefined, Boolean(payload.compact),
         )
         return payload.compact ? compactRandomSelectionResult(result) : result
       }
@@ -169,7 +172,7 @@ export function createRandomRepository(ctx) {
         return { bundle, previous, version, requestedSource }
       })
       // Worker 等待期间不持有数据库租约，尤其不能阻塞 SQLite 的唯一写连接。
-      const result = await (generateRandomSelectionAsync ?? generateRandomSelection)(rule, prepared.bundle.candidates, prepared.previous, prepared.bundle)
+      const result = await draw(rule, prepared.bundle.candidates, prepared.previous, prepared.bundle, Boolean(payload.compact))
       const { items: selectedItems, assetsByItem } = await withReadConn(async (conn) => {
         const items = payload.compact ? [] : await loadItemsByIds(conn, result.itemIds)
         const assetsByItem = payload.includeResultAssets === true

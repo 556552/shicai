@@ -12,12 +12,19 @@ const runRandom = createWorkerTaskRunner(new URL('./random-worker.mjs', import.m
   idleTimeoutMs: readNumberEnv('RANDOM_CANDIDATE_CACHE_TTL_MS', 60_000, { integer: true, min: 100, max: 60 * 60_000 }),
 })
 
-export function generateRandomSelectionAsync(rule, candidates, previous, bundle) {
-  const needsFormulas = bundle?.schemas.size && (rule.filters?.customFields?.length || rule.quotas?.some((quota) => quota.filters?.customFields?.length))
-  if (!Array.isArray(candidates) || (!needsFormulas && candidates.length < WORKER_THRESHOLD)) {
+export function generateRandomSelectionAsync(rule, candidates, previous, bundle, compact = false) {
+  // 小候选池仅在实际引用公式时排队，避免普通字段筛选受大任务阻塞。
+  const needsFormulas = () => {
+    if (!bundle?.schemas.size) return false
+    const ids = new Set((rule.filters?.customFields ?? []).map((filter) => filter.fieldId))
+    for (const quota of rule.quotas ?? []) for (const filter of quota.filters?.customFields ?? []) ids.add(filter.fieldId)
+    return ids.size && [...bundle.schemas.values()].some((schema) =>
+      schema.fields.some((field) => field.type === 'formula' && ids.has(field.id)))
+  }
+  if (!Array.isArray(candidates) || (candidates.length < WORKER_THRESHOLD && !needsFormulas())) {
     return Promise.resolve(generateRandomSelection(rule, candidates, previous, bundle))
   }
   // 只有通过数据库版本校验的候选对象可以复用，临时输入每次重新传递。
-  if (bundle) return runRandom({ rule, previous, useBundle: true }, { sharedInput: bundle })
-  return runRandom({ rule, candidates, previous })
+  if (bundle) return runRandom({ rule, previous, compact, useBundle: true }, { sharedInput: bundle })
+  return runRandom({ rule, candidates, previous, compact })
 }

@@ -35,6 +35,7 @@ function serviceWorkerOwnsOfflineSnapshots() {
 export type BackendRequestOptions = {
   /** 恢复探测必须确认服务可达，不接受页面或 Worker 的缓存回退。 */
   networkOnly?: boolean
+  preferCompleteSnapshot?: boolean
   keepalive?: boolean
   maxAttempts?: number
   offlineQueueScope?: string
@@ -523,7 +524,16 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
   // 覆盖式数据库操作即使超时也可能已在服务端完成，必须在发请求前隔离旧队列。
   if (isOfflineDatasetReplacementCommand(command)) invalidateOfflineDatasetScope()
   const requestScope = isBrowserRuntime() ? offlineQueueScope() : options.offlineQueueScope
-  // 中文注释：请求发出时固定快照隔离 ID，避免旧会话的迟到响应写进重新登录后的新会话。
+  // 仅首屏允许用完整副本代替分批响应。筛选查询和联网探测仍保持原语义。
+  const readCached = async () => {
+    if (options.preferCompleteSnapshot && command === 'load_app_data' && validatedPayload.deferResources) {
+      const full = validateCommandPayload(command, { ...validatedPayload, deferResources: false })
+      const cached = await readOfflineSnapshot<T>(command, full)
+      if (cached !== null) return cached
+    }
+    return readOfflineSnapshot<T>(command, validatedPayload)
+  }
+  // 请求发出时固定快照隔离 ID，避免旧会话的迟到响应写进新会话。
   const snapshotScope = isBrowserRuntime() && isOfflineSnapshotCommand(command) ? offlineSnapshotScope() : ''
   assertBackendRequestActive(options.signal)
   if (isTauriRuntime() && NATIVE_TAURI_COMMANDS.has(command)) {
@@ -536,7 +546,7 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
     && !options.networkOnly
     && !navigator.onLine
   ) {
-    const cached = await readOfflineSnapshot<T>(command, validatedPayload)
+    const cached = await readCached()
     assertOfflineQueueRequestScope(requestScope)
     if (cached !== null) return validateCommandResponse<T>(command, cached, 'offline-snapshot')
   }
@@ -578,7 +588,7 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
         if (options.networkOnly) throw new TypeError('服务尚未恢复')
         // 旧 Worker 可能只命中网络响应键，本机编辑生成的完整快照可能更新。
         if (command === 'load_app_data') {
-          const cached = await readOfflineSnapshot<T>(command, validatedPayload).catch(() => null)
+          const cached = await readCached().catch(() => null)
           assertBackendRequestActive(options.signal)
           assertOfflineQueueRequestScope(requestScope)
           if (cached !== null) return validateCommandResponse<T>(command, cached, 'offline-snapshot')
@@ -600,7 +610,7 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
         continue
       }
       if (!options.networkOnly && isBrowserRuntime() && isOfflineSnapshotCommand(command)) {
-        const cached = await readOfflineSnapshot<T>(command, validatedPayload).catch(() => null)
+        const cached = await readCached().catch(() => null)
         assertOfflineQueueRequestScope(requestScope)
         if (cached !== null) return validateCommandResponse<T>(command, cached, 'offline-snapshot')
       }

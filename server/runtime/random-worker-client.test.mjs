@@ -145,3 +145,15 @@ test('cached weighted draws preserve rule, seed, history and version boundaries'
   const result = await generateRandomSelectionAsync({ seed: 'seed' }, updated, {}, { ...bundle, candidates: updated })
   assert.deepEqual(result.values, ['版本更新'])
 })
+
+test('ordinary fields stay inline and compact worker draws omit text', async () => {
+  const candidates = [{ id: 1, groupId: 1, value: '正文', customFields: { x: 1 } }]
+  const bundle = { candidates, schemas: new Map([[1, { fields: [{ id: 'total', type: 'formula' }] }]]) }
+  const rule = { filters: { customFields: [{ fieldId: 'x', operator: 'eq', value: 1 }] } }
+  // 不可克隆的额外属性保证误入 Worker 时测试会失败。
+  const draw = await generateRandomSelectionAsync(rule, candidates, {}, { ...bundle, probe() {} })
+  assert.deepEqual(draw.itemIds, [1])
+  const compact = await generateRandomSelectionAsync({ count: 3, allowRepeat: true }, Array(2000).fill(candidates[0]), {}, undefined, true)
+  assert.deepEqual(compact.itemIds, [1, 1, 1])
+  assert.deepEqual(Object.keys(compact).sort(), ['diagnostics', 'itemIds', 'meta'])
+})

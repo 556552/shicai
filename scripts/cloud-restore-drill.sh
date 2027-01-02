@@ -123,6 +123,17 @@ fi
 gunzip -c "${EXTRACTED_DIR}/random_token_studio.sql.gz" | docker exec -i "${DRILL_CONTAINER}" sh -lc \
   'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot "$1"' sh "${RESTORE_DRILL_DB}"
 
+# 保留旧备份演练能力。已声明迁移 92 的备份必须同时恢复三个触发器与正确的汇总。
+drill_query() {
+  docker exec "${DRILL_CONTAINER}" sh -lc 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -N -uroot "$1" -e "$2"' sh "${RESTORE_DRILL_DB}" "$1"
+}
+catalog_version="$(drill_query 'SELECT COUNT(*) FROM schema_migrations WHERE version = 92')"
+if [[ "$catalog_version" == 1 ]]; then
+  installed="$(drill_query "SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema = DATABASE() AND event_object_table = 'material_items' AND action_timing = 'AFTER' AND trigger_name = CONCAT('material_catalog_', LOWER(event_manipulation))")"
+  drift="$(drill_query 'SELECT COUNT(*) FROM material_groups g LEFT JOIN material_catalog_totals c ON g.id=c.group_id LEFT JOIN (SELECT group_id, COUNT(*) n, SUM(enabled=1) active, SUM(OCTET_LENGTH(value)) bytes FROM material_items WHERE deleted_at IS NULL GROUP BY group_id) a ON g.id=a.group_id WHERE COALESCE(c.item_count,0)<>COALESCE(a.n,0) OR COALESCE(c.enabled_item_count,0)<>COALESCE(a.active,0) OR COALESCE(c.content_bytes,0)<>COALESCE(a.bytes,0)')"
+  [[ "$installed" == 3 && "$drift" == 0 ]] || { echo '恢复后素材触发器或统计不一致' >&2; exit 1; }
+fi
+
 counts="$(docker exec "${DRILL_CONTAINER}" sh -lc \
   'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -N -uroot "$1" -e "SELECT (SELECT COUNT(*) FROM material_groups), (SELECT COUNT(*) FROM material_items), (SELECT COUNT(*) FROM generation_history), (SELECT COUNT(*) FROM quote_groups), (SELECT COUNT(*) FROM quote_items);"' \
   sh "${RESTORE_DRILL_DB}")"

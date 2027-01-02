@@ -51,7 +51,7 @@ type OfflineSnapshotRecord<T = unknown> = {
 
 let databasePromise: Promise<IDBDatabase> | null = null
 let volatileOfflineScope = ''
-let pendingAppDataSnapshot: unknown = null
+const pendingAppDataSnapshots = new Map<number | null, { data: object; savedAt: string }>()
 let appDataSnapshotTimer: ReturnType<typeof setTimeout> | null = null
 
 export function isOfflineSnapshotCommand(command: string): command is OfflineSnapshotCommand {
@@ -80,7 +80,8 @@ export function offlineSnapshotScope() {
 export function resetOfflineSnapshotScope() {
   if (appDataSnapshotTimer) clearTimeout(appDataSnapshotTimer)
   appDataSnapshotTimer = null
-  pendingAppDataSnapshot = null
+  if (typeof window !== 'undefined') window.removeEventListener?.('pagehide', flushSnapshots)
+  pendingAppDataSnapshots.clear()
   volatileOfflineScope = ''
   if (typeof window !== 'undefined') {
     try { window.sessionStorage.removeItem(OFFLINE_SCOPE_STORAGE_KEY) } catch { /* optional */ }
@@ -134,7 +135,14 @@ export async function readOfflineSnapshot<T>(
     if (!record?.redirectKey) return record
     // 与 Worker 一致，只允许同会话、同命令的一跳引用。
     if (typeof record.redirectKey === 'string' && record.redirectKey.startsWith(`${scope}:${command}:`)) {
-      return get(record.redirectKey)
+      const local = await get(record.redirectKey)
+      if (!local || local.redirectKey || command !== 'load_app_data') return local
+      // 默认库也要和该库后续收到的完整网络副本比较。
+      const standard = validateCommandPayload(command, { groupId: local.payload.groupId, memorySummary: true })
+      const networkKey = offlineSnapshotKey(command, standard, scope)
+      if (record.redirectKey === networkKey) return local
+      const online = await get(networkKey)
+      return online?.data && !unavailableAppData(command, online.data) && online.savedAt > local.savedAt ? online : local
     }
   }
   const candidates = [read(key)]
@@ -157,26 +165,42 @@ export async function readOfflineSnapshot<T>(
   return latest?.data ?? null
 }
 
-export async function cacheOfflineAppDataSnapshot(data: unknown) {
-  if (!data || typeof data !== 'object' || !offlineDatabaseSupported()) return
-  if (unavailableAppData('load_app_data', data)) return
-  // 分批加载中的临时数据不能替换此前完整的离线副本。
-  if ('deferredResources' in data && Array.isArray(data.deferredResources) && data.deferredResources.length) return
-  const activeGroupId = Number((data as { activeGroupId?: unknown }).activeGroupId)
+function snapshotGroup(data: object) {
+  const id = Number((data as { activeGroupId?: unknown }).activeGroupId)
+  return Number.isSafeInteger(id) && id > 0 ? id : null
+}
+
+function completeSnapshot(data: unknown): data is object {
+  return Boolean(data && typeof data === 'object' && !unavailableAppData('load_app_data', data)
+    && !('defaultHistory' in data && data.defaultHistory === null)
+    && !('deferredResources' in data && Array.isArray(data.deferredResources) && data.deferredResources.length))
+}
+
+export async function cacheOfflineAppDataSnapshot(data: unknown, savedAt = new Date().toISOString(), delayed = false) {
+  if (!completeSnapshot(data) || !offlineDatabaseSupported()) return
   const scope = offlineSnapshotScope()
-  const canonicalPayload = Number.isSafeInteger(activeGroupId) && activeGroupId > 0
-    ? { groupId: activeGroupId }
-    : { groupId: null }
+  const canonicalPayload = { groupId: snapshotGroup(data) }
   const canonicalKey = offlineSnapshotKey('load_app_data', canonicalPayload, scope)
-  const savedAt = new Date().toISOString()
-  const canonical = measuredSnapshot({ key: canonicalKey, command: 'load_app_data', payload: canonicalPayload, data, savedAt })
+  const snapshot = 'defaultHistory' in data && data.defaultHistory
+    ? { ...data, ...data.defaultHistory, defaultHistory: undefined } : data
+  const canonical = measuredSnapshot({ key: canonicalKey, command: 'load_app_data', payload: canonicalPayload, data: snapshot, savedAt })
   if (!canonical) return
+  if (!delayed) pendingAppDataSnapshots.delete(canonicalPayload.groupId)
   const db = await openOfflineDatabase()
   const transaction = db.transaction(SNAPSHOT_STORE, 'readwrite')
   const store = transaction.objectStore(SNAPSHOT_STORE)
   // 中文注释：完整 AppData 只结构化克隆一次；空 groupId 通过小型重定向记录指向当前素材库快照。
+  // 用调度时间判断先后。原子比较两种键，防止延迟任务覆盖随后成功的在线刷新。
+  let updateDefault = true
+  if (delayed) {
+    const standard = validateCommandPayload('load_app_data', { ...canonicalPayload, memorySummary: true })
+    const networkKey = offlineSnapshotKey('load_app_data', standard, scope)
+    const newerKeys = await requestResult<IDBValidKey[]>(store.index('savedAt').getAllKeys(IDBKeyRange.lowerBound(savedAt, true)))
+    if (newerKeys.includes(canonicalKey) || newerKeys.includes(networkKey)) return
+    updateDefault = !newerKeys.includes(offlineSnapshotKey('load_app_data', { groupId: null }, scope))
+  }
   store.put(canonical)
-  if (canonicalPayload.groupId !== null) {
+  if (updateDefault && canonicalPayload.groupId !== null) {
     const redirect = measuredSnapshot({ key: offlineSnapshotKey('load_app_data', { groupId: null }, scope), command: 'load_app_data', payload: { groupId: null }, redirectKey: canonicalKey, savedAt })
     if (redirect) store.put(redirect)
   }
@@ -184,17 +208,25 @@ export async function cacheOfflineAppDataSnapshot(data: unknown) {
   await transactionDone(transaction)
 }
 
+function flushSnapshots() {
+  if (appDataSnapshotTimer) clearTimeout(appDataSnapshotTimer)
+  appDataSnapshotTimer = null
+  window.removeEventListener?.('pagehide', flushSnapshots)
+  for (const { data, savedAt } of pendingAppDataSnapshots.values()) {
+    void cacheOfflineAppDataSnapshot(data, savedAt, true).catch(() => undefined)
+  }
+  pendingAppDataSnapshots.clear()
+}
+
 export function scheduleOfflineAppDataSnapshot(data: unknown) {
-  if (!data || typeof data !== 'object' || !offlineDatabaseSupported()) return
-  pendingAppDataSnapshot = data
+  if (!offlineDatabaseSupported() || !completeSnapshot(data)) return
+  // 每个库独立合并，最后活动的库最后写入默认重定向。
+  const id = snapshotGroup(data)
+  pendingAppDataSnapshots.delete(id)
+  pendingAppDataSnapshots.set(id, { data, savedAt: new Date().toISOString() })
   if (appDataSnapshotTimer) return
-  // 中文注释：资源事件和离线编辑可能连续到达，只持久化同一批次的最终一致快照。
-  appDataSnapshotTimer = setTimeout(() => {
-    appDataSnapshotTimer = null
-    const snapshot = pendingAppDataSnapshot
-    pendingAppDataSnapshot = null
-    void cacheOfflineAppDataSnapshot(snapshot).catch(() => undefined)
-  }, APP_DATA_SNAPSHOT_DEBOUNCE_MS)
+  appDataSnapshotTimer = setTimeout(flushSnapshots, APP_DATA_SNAPSHOT_DEBOUNCE_MS)
+  window.addEventListener?.('pagehide', flushSnapshots)
 }
 
 export async function hasOfflineAppDataSnapshot() {

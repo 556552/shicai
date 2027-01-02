@@ -883,6 +883,40 @@ test('distribution menus open with the selected library only and allow every wri
   await expect(panel.locator('select option')).toHaveCount(4)
 })
 
+test('latest cached PDF selection wins and batch output protects its gallery', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'controlled Worker timing')
+  await page.setViewportSize({ width: 393, height: 852 })
+  await installPdfRenderControls(page)
+  const dialog = await openPdfImport(page, [{ name: 'race.pdf', buffer: tinyPdfBuffer('Race', 12) }])
+  await dialog.getByLabel('结束页').fill('5')
+  await dialog.getByRole('button', { name: '渲染页码', exact: true }).click()
+  await expect(dialog.locator('.pdf-page-thumb:not(.pending)')).toHaveCount(5)
+  const controls = (action: 'hold' | 'release' | 'count') => page.evaluate((command) => {
+    const state = (window as unknown as { __pdfRenderTestControls: PdfRenderTestControls }).__pdfRenderTestControls
+    if (command === 'hold') state.holdNextRender = true
+    if (command === 'release') state.release()
+    return state.pending.length
+  }, action)
+  const select = (n: number) => dialog.locator(`.pdf-page-thumb[data-page-number="${n}"]`)
+  await controls('hold')
+  await select(5).click()
+  await expect.poll(() => controls('count')).toBe(1)
+  await select(2).click()
+  await controls('release')
+  const add = dialog.getByRole('button', { name: /加入 race.pdf 第 2 页到当前素材/ })
+  await expect(add).toBeEnabled()
+  await expect(select(2)).toHaveAttribute('aria-pressed', 'true')
+  await add.click()
+  const all = dialog.getByRole('button', { name: '当前PDF全部页', exact: true })
+  await controls('hold')
+  await all.click()
+  await expect.poll(() => controls('count')).toBe(1)
+  await expect(dialog.locator('.document-preview-item button[title="删除"]')).toBeDisabled()
+  await controls('release')
+  await expect(all).toBeEnabled({ timeout: 20_000 })
+  await expect(dialog.locator('.pdf-gallery-session-thumb')).toHaveCount(13)
+})
+
 test('keeps PDF page images bounded and restores the original output scale and order', async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 852 })
   await page.addInitScript(() => {
