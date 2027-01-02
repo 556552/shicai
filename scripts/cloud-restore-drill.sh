@@ -133,18 +133,32 @@ if [[ "$catalog_version" == 1 ]]; then
   drift="$(drill_query 'SELECT COUNT(*) FROM material_groups g LEFT JOIN material_catalog_totals c ON g.id=c.group_id LEFT JOIN (SELECT group_id, COUNT(*) n, SUM(enabled=1) active, SUM(OCTET_LENGTH(value)) bytes FROM material_items WHERE deleted_at IS NULL GROUP BY group_id) a ON g.id=a.group_id WHERE COALESCE(c.item_count,0)<>COALESCE(a.n,0) OR COALESCE(c.enabled_item_count,0)<>COALESCE(a.active,0) OR COALESCE(c.content_bytes,0)<>COALESCE(a.bytes,0)')"
   [[ "$installed" == 3 && "$drift" == 0 ]] || { echo '恢复后素材触发器或统计不一致' >&2; exit 1; }
   if [[ "$(drill_query 'SELECT COUNT(*) FROM schema_migrations WHERE version = 93')" == 1 ]]; then
-    search_triggers="$(drill_query "SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema = DATABASE()
+    # 与 db-init 同步核对 93 的七个触发器。旧版重复键写入、失效账号都不能算恢复成功。
+    triggers="$(drill_query "SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema = DATABASE()
       AND event_object_table = 'material_items' AND action_timing = 'AFTER'
-      AND trigger_name = CONCAT('material_page_search_item_', LOWER(event_manipulation))
-      AND event_manipulation IN ('INSERT','UPDATE') AND action_statement LIKE '%material_page_search_projection%'")"
-    search_indexes="$(drill_query "SELECT COUNT(DISTINCT table_name) FROM information_schema.statistics WHERE table_schema = DATABASE()
-      AND index_type = 'FULLTEXT' AND ((table_name = 'material_items' AND index_name = 'ftx_material_global_search_ngram')
-      OR (table_name = 'material_page_search_projection' AND index_name = 'ftx_material_page_search_ngram'))")"
+      AND EXISTS (SELECT 1 FROM mysql.user u WHERE CONCAT(u.User, '@', u.Host) = definer)
+      AND ((trigger_name = CONCAT('material_catalog_', LOWER(event_manipulation))
+          AND action_statement LIKE '%material_catalog_totals%' AND action_statement LIKE '%item_count%'
+          AND action_statement NOT LIKE '%ON DUPLICATE KEY UPDATE%')
+        OR (trigger_name = CONCAT('material_page_search_item_', LOWER(event_manipulation))
+          AND event_manipulation IN ('INSERT','UPDATE') AND action_statement LIKE '%material_page_search_projection%'
+          AND (event_manipulation = 'INSERT' OR action_statement NOT LIKE '%ON DUPLICATE KEY UPDATE%'))
+        OR (trigger_name = CONCAT('random_stats_item_', LOWER(event_manipulation))
+          AND event_manipulation IN ('INSERT','UPDATE') AND action_statement LIKE '%random_item_stats%'
+          AND action_statement LIKE '%last_hit_round%'))")"
+    [[ "$triggers" == 7 ]] || { echo '恢复后素材触发器版本、定义账号或随机统计不完整' >&2; exit 1; }
+    check_fulltext() {
+      local ddl
+      ddl="$(drill_query "SHOW CREATE TABLE $1" | tr -d ' `')"
+      [[ "$ddl" == *"FULLTEXTKEY$2($3)"*"WITHPARSERngram"* ]] || { echo "恢复后 $1 全文索引不匹配" >&2; exit 1; }
+    }
+    check_fulltext material_items ftx_material_global_search_ngram title,value,tags_json,note
+    check_fulltext material_page_search_projection ftx_material_page_search_ngram search_text
     search_drift="$(drill_query "SELECT EXISTS(SELECT 1 FROM material_items i LEFT JOIN material_page_search_projection p ON p.material_id = i.id
       WHERE p.material_id IS NULL OR p.group_id <> i.group_id OR CAST(p.search_text AS BINARY) <> CAST(LOWER(CONCAT_WS(CHAR(10 USING utf8mb4),
         COALESCE(i.value,''), '␞', COALESCE(i.title,''), '␞', i.item_type, '␞', COALESCE(i.source_meta_json,''),
         '␞', COALESCE(i.custom_fields_json,''), '␞', COALESCE(i.import_session_id,0))) AS BINARY))")"
-    [[ "$search_triggers" == 2 && "$search_indexes" == 2 && "$search_drift" == 0 ]] || { echo '恢复后搜索投影或全文索引不一致' >&2; exit 1; }
+    [[ "$search_drift" == 0 ]] || { echo '恢复后搜索投影或全文索引不一致' >&2; exit 1; }
   fi
 fi
 

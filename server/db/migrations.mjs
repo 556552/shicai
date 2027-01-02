@@ -84,6 +84,12 @@ async function runSchemaMigrationsUnlocked(conn, migrations = []) {
   }
   for (const migration of migrations) {
     if (appliedVersions.has(migration.version)) continue
+    // 旧备份可能只保留了搜索迁移登记。93 需要先有投影表才能建立全文索引。
+    if (conn.driver === 'mysql' && migration.name === 'repair_material_fulltext_writes') {
+      const [tables] = await conn.query(`SELECT 1 FROM information_schema.tables
+        WHERE table_schema = DATABASE() AND table_name = 'material_page_search_projection'`)
+      if (!tables.length) await migrations.find((entry) => entry.name === 'material_page_full_text_search').up(conn)
+    }
     try {
       await migration.up(conn)
     } catch (error) {

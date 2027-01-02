@@ -99,6 +99,41 @@ test('快照按库合并，延迟任务不能覆盖新数据，联网但服务�
   expect(await page.evaluate(() => (window as unknown as { recover: () => Promise<string[]> }).recover())).toEqual(['A', 'B', 'B', 'latest', 'latest', 'new'])
 })
 
+test('快照淘汰和时钟回拨后仍能按库读取最新完整副本', async ({ page }) => {
+  await page.route('**/snapshot-clock', (route) => route.fulfill({ contentType: 'text/html', body: '<main></main>' }))
+  await page.goto('/snapshot-clock')
+  const bundle = await build({
+    stdin: { resolveDir: process.cwd(), contents: `
+      import { validateCommandPayload } from './shared/commandSchemas.mjs'
+      import { cacheOfflineAppDataSnapshot, cacheOfflineSnapshot, readOfflineSnapshot } from './src/modules/offlineDatabase'
+      window.verifyClock = async (prepare) => {
+        const command = 'load_app_data'
+        const payload = groupId => validateCommandPayload(command, { groupId, memorySummary: true })
+        const body = value => ({ activeGroupId: 1, value, status: { ok: true } })
+        const read = async groupId => (await readOfflineSnapshot(command, payload(groupId)))?.value ?? null
+        Date.now = () => prepare ? 1800000000000 : 1799999990000
+        if (prepare) {
+          await cacheOfflineAppDataSnapshot(body('local'))
+          await cacheOfflineSnapshot(command, payload(1), body('new'))
+          for (let id = 1; id <= 18; id++) await cacheOfflineSnapshot('load_history_detail', { id }, { id })
+          return [await read(null), await read(1)]
+        }
+        await cacheOfflineSnapshot(command, payload(1), body('fresh'))
+        const value = await read(1)
+        await cacheOfflineSnapshot(command, payload(null), body('default'))
+        return [value, await read(null), await read(1), await read(2)]
+      }
+    ` }, bundle: true, write: false, define: { 'import.meta.env': '{"VITE_OFFLINE_SNAPSHOT_LIMIT":20}' },
+  })
+  const run = async (prepare: boolean) => {
+    await page.addScriptTag({ content: bundle.outputFiles[0].text })
+    return page.evaluate((flag) => (window as unknown as { verifyClock: (flag: boolean) => Promise<string[]> }).verifyClock(flag), prepare)
+  }
+  expect(await run(true)).toEqual(['new', 'new'])
+  await page.reload()
+  expect(await run(false)).toEqual(['fresh', 'default', 'default', null])
+})
+
 for (const repeated of [false, true]) {
   test(`命令面板分包失败后${repeated ? '再次失败仍可取消' : '重试成功并可重新打开'}`, async ({ context, page }) => {
     await page.setViewportSize({ width: 1440, height: 1000 })

@@ -370,8 +370,10 @@ export async function refreshRelationFieldValues(conn, itemIds) {
     const schema = parseCustomFields(row.field_schema_json)
     const current = parseCustomFields(row.custom_fields_json)
     const next = await hydrateRelationCustomFields(conn, Number(row.id), schema, current)
+    // 关系字段也参与随机筛选和离线编辑的修订校验，未变化时保持原修订号。
+    if (JSON.stringify(current) === JSON.stringify(next)) continue
     await conn.execute(
-      'UPDATE material_items SET custom_fields_json = ? WHERE id = ?',
+      'UPDATE material_items SET custom_fields_json = ?, revision = revision + 1 WHERE id = ?',
       [JSON.stringify(next), Number(row.id)],
     )
   }

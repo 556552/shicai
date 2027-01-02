@@ -57,7 +57,16 @@ let appDataSnapshotTimer: ReturnType<typeof setTimeout> | null = null
 // 请求、延迟任务和 Worker 共用发起顺序。同一毫秒内的写入也必须可比较。
 let lastSnapshotTime = 0
 export function snapshotTimestamp() {
+  // 会话跨刷新保留，逻辑时钟也要一起保留，避免系统校时后新响应一直被旧时间戳挡住。
+  const key = OFFLINE_SCOPE_STORAGE_KEY + ':clock'
+  if (!lastSnapshotTime) {
+    try {
+      const previous = Number(window.sessionStorage.getItem(key))
+      if (Number.isSafeInteger(previous) && previous > 0 && previous < 8.64e15) lastSnapshotTime = previous
+    } catch { /* 会话存储不可用时使用页面内时钟 */ }
+  }
   lastSnapshotTime = Math.max(Date.now(), lastSnapshotTime + 1)
+  try { window.sessionStorage.setItem(key, String(lastSnapshotTime)) } catch { /* optional */ }
   return new Date(lastSnapshotTime).toISOString()
 }
 
@@ -141,41 +150,53 @@ export async function readOfflineSnapshot<T>(
   const store = transaction.objectStore(SNAPSHOT_STORE)
   const scope = offlineSnapshotScope()
   const key = offlineSnapshotKey(command, payload, scope)
-  const read = async (key: string) => {
-    const get = (id: string) => requestResult<OfflineSnapshotRecord<T> | undefined>(store.get(id))
-    const record = await get(key)
-    if (!record?.redirectKey) return record
-    // 与 Worker 一致，只允许同会话、同命令的一跳引用。
-    if (typeof record.redirectKey === 'string' && record.redirectKey.startsWith(`${scope}:${command}:`)) {
-      const local = await get(record.redirectKey)
-      if (!local || local.redirectKey || command !== 'load_app_data') return local
-      // 默认库也要和该库后续收到的完整网络副本比较。
-      const standard = validateCommandPayload(command, { groupId: local.payload.groupId, memorySummary: true })
-      const networkKey = offlineSnapshotKey(command, standard, scope)
-      if (record.redirectKey === networkKey) return local
-      const online = await get(networkKey)
-      return online && completeSnapshot(online.data) && online.savedAt > local.savedAt ? online : local
+  const get = (id: string) => requestResult<OfflineSnapshotRecord<T> | undefined>(store.get(id))
+  const groupId = payload.groupId ?? null
+  const standardKey = (id: unknown) => offlineSnapshotKey(command,
+    validateCommandPayload(command, { groupId: id, memorySummary: true }), scope)
+  const shortKey = (id: unknown) => offlineSnapshotKey(command, { groupId: id }, scope)
+  let record: OfflineSnapshotRecord<T> | undefined
+  if (command !== 'load_app_data' || (key !== standardKey(groupId) && key !== shortKey(groupId))) {
+    // 筛选、延迟加载及其他命令只允许精确匹配。
+    record = await get(key)
+  } else {
+    // 默认入口和库正文可能分别被淘汰。按时间倒序只读键，找到匹配的完整正文即停止。
+    const keys = await requestResult<IDBValidKey[]>(store.index('savedAt').getAllKeys())
+    const prefix = `${scope}:${command}:`
+    const defaultKey = shortKey(null)
+    const networkDefault = standardKey(null)
+    const groupFromKey = (id: string) => {
+      if (!id.startsWith(prefix)) return null
+      try {
+        const value = (JSON.parse(id.slice(prefix.length)) as { groupId?: unknown }).groupId
+        return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null
+      } catch { return null }
+    }
+    const defaultId = groupId === null ? keys.findLast((id) => id === defaultKey || id === networkDefault) : null
+    const entryPoint = typeof defaultId === 'string' ? await get(defaultId) : undefined
+    const selected = groupId ?? (typeof entryPoint?.redirectKey === 'string' ? groupFromKey(entryPoint.redirectKey)
+      : completeSnapshot(entryPoint?.data) ? snapshotGroup(entryPoint.data) : null)
+    const local = shortKey(selected)
+    const online = standardKey(selected)
+    for (const id of keys.reverse()) {
+      if (typeof id !== 'string' || !id.startsWith(prefix)) continue
+      if (id !== networkDefault && id !== local && id !== online) {
+        if (selected !== null) continue
+        // 默认重定向已淘汰时，只接受同会话的标准请求或本地完整副本。
+        const candidate = groupFromKey(id)
+        if (!candidate || (id !== shortKey(candidate) && id !== standardKey(candidate))) continue
+      }
+      const entry = id === defaultId ? entryPoint : await get(id)
+      if (!entry || entry.redirectKey || !completeSnapshot(entry.data)) continue
+      if (selected !== null && snapshotGroup(entry.data) !== selected) continue
+      record = entry
+      break
     }
   }
-  const candidates = [read(key)]
-  if (command === 'load_app_data') {
-    // 完整快照沿用旧的短键。只与默认请求比较，避免把筛选页或延迟加载结果当成完整库。
-    const groupId = payload.groupId ?? null
-    const standard = validateCommandPayload(command, { groupId, memorySummary: true })
-    if (key === offlineSnapshotKey(command, standard, scope)) {
-      candidates.push(read(offlineSnapshotKey(command, { groupId }, scope)))
-    }
-  }
-  const records = await Promise.all(candidates)
   await transactionDone(transaction)
-  if (scope !== offlineSnapshotScope()) return null
-  let latest: OfflineSnapshotRecord<T> | undefined
-  for (const record of records) {
-    if (record?.data == null || record.redirectKey || unavailableAppData(command, record.data)) continue
-    if (command === 'load_app_data' && !payload.deferResources && !completeSnapshot(record.data)) continue
-    if (!latest || record.savedAt >= latest.savedAt) latest = record
-  }
-  return latest?.data ?? null
+  if (scope !== offlineSnapshotScope() || !record || record.redirectKey || unavailableAppData(command, record.data)) return null
+  if (command === 'load_app_data' && !payload.deferResources && !completeSnapshot(record.data)) return null
+  return record.data ?? null
 }
 
 function snapshotGroup(data: object) {

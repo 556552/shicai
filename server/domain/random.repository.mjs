@@ -6,7 +6,7 @@ import { cachedRandomCandidateBundle, discardRandomCandidateBundle, randomCandid
 import { createMaterialNodeSelection, resolveGenerationCategoryIds } from '../runtime/material-node-random.mjs'
 import { materialLeafGroupSql, usableMaterialGroupSql } from '../runtime/material-hierarchy.mjs'
 import { SQL_BATCH_SIZE, chunk } from '../utils/sql-batch.mjs'
-import { MATERIAL_COLLECTION_LIMITS, RANDOM_CANDIDATE_MAX_BYTES, materialCollectionRowBytes, loadBoundedRandomCandidates } from '../runtime/material-collection.mjs'
+import { MATERIAL_COLLECTION_LIMITS, RANDOM_CANDIDATE_MAX_BYTES, RANDOM_FILTER_DIGEST, materialCollectionRowBytes, loadBoundedRandomCandidates } from '../runtime/material-collection.mjs'
 import { MAX_RANDOM_CANDIDATE_ITEMS } from '../runtime/config.mjs'
 import { mapMaterialItem } from '../runtime/material-helpers.mjs'
 
@@ -134,7 +134,10 @@ export function createRandomRepository(ctx) {
         // 数据库指纹使每个服务实例共享同一失效边界，不依赖本进程 SSE。
         const version = await randomCandidateDataVersion(conn)
         candidateKey = `${version}:${candidateKey}`
-        const { bundle, byId } = await cachedRandomCandidateBundle(candidateKey, async () => {
+        // 关系、时间和统计条件可能独立变化，仅复核已抽中的 ID 无法发现新增成员。
+        const dynamic = requestedSource.smartViewRule?.conditions.some(({ field }) =>
+          !['weight', 'tags', 'favorite', 'source', 'item_type'].includes(field))
+        const loadBundle = async () => {
           const items = await loadCandidateItems()
           const groupIds = [...new Set(items.map((item) => Number(item.groupId)).filter(Boolean))]
           const schemas = new Map()
@@ -155,10 +158,13 @@ export function createRandomRepository(ctx) {
           // 仅在构建候选池时建立命中索引，不随每次抽样扫描整库或发给 Worker。
           const byId = new Map()
           for (const [index, candidate] of candidates.entries()) {
-            byId.set(candidate.id, { candidate, revision: items[index].revision })
+            byId.set(candidate.id, { candidate, revision: items[index].revision, filterDigest: items[index].filterDigest })
           }
           return { bundle: { candidates, schemas }, byId }
-        }, { estimateBytes: ({ bundle }) => estimateCandidateBundleBytes(bundle) + bundle.candidates.length * 80 })
+        }
+        const { bundle, byId } = dynamic ? await loadBundle() : await cachedRandomCandidateBundle(candidateKey, loadBundle, {
+          estimateBytes: ({ bundle }) => estimateCandidateBundleBytes(bundle) + bundle.candidates.length * 160,
+        })
         const { candidates } = bundle
         // 历史查询使用命中素材库，来源快照保留原值供生成后复核。
         const previous = normalizeRandomPreviousPayload(payload.previous)
@@ -240,12 +246,13 @@ async function validDrawItems(conn, ids, byId, smartRule) {
   const joins = smartRule ? `LEFT JOIN random_item_stats rs ON rs.item_id = i.id
     LEFT JOIN random_group_stats rgs ON rgs.group_id = i.group_id` : ''
   for (const batch of chunk(ids, SQL_BATCH_SIZE)) {
-    const [rows] = await conn.query(`SELECT i.id, i.group_id, i.revision, i.content_hash FROM material_items i ${joins}
+    const [rows] = await conn.query(`SELECT i.id, i.group_id, i.revision, i.content_hash, ${RANDOM_FILTER_DIGEST} AS filter_digest FROM material_items i ${joins}
       WHERE i.id IN (${batch.map(() => '?').join(',')}) AND ${where.sql}`, [...batch, ...where.params])
     if (rows.length !== batch.length) return false
     for (const row of rows) {
       const original = byId.get(Number(row.id))
       if (!original || original.candidate.groupId !== Number(row.group_id)
+        || (original.filterDigest != null && original.filterDigest !== row.filter_digest)
         || (original.revision != null && original.revision !== Number(row.revision))
         || (row.content_hash && row.content_hash !== original.candidate.uniqueKey)) return false
     }

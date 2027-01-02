@@ -238,7 +238,7 @@ const changeEvents = createChangeEventBroker({
   replayLimit: CHANGE_EVENTS_REPLAY_LIMIT,
   maxClients: CHANGE_EVENTS_MAX_CLIENTS,
   onPublish: (resources) => {
-    if (resources.some((resource) => ['materials', 'settings', 'smart-views'].includes(resource.name))) {
+    if (resources.some((resource) => ['materials', 'settings', 'smart-views', 'material-graph'].includes(resource.name))) {
       clearRandomCandidateCache()
     }
     if (resources.some((resource) => ['automation', 'imports'].includes(resource.name))) automationTimer?.wake()

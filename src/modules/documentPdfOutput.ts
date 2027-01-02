@@ -11,8 +11,8 @@ function openSpool() {
   })
 }
 
-function storeFiles(db: IDBDatabase, files: File[]) {
-  return new Promise<File[]>((resolve, reject) => {
+async function storeFiles(db: IDBDatabase, files: File[]) {
+  const result = await new Promise<unknown>((resolve, reject) => {
     const transaction = db.transaction('files', 'readwrite')
     const store = transaction.objectStore('files')
     // 部分浏览器仅支持暂存 Blob。切片保留二进制内容，文件元数据由原对象补回。
@@ -20,18 +20,16 @@ function storeFiles(db: IDBDatabase, files: File[]) {
     const read = store.get(1)
     store.delete(1)
     transaction.onabort = () => reject(transaction.error ?? new Error('暂存事务已中止'))
-    transaction.oncomplete = () => {
-      const result: unknown = read.result
-      if (!Array.isArray(result) || result.length !== files.length || files.some((file, index) =>
-        !(result[index] instanceof Blob) || result[index].size !== file.size)) {
-        reject(new Error('预览图片暂存校验失败'))
-        return
-      }
-      resolve(files.map((file, index) => new File([result[index] as Blob], file.name, {
-        type: file.type, lastModified: file.lastModified,
-      })))
-    }
+    transaction.oncomplete = () => resolve(read.result)
   })
+  // 在异步函数内恢复 File，构造失败也能由 stage 捕获并保留原图。
+  if (!Array.isArray(result) || result.length !== files.length || files.some((file, index) =>
+    !(result[index] instanceof Blob) || result[index].size !== file.size)) {
+    throw new Error('预览图片暂存校验失败')
+  }
+  return files.map((file, index) => new File([result[index] as Blob], file.name, {
+    type: file.type, lastModified: file.lastModified,
+  }))
 }
 
 export function pdfOutputSpool(limit = Math.max(1, Number(import.meta.env.VITE_PDF_OUTPUT_MEMORY_BYTES) || 32 * 1024 * 1024)) {

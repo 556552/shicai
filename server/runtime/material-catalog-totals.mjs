@@ -139,7 +139,7 @@ export async function assertTriggerPrivileges(conn) {
 }
 
 // 仅在初始化或恢复期间核对正文。分段处理，避免在 Node 中加载全文或长期锁住整张表。
-async function reconcileSearch(conn, createInsert) {
+async function reconcileProjections(conn, createInsert) {
   const body = (alias) => `LOWER(CONCAT_WS('\n',
     COALESCE(${alias}.value,''), '␞', COALESCE(${alias}.title,''), '␞', ${alias}.item_type, '␞',
     COALESCE(${alias}.source_meta_json,''), '␞', COALESCE(${alias}.custom_fields_json,''), '␞', COALESCE(${alias}.import_session_id,0)))`
@@ -163,8 +163,56 @@ async function reconcileSearch(conn, createInsert) {
     await conn.query(`UPDATE material_page_search_projection p JOIN material_items i ON i.id = p.material_id
       SET p.group_id = i.group_id, p.search_text = ${body('i')}
       WHERE i.id > ? AND i.id <= ? AND (p.group_id <> i.group_id OR CAST(p.search_text AS BINARY) <> CAST(${body('i')} AS BINARY))`, bounds)
+    await conn.query(`INSERT INTO random_item_stats (item_id, group_id, unique_key, hit_count, miss_rounds, last_hit_round)
+      SELECT i.id, i.group_id, ${statsKey('i')}, 0, 0, COALESCE(g.current_round, 0)
+      FROM material_items i LEFT JOIN random_group_stats g ON g.group_id = i.group_id
+      LEFT JOIN random_item_stats s ON s.item_id = i.id WHERE s.item_id IS NULL AND i.id > ? AND i.id <= ?`, bounds)
+    await conn.query(`UPDATE random_item_stats s JOIN material_items i ON i.id = s.item_id
+      LEFT JOIN random_group_stats g ON g.group_id = i.group_id
+      SET s.last_hit_round = IF(s.group_id = i.group_id, s.last_hit_round, COALESCE(g.current_round, 0)),
+        s.group_id = i.group_id, s.unique_key = ${statsKey('i')}
+      WHERE i.id > ? AND i.id <= ? AND (NOT (s.group_id <=> i.group_id) OR NOT (s.unique_key <=> ${statsKey('i')}))`, bounds)
     cursor = batch.end_id
   }
+}
+
+// 同名索引也可能列不全或使用了默认分词器。SHOW CREATE 同时提供列序和解析器。
+async function invalidSearchIndexes(conn, projection) {
+  const invalid = []
+  for (const [table, index, columns] of [
+    ['material_items', 'ftx_material_global_search_ngram', 'title,value,tags_json,note'],
+    ['material_page_search_projection', 'ftx_material_page_search_ngram', 'search_text'],
+  ]) {
+    if (!projection && table === 'material_page_search_projection') continue
+    const [[row]] = await conn.query(`SHOW CREATE TABLE ${table}`)
+    const ddl = row['Create Table'].replaceAll('`', '').replaceAll(' ', '')
+    const line = ddl.split('\n').find((line) => line.includes(`KEY${index}(`))
+    if (!line?.includes(`FULLTEXTKEY${index}(${columns})`) || !line.includes('WITHPARSERngram')) {
+      invalid.push({ table, index, columns, exists: Boolean(line) })
+    }
+  }
+  return invalid
+}
+
+// 不重跑 63 的历史轮次转换。只补缺行，保留已有统计和未命中轮次基线。
+const statsKey = (alias) => `COALESCE(NULLIF(${alias}.content_hash, ''), SUBSTR(CONCAT(${alias}.item_type, ':', ${alias}.value), 1, 191))`
+
+async function installRandomStatsTriggers(conn) {
+  const round = 'COALESCE((SELECT current_round FROM random_group_stats WHERE group_id = NEW.group_id), 0)'
+  await conn.query('DROP TRIGGER IF EXISTS random_stats_item_insert')
+  await conn.query(`CREATE TRIGGER random_stats_item_insert AFTER INSERT ON material_items FOR EACH ROW
+    INSERT IGNORE INTO random_item_stats (item_id, group_id, unique_key, hit_count, miss_rounds, last_hit_round)
+    VALUES (NEW.id, NEW.group_id, ${statsKey('NEW')}, 0, 0, ${round})`)
+  await conn.query('DROP TRIGGER IF EXISTS random_stats_item_update')
+  await conn.query(`CREATE TRIGGER random_stats_item_update AFTER UPDATE ON material_items FOR EACH ROW
+    BEGIN
+      IF NOT (OLD.group_id <=> NEW.group_id) OR NOT (OLD.content_hash <=> NEW.content_hash)
+         OR NOT (OLD.item_type <=> NEW.item_type) OR NOT (OLD.value <=> NEW.value) THEN
+        UPDATE random_item_stats SET group_id = NEW.group_id, unique_key = ${statsKey('NEW')},
+          last_hit_round = IF(OLD.group_id <=> NEW.group_id, last_hit_round, ${round})
+        WHERE item_id = NEW.id;
+      END IF;
+    END`)
 }
 
 // 常规建池只读结构，避免应用账号在部分恢复的库上先删后建。仅 db-init 执行修复。
@@ -172,9 +220,9 @@ export async function ensureMaterialCatalog(conn, verifyTotals, createSearch) {
   const [[state]] = await conn.query(`SELECT
     (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'material_catalog_totals') AS present,
     (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'material_page_search_projection') AS projection,
-    (SELECT COUNT(DISTINCT table_name) FROM information_schema.statistics WHERE table_schema = DATABASE()
-      AND index_type = 'FULLTEXT' AND ((table_name = 'material_items' AND index_name = 'ftx_material_global_search_ngram')
-      OR (table_name = 'material_page_search_projection' AND index_name = 'ftx_material_page_search_ngram'))) AS indexes_ok,
+    COUNT(CASE WHEN trigger_name = CONCAT('random_stats_item_', LOWER(event_manipulation))
+      AND event_manipulation IN ('INSERT','UPDATE') AND action_statement LIKE '%random_item_stats%'
+      AND action_statement LIKE '%last_hit_round%' THEN 1 END) AS stats,
     COUNT(CASE WHEN trigger_name = CONCAT('material_catalog_', LOWER(event_manipulation))
       AND action_statement LIKE '%material_catalog_totals%' AND action_statement LIKE '%item_count%'
       AND action_statement NOT LIKE '%ON DUPLICATE KEY UPDATE%' THEN 1 END) AS installed,
@@ -183,14 +231,22 @@ export async function ensureMaterialCatalog(conn, verifyTotals, createSearch) {
     COUNT(CASE WHEN trigger_name = 'material_page_search_item_update' AND event_manipulation = 'UPDATE'
       AND action_statement LIKE '%material_page_search_projection%' AND action_statement NOT LIKE '%ON DUPLICATE KEY UPDATE%' THEN 1 END) AS search_update
     FROM information_schema.triggers WHERE trigger_schema = DATABASE()
-      AND event_object_table = 'material_items' AND action_timing = 'AFTER'`)
+      AND event_object_table = 'material_items' AND action_timing = 'AFTER'
+      ${verifyTotals ? "AND EXISTS (SELECT 1 FROM mysql.user u WHERE CONCAT(u.User, '@', u.Host) = definer)" : ''}`)
+  const invalid = await invalidSearchIndexes(conn, Number(state.projection))
+  const statsBroken = Number(state.stats) !== 2
   const catalogBroken = !Number(state.present) || Number(state.installed) !== 3
-  const searchBroken = !Number(state.projection) || !Number(state.search_insert) || !Number(state.search_update) || Number(state.indexes_ok) !== 2
+  const searchBroken = !Number(state.projection) || !Number(state.search_insert) || !Number(state.search_update) || invalid.length > 0
   if (!verifyTotals) {
-    if (catalogBroken || searchBroken) throw new Error('素材统计或搜索结构不完整，请运行 db-init 修复后重试')
+    if (catalogBroken || searchBroken || statsBroken) throw new Error('素材统计或搜索结构不完整，请运行 db-init 修复后重试')
     return
   }
-  if (catalogBroken || searchBroken) await assertTriggerPrivileges(conn)
+  if (catalogBroken || searchBroken || statsBroken) await assertTriggerPrivileges(conn)
+  // 错列同名索引原子替换，缺失索引沿用 93 的幂等安装逻辑。
+  for (const { table, index, columns, exists } of invalid) {
+    if (exists) await conn.query(`ALTER TABLE ${table} DROP INDEX ${index}, ADD FULLTEXT KEY ${index} (${columns}) WITH PARSER ngram`)
+  }
+  if (statsBroken) await installRandomStatsTriggers(conn)
   if (!Number(state.projection)) await createSearch(conn)
   if (catalogBroken) await addMaterialCatalogTotals(conn)
   const [drift] = await conn.query(`SELECT g.id FROM material_groups g
@@ -207,5 +263,5 @@ export async function ensureMaterialCatalog(conn, verifyTotals, createSearch) {
     await addMaterialCatalogTotals(conn)
   }
   if (searchBroken || catalogBroken || drift.length) await repairMaterialFulltext(conn)
-  await reconcileSearch(conn, Boolean(Number(state.projection)) && !Number(state.search_insert))
+  await reconcileProjections(conn, Boolean(Number(state.projection)) && !Number(state.search_insert))
 }

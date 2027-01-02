@@ -119,6 +119,8 @@ test('MySQL item totals match the original aggregation after upgrades, edits, mo
       assert.equal(pages.length, 1, term)
     }
     const [legacy] = await conn.execute("INSERT INTO material_items (group_id, value) VALUES (?, '旧版光合作用')", [left.insertId])
+    // 92 的备份可能只有搜索迁移登记，93 必须在建索引之前补表。
+    await conn.query('DROP TABLE material_page_search_projection')
     await runSchemaMigrations(conn, SCHEMA_MIGRATIONS)
     await indexed(legacy.insertId, '光合')
     const [added] = await conn.execute("INSERT INTO material_items (group_id, value) VALUES (?, '新增生物学')", [left.insertId])
@@ -168,6 +170,19 @@ test('MySQL item totals match the original aggregation after upgrades, edits, mo
     await conn.query('UPDATE material_catalog_totals SET item_count = item_count + 1')
     await runSchemaMigrations(conn, SCHEMA_MIGRATIONS, { verifyCatalog: true })
     await compare()
+    // 同名错列索引和丢失的统计触发器都必须在恢复时修复，已有命中记录保持不变。
+    await conn.query('ALTER TABLE material_items DROP INDEX ftx_material_global_search_ngram, ADD FULLTEXT KEY ftx_material_global_search_ngram (title)')
+    await assert.rejects(runSchemaMigrations(conn, SCHEMA_MIGRATIONS), /db-init/)
+    await conn.query('DROP TRIGGER random_stats_item_insert')
+    await conn.query('UPDATE random_item_stats SET hit_count = 9 WHERE item_id = ?', [changed.id])
+    const [missed] = await conn.query("INSERT INTO material_items(group_id,value) SELECT id, '缺失统计' FROM material_groups LIMIT 1")
+    await runSchemaMigrations(conn, SCHEMA_MIGRATIONS, { verifyCatalog: true })
+    await indexed(missed.insertId, '缺失')
+    const [fresh] = await conn.query("INSERT INTO material_items(group_id,value) SELECT id, '后续新增' FROM material_groups LIMIT 1")
+    const [stats] = await conn.query('SELECT hit_count FROM random_item_stats WHERE item_id IN (?, ?, ?) ORDER BY item_id',
+      [changed.id, missed.insertId, fresh.insertId])
+    assert.deepEqual(stats.map((row) => Number(row.hit_count)), [9, 0, 0])
+    await runSchemaMigrations(conn, SCHEMA_MIGRATIONS)
   } finally {
     await conn?.end()
     await admin.query(`DROP DATABASE IF EXISTS \`${config.database}\``)

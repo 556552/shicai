@@ -1,3 +1,4 @@
+import { build } from 'esbuild'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { mkdtemp, open, rm } from 'node:fs/promises'
 import os from 'node:os'
@@ -398,6 +399,36 @@ async function installCancellablePdfWorker(page: Page) {
 }
 
 type PdfCancellationControls = { holdNext: boolean; heldIds: number[]; cancelledIds: number[]; releasedSources: string[]; fallbackWorkers: number }
+
+test('PDF 暂存重建文件失败后仍保留原图并结束任务', async ({ page }) => {
+  await page.route('**/pdf-spool', (route) => route.fulfill({ contentType: 'text/html', body: '<main></main>' }))
+  await page.goto('/pdf-spool')
+  const bundle = await build({
+    stdin: { resolveDir: process.cwd(), contents: `
+      import { pdfOutputSpool } from './src/modules/documentPdfOutput'
+      window.checkSpool = async () => {
+        const file = new File(['preview'], 'page.png', { type: 'image/png', lastModified: 123 })
+        const items = [{ images: [file] }]
+        const spool = pdfOutputSpool(1)
+        const original = window.File
+        window.File = new Proxy(original, { construct() { throw new DOMException('rebuild failed', 'InvalidStateError') } })
+        try {
+          await spool.stage(items, file.size)
+          return [items[0].images[0] === file, await items[0].images[0].text()]
+        } finally {
+          window.File = original
+          spool.close()
+        }
+      }
+    ` }, bundle: true, write: false, define: { 'import.meta.env': '{}' },
+  })
+  await page.addScriptTag({ content: bundle.outputFiles[0].text })
+  const result = await page.evaluate(() => Promise.race([
+    (window as unknown as { checkSpool: () => Promise<unknown[]> }).checkSpool(),
+    new Promise((resolve) => setTimeout(() => resolve('timeout'), 3000)),
+  ]))
+  expect(result).toEqual([true, 'preview'])
+})
 
 test('imports and queues a 391 MB PDF through range reads', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', '大文件回归在 Chromium 单次验证，避免重复传输大型 fixture')

@@ -127,6 +127,32 @@ test('smart views keep the source snapshot separate from history groups and rech
   await assert.rejects(draw, { code: 'RANDOM_SOURCE_CHANGED' })
 })
 
+test('an empty dynamic smart view is reloaded when an item crosses its time boundary', async () => {
+  clearRandomCandidateCache()
+  let eligible = false
+  const conn = {
+    execute: async () => [[{ id: 1, rule_json: JSON.stringify({ conditions: [
+      { field: 'created_at', operator: 'older_than_days', value: 1 },
+    ] }) }]],
+    async query(sql) {
+      if (sql.includes('AS dataset_scope')) return [[{ dataset_scope: 'dynamic' }]]
+      if (sql.includes('field_schema_json FROM material_groups')) return [[{ id: 1, field_schema_json: '{}' }]]
+      assert.match(sql, /DATE_SUB/)
+      return [eligible ? [{ id: 7, revision: 1, group_id: 1, value: '甲', enabled: 1, row_bytes: 512 }] : []]
+    },
+  }
+  const repo = createRandomRepository({
+    materialRandomCandidates, normalizeRandomPreviousPayload, normalizeRandomRulePayload, generateRandomSelection,
+    withConfiguredConn: (handler) => handler(conn),
+  })
+  const draw = () => repo.generate_random_selection({
+    source: { kind: 'smartView', smartViewId: 1 }, rule: { count: 1 }, compact: true,
+  })
+  await assert.rejects(draw, /没有可随机抽取的素材/)
+  eligible = true
+  assert.deepEqual((await draw()).itemIds, [7])
+})
+
 test('database draws evaluate formula dependencies only for the current filters and quotas', async () => {
   clearRandomCandidateCache()
   const schema = { fields: [

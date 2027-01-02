@@ -58,6 +58,10 @@ export function materialCollectionRowBytes(row) {
   return 512 + ['value', 'title', 'tags_json', 'note', 'source_meta_json', 'custom_fields_json'].reduce((sum, key) => sum + Buffer.byteLength(`${row[key] ?? ''}`), 0)
 }
 
+// 只传回筛选字段的定长摘要，复核同秒变更时不再读取整批自定义字段正文。
+export const RANDOM_FILTER_DIGEST = `SHA2(CONCAT(item_type, ':', weight, ':', COALESCE(OCTET_LENGTH(tags_json), 0), ':',
+  COALESCE(tags_json, ''), COALESCE(custom_fields_json, '')), 256)`
+
 /** 正式随机使用原有 ID 升序，不截断候选集；先读取长度，再水合有界的正文批次。 */
 export async function loadBoundedRandomCandidates(conn, where, params, select, mapRow, maxItems, { from = 'material_items', idColumn = 'id' } = {}) {
   const items = []
@@ -75,10 +79,14 @@ export async function loadBoundedRandomCandidates(conn, where, params, select, m
       if (selected.length && batchBytes + size > MATERIAL_COLLECTION_LIMITS.pageBytes) break
       selected.push(row); batchBytes += size
     }
-    const [rows] = await conn.query(`SELECT ${select} FROM ${from} WHERE ${where} AND ${idColumn} IN (${selected.map(() => '?').join(',')}) AND ${MATERIAL_COLLECTION_ROW_BYTES} <= CASE ${idColumn} ${selected.map(() => 'WHEN ? THEN ?').join(' ')} ELSE 0 END ORDER BY ${idColumn} ASC`, [...params, ...selected.map((row) => row.id), ...selected.flatMap((row) => [row.id, row.row_bytes])])
+    const [rows] = await conn.query(`SELECT ${select}, ${RANDOM_FILTER_DIGEST} AS filter_digest FROM ${from} WHERE ${where} AND ${idColumn} IN (${selected.map(() => '?').join(',')}) AND ${MATERIAL_COLLECTION_ROW_BYTES} <= CASE ${idColumn} ${selected.map(() => 'WHEN ? THEN ?').join(' ')} ELSE 0 END ORDER BY ${idColumn} ASC`, [...params, ...selected.map((row) => row.id), ...selected.flatMap((row) => [row.id, row.row_bytes])])
     if (rows.length !== selected.length) throw new Error('随机候选已变化，请重试生成')
     totalBytes += batchBytes
-    items.push(...rows.map(mapRow))
+    for (const row of rows) {
+      const item = mapRow(row)
+      item.filterDigest = row.filter_digest
+      items.push(item)
+    }
     afterId = Number(selected.at(-1).id)
     if (selected.length === narrow.length && narrow.length < limit) break
   }
